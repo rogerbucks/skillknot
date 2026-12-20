@@ -38,7 +38,7 @@ The app ships as one file, `app/index.html`, because a Claude artifact is one pa
 | 41 sources | Data sources (Obsidian vault folders, web pages, connector tools) feeding the workspace, and the shared connector layer that Export's Send to an app uses (streams G and E). |
 | 44 search | The Search view: whole app, workspace, page, page and subpages, optional linked pages; Exact and Ask Claude modes (stream M). |
 | 42 images | Images and SVG pictures on boards: add (upload, link, drop, paste), Focus with crop, size, description and SVG text and colour editing, image thumbnails under non-board views (stream K). Wraps the board's entry points (`boxOf`, `boardSvg`, `clickBox`, `inlineEdit`, `resizeTo`, `fitBox`, `copyBox`, `boardState`); 21 and 25 hold one wrapper each at the end. |
-| 43-46 (planned) | 43 comment views (L), 46 app docs (I, built). View-type modules take 50-69. |
+| 46 app docs | The App docs view (stream I). View-type modules take 50-69. |
 | 47 capture | Capture a thought by voice (the `dictation` capability) or typing, the Inbox view, the background breakdown queue and its Undo (stream V). |
 | 15 view plan, 45 plan anchors | The .Plan view and its filters; actions attached to places (`plans.at`), badges with open counts and adding an action from a place (stream N). 45 decorates other modules' views by wrapping functions they call by name (commentsUI, cmBadge, rowActs, pageTree, navResults, VIEWS.pages, chatTools), so those files stay untouched; keep those signatures stable. |
 | 48 integrity | Schema check and version number on every save (`guardWrite`), the change journal for multi-record changes (`journaled`, `recoverJournals`), and AI-marked tool writes (`aiSample`). See spec/12. |
