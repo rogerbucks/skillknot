@@ -7,7 +7,7 @@
 | Board | Interactive canvas (section 6). |
 | Pages | Page tree, page form, each page's containers with a per-page "Show as" view choice. |
 | Containers | Every container, its kind, what it holds, the pages that show it, and its visibility. |
-| Master data | One table per item kind; edit, verify, confirm. |
+| Master data | One table per item kind; edit, verify, confirm. Each row shows the definition and other names. The Data model panel lists kinds, verbs and match strengths; a workspace adds its own kinds (plural name, unique reference letter, meaning) and verbs (reverse, meaning, same-kind rule; order words refused), and removes its own when nothing uses them. Defaults cannot be removed. |
 | Research | Question queue (orange, cap 12), run one or all (4 at a time), sources, linked artifacts. |
 | Ask Claude | Chat with tools (section 10), plus autopilot. |
 | Review | Gate checks, adversarial review with tests. |

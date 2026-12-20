@@ -15,5 +15,16 @@ const {chromium}=require('./pw');const fs=require('fs');
  await p.goto('file://'+OUT+'/index.html#map');await p.waitForTimeout(500);
  const lv=(await p.textContent('#view')).replace(/\s+/g,' ');console.log('map strength label',/maps to \(close\)/.test(lv),'why',/Why: Both cover/.test(lv));
  await p.click('button:has-text("Add term")').catch(()=>{});
+ // per-topic model: add a kind and a verb
+ await p.goto('file://'+OUT+'/index.html#data');await p.waitForTimeout(500);
+ await p.click('button:text-is("Data model")');await p.waitForTimeout(300);
+ await p.click('dialog button:text-is("Add kind")');await p.fill('#f_label','Regulations');await p.fill('#f_prefix','R');await p.fill('#f_meaning','A law or rule set by a regulator.');await p.click('dialog button[type=submit]');await p.waitForTimeout(600);
+ await p.click('dialog button:text-is("Add verb")');await p.fill('#f_verb','is governed by');await p.fill('#f_inverse','governs');await p.click('dialog button[type=submit]');await p.waitForTimeout(600);
+ console.log('topic model',JSON.stringify(await p.evaluate(()=>__store.topics.t1.model)));
+ console.log('panel rows',await p.$$eval('dialog tbody tr',x=>x.length));
+ await p.click('dialog button:text-is("Add verb")');await p.fill('#f_verb','then uses');await p.click('dialog button[type=submit]');await p.waitForTimeout(300);
+ console.log('order word refused',await p.textContent('dialog .ferr'));
+ await p.keyboard.press('Escape');await p.waitForTimeout(300);
+ console.log('add regulation button',await p.$$eval('button',x=>x.some(b=>b.textContent==='Add regulation')));
  console.log('errors',JSON.stringify(errs));await b.close();
 })();

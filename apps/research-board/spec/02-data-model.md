@@ -4,7 +4,7 @@ All records carry `topic` (workspace id), `createdAt` and `updatedAt` (epoch ms)
 
 | Collection | Fields |
 | --- | --- |
-| topics | name, w5 {who, what, when, where, why, how}, asOf, reviewedOn, rules [{pri, text, why}], ruleOrder [rule keys], reviewers |
+| topics | name, w5 {who, what, when, where, why, how}, asOf, reviewedOn, rules [{pri, text, why}], ruleOrder [rule keys], reviewers, model {kinds [{id, label, prefix, meaning}], verbs [{verb, inverse, meaning, sameKind}]} (this workspace's own kinds and verbs, added to the defaults) |
 | items | kind, ref (D1, F2...), name, code, owner, version, asOf, url, impact (High, Medium, Low), status, key (star), own (own suggestion), note, definition (plain-English meaning), aka [other names and acronyms, at most 12], fromNote, verifiedAt, copyOf (when made by copying) |
 | relations | from, to (item ids), label, status, note, strength (for maps to: exact, close, broader, narrower, related), why (the reason for the link), sourceUrl (https source that backs it), by (you or claude) |
 | questions | text, why, state (open, answered, dropped), result {finding, owner, version, date, confidence, couldNot, sources, items, newQuestions}, fstatus |
