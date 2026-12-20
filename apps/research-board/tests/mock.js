@@ -13,6 +13,7 @@ window.__calls=[];
  var sample=function(msgs,opts){window.__calls.push({msgs:msgs,tools:(opts.tools||[]).map(function(t){return t.name})});
   var tools={};(opts.tools||[]).forEach(function(t){tools[t.name]=t});
   var txt=typeof msgs==='string'?msgs:msgs[msgs.length-1].content;
+  if(/You check a rule set/.test(txt))return Promise.resolve({text:JSON.stringify({summary:'One conflict.',findings:[{severity:'High',rules:['10','24'],issue:'Rule 10 and rule 24 disagree on internal pages.',test:'Rule 10 says every page; rule 24 says internal pages only.',suggestion:'Internal pages appear only in internal navigation.',kind:'finding'}]})});
   var m=/note ([a-z0-9]+)\)/.exec(txt);
   if(tools.derive_item&&m)return Promise.all([tools.derive_item.execute({noteId:m[1],kind:'document',name:'ISO 27001',code:'ISO/IEC 27001'}),tools.derive_item.execute({noteId:m[1],kind:'framework',name:'CCM',code:'CCM'})]).then(function(r){return {text:'Added ISO 27001 beside your note. '+r}});
   return Promise.resolve({text:'Nothing to add.'})};

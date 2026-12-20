@@ -406,6 +406,8 @@ function checks(){
  return out;
 }
 function gate(){var c=checks().filter(function(x){return x.block&&!x.ok});return {ready:!c.length,fails:c}}
+/* version label: never doubles a leading v ("v4" stays "v4") */
+function ver(v){v=String(v==null?'':v).trim();return v?(/^v/i.test(v)?v:'v'+v):''}
 /* ---------- Claude calls ---------- */
 function parseJson(t){if(!t)return null;try{return JSON.parse(t)}catch(e){}var a=t.indexOf('{'),b=t.lastIndexOf('}');if(a>=0&&b>a){try{return JSON.parse(t.slice(a,b+1))}catch(e){}}return null}
 function handleErr(e){
@@ -516,7 +518,7 @@ function mapSvg(items,rels){
   labs.push(s('g',{class:'elab'},s('rect',{x:lx-lw/2,y:ly-10,width:lw,height:20,rx:5}),s('text',{x:lx,y:ly+4,'text-anchor':'middle'},r.label||'')));
  });
  var nodes=items.map(function(it){var p=pos[it.id],st={'official':'ok','my link':'link'}[it.status]||'todo';
-  return s('g',{class:'nd '+st},s('rect',{x:p.x,y:p.y,width:W,height:H,rx:10}),s('text',{x:p.x+12,y:p.y+24,'font-size':13,'font-weight':600},trunc(it.name,24)),s('text',{class:'code',x:p.x+12,y:p.y+43,'font-size':11.5},trunc((it.code||it.kind)+(it.version?'  v'+it.version:''),28)),it.key?s('text',{x:p.x+W-18,y:p.y+22,'font-size':14},'\u2605'):null)});
+  return s('g',{class:'nd '+st},s('rect',{x:p.x,y:p.y,width:W,height:H,rx:10}),s('text',{x:p.x+12,y:p.y+24,'font-size':13,'font-weight':600},trunc(it.name,24)),s('text',{class:'code',x:p.x+12,y:p.y+43,'font-size':11.5},trunc((it.code||it.kind)+(it.version?'  '+ver(it.version):''),28)),it.key?s('text',{x:p.x+W-18,y:p.y+22,'font-size':14},'\u2605'):null)});
  return h('div',{class:'svgwrap'},s('svg',{viewBox:'0 0 '+width+' '+height,style:'max-width:'+width+'px',role:'img','aria-label':'Relationship map'},
   s('defs',null,s('marker',{id:'ah2',viewBox:'0 0 10 10',refX:9,refY:5,markerWidth:7,markerHeight:7,orient:'auto-start-reverse'},s('path',{class:'ah',d:'M0 0 L10 5 L0 10 z'}))),
   edges.map(function(e){e.setAttribute('marker-end','url(#ah2)');return e}),nodes,labs));
@@ -619,7 +621,7 @@ VIEWS.research=function(){
  if(!open.length)root.append(h('p',{class:'empty',text:'The queue is empty. Add a question, or ask for suggestions from the scope.'}));
  if(done.length)root.append(sec('Findings',done.sort(function(a,b){return (b.updatedAt||0)-(a.updatedAt||0)}).map(findCard)));
  root.append(linksSec());
- root.append(sec('Sources',SR.length?tbl(['Title','Owner','Link','How found',''],SR.slice().sort(function(a,b){return (b.createdAt||0)-(a.createdAt||0)}).map(function(x){return h('tr',null,td(x.title||x.url),td(x.owner||'\u2013'),td(ext(x.url,'open')),td(x.how==='confirmed'?pill('official'):h('span',{class:'pill todo',text:'found by search'})),td(btn('Remove',guard(function(){return del('sources',x.id)}),'danger')))})):h('p',{class:'empty',text:'None yet.'}),
+ root.append(sec('Sources',SR.length?tbl(['Title','Owner','Link','How found',''],SR.slice().sort(function(a,b){return (b.createdAt||0)-(a.createdAt||0)}).map(function(x){return h('tr',null,td(x.title||x.url),td(x.owner||'\u2013'),td(ext(x.url,'open')),td(x.how==='confirmed'?pill('official'):h('span',{class:'pill todo',text:x.how==='linked'?'linked by you':(x.how==='manual'?'added by you':'found by search')})),td(btn('Remove',guard(function(){return del('sources',x.id)}),'danger')))})):h('p',{class:'empty',text:'None yet.'}),
   h('div',{style:'margin-top:8px'},btn('Add source',function(){openForm('Add source',[{id:'title',label:'Title'},{id:'owner',label:'Owner'},{id:'url',label:'Link',type:'url',placeholder:'https://'}],'Add',function(v){if(!/^https:\/\//.test(v.url))throw new Error('The link must start with https://');return addSource(v.url,v.title,v.owner,'manual')})}))));
  return root;
 };
@@ -1423,7 +1425,7 @@ function linkForm(asNote,c){
   return Promise.all(jobs).then(function(){bev('You linked '+k+' "'+t+'"'+(v.why?' because: '+v.why:''))})})}
 function linksSec(){var ls=SR.filter(function(x){return x.how==='linked'||isClaudeUrl(x.url)});
  return sec('Linked artifacts and pages ('+ls.length+')',h('p',{class:'sowhat',text:'Other Claude artifacts, Claude Docs and pages this research leans on. Open one live without leaving the app.'}),
-  ls.length?h('ul',{class:'navl'},ls.map(function(x){return h('li',null,ext(x.url,x.title||x.url),h('span',{class:'mute small',text:'  '+(x.kind||linkKind(x.url))}),isClaudeUrl(x.url)?h('button',{class:'linkbtn small',type:'button',onclick:function(){showLive(x.url,x.title)},text:'  Show live'}):null,x.why?h('div',{class:'small mute',text:x.why}):null)})):h('p',{class:'empty',text:'None yet.'}),
+  ls.length?h('ul',{class:'navl'},ls.map(function(x){return h('li',null,ext(x.url,x.title||x.url),h('span',{class:'mute small',text:' \u00b7 '+(x.kind||linkKind(x.url))+' '}),isClaudeUrl(x.url)?h('button',{class:'linkbtn small',type:'button',style:'margin-left:8px',onclick:function(){showLive(x.url,x.title)},text:'Show live'}):null,x.why?h('div',{class:'small mute',text:x.why}):null)})):h('p',{class:'empty',text:'None yet.'}),
   h('div',{class:'row'},btn('Link an artifact or page',function(){linkForm(false)}),btn('Link it as a note on the Board',function(){linkForm(true,MAIN)})))}
 /* ---------- side bar: always-on tree, minimap, orientation ---------- */
 /* Three screen modes, each with its own remembered state (open or mini):
@@ -1547,7 +1549,7 @@ function showReport(){
  var st=stats(),L=[];
  L.push('# '+T.name,'As of '+(T.asOf||'not set')+'. '+countLine()+'.','');
  var w=T.w5||{};['who','what','when','where','why','how'].forEach(function(k){if(w[k])L.push('- '+k[0].toUpperCase()+k.slice(1)+': '+w[k])});
- KINDS.forEach(function(k){var l=I.filter(function(i){return i.kind===k[0]});if(!l.length)return;L.push('','## '+k[1]);l.forEach(function(i){L.push('- '+(i.key?'\u2605 ':'')+nameCode(i)+' \u2014 '+[i.owner,i.version&&'v'+i.version,i.asOf,i.status,i.own&&'my suggestion, not a standard',i.url].filter(Boolean).join(', '))})});
+ KINDS.forEach(function(k){var l=I.filter(function(i){return i.kind===k[0]});if(!l.length)return;L.push('','## '+k[1]);l.forEach(function(i){L.push('- '+(i.key?'\u2605 ':'')+nameCode(i)+' \u2014 '+[i.owner,i.version&&ver(i.version),i.asOf,i.status,i.own&&'my suggestion, not a standard',i.url].filter(Boolean).join(', '))})});
  if(R.length){L.push('','## Relationships');R.forEach(function(r){var a=itemById(r.from),b=itemById(r.to);if(a&&b)L.push('- '+a.name+' '+r.label+' '+b.name+' ('+r.status+')')})}
  var fs=Q.filter(function(q){return q.state==='answered'});if(fs.length){L.push('','## Findings');fs.forEach(function(q){L.push('- '+q.text+' \u2014 '+((q.result||{}).finding||'')+' ['+(q.fstatus||'not checked')+']')})}
  if(SR.length){L.push('','## Sources');SR.forEach(function(x){L.push('- '+(x.title||x.url)+' '+x.url)})}

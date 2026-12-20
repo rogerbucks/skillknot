@@ -15,7 +15,7 @@ VIEWS.research=function(){
  if(!open.length)root.append(h('p',{class:'empty',text:'The queue is empty. Add a question, or ask for suggestions from the scope.'}));
  if(done.length)root.append(sec('Findings',done.sort(function(a,b){return (b.updatedAt||0)-(a.updatedAt||0)}).map(findCard)));
  root.append(linksSec());
- root.append(sec('Sources',SR.length?tbl(['Title','Owner','Link','How found',''],SR.slice().sort(function(a,b){return (b.createdAt||0)-(a.createdAt||0)}).map(function(x){return h('tr',null,td(x.title||x.url),td(x.owner||'\u2013'),td(ext(x.url,'open')),td(x.how==='confirmed'?pill('official'):h('span',{class:'pill todo',text:'found by search'})),td(btn('Remove',guard(function(){return del('sources',x.id)}),'danger')))})):h('p',{class:'empty',text:'None yet.'}),
+ root.append(sec('Sources',SR.length?tbl(['Title','Owner','Link','How found',''],SR.slice().sort(function(a,b){return (b.createdAt||0)-(a.createdAt||0)}).map(function(x){return h('tr',null,td(x.title||x.url),td(x.owner||'\u2013'),td(ext(x.url,'open')),td(x.how==='confirmed'?pill('official'):h('span',{class:'pill todo',text:x.how==='linked'?'linked by you':(x.how==='manual'?'added by you':'found by search')})),td(btn('Remove',guard(function(){return del('sources',x.id)}),'danger')))})):h('p',{class:'empty',text:'None yet.'}),
   h('div',{style:'margin-top:8px'},btn('Add source',function(){openForm('Add source',[{id:'title',label:'Title'},{id:'owner',label:'Owner'},{id:'url',label:'Link',type:'url',placeholder:'https://'}],'Add',function(v){if(!/^https:\/\//.test(v.url))throw new Error('The link must start with https://');return addSource(v.url,v.title,v.owner,'manual')})}))));
  return root;
 };
