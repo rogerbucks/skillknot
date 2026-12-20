@@ -1,4 +1,7 @@
 tools offered ["get_standard","get_model"]
-reply kinds 3; verbs 7; strengths exact,close,broader,narrower,related | added as my link. Model warning: "supersedes" joins things of the same kind, but this joins a framework to a document. | added as my link
-relations ["supersedes:my link","maps to:my link"]
+reply kinds 3; verbs 7; strengths exact,close,broader,narrower,related | added as my link. Model warning: "supersedes" joins things of the same kind, but this joins a framework to a document. | added as my link. Model warning: "maps to" should say how close the match is: exact, close, broader, narrower, related. | added as my link
+relations ["supersedes:my link::claude::","maps to:my link::claude::","maps to:my link:close:claude:Both cover who may use systems.:https://example.org/map"]
+term [["Access control",["AC","access management"],"Limiting who can use what."]]
+data view aka true definition true
+map strength label true why true
 errors []

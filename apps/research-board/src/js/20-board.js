@@ -55,7 +55,7 @@ function boardSvg(c){
  var gl=s('g',null);svg.append(gl);
  groupsIn(c).map(function(gr){return {gr:gr,gb:groupBox(gr,c)}}).filter(function(x){return x.gb}).sort(function(a,b){return b.gb.w*b.gb.h-a.gb.w*a.gb.h}).forEach(function(x){var gr=x.gr,gb=x.gb;if(!gb)return;gl.append(s('g',{class:'grp drag'+(S.sel===gr.id?' sel':''),'data-id':gr.id,transform:'translate('+gb.x+' '+gb.y+')'},s('rect',{x:0,y:0,width:gb.w,height:gb.h,rx:12}),s('text',{x:12,y:20,'font-size':12.5,'font-weight':600},truncPx(gr.label,gb.w-40,12.5,true)),cmBadge(gr.id,gb.w),edgeHandles(gb.w,gb.h,'group')))});
  var eg=s('g',null);svg.append(eg);
- R.forEach(function(r){if(!inb[r.from]||!inb[r.to])return;var a=boxOf(r.from,c),b=boxOf(r.to,c);if(a&&b&&a.kind==='item'&&b.kind==='item')eg.append(edgeEl(a,b,r.label,r.status==='official'?'':'dash','r:'+r.id))});
+ R.forEach(function(r){if(!inb[r.from]||!inb[r.to])return;var a=boxOf(r.from,c),b=boxOf(r.to,c);if(a&&b&&a.kind==='item'&&b.kind==='item')eg.append(edgeEl(a,b,relLabel(r),r.status==='official'?'':'dash','r:'+r.id))});
  EL.forEach(function(e){if(e.type!=='link'||!inb[e.from]||!inb[e.to])return;var a=boxOf(e.from,c),b=boxOf(e.to,c);if(a&&b){var g=edgeEl(a,b,e.label,'dot'+(S.sel==='l:'+e.id?' sel':''),'l:'+e.id);g.addEventListener('click',function(ev){ev.stopPropagation();S.sel='l:'+e.id;render()});eg.append(g)}});
  boxes.forEach(function(b){
   var id=b.o.id,g,selc=(S.sel===id||S.from===id?' sel':'')+(S.multi.indexOf(id)>=0?' msel':'')+(focusDim(b.o)?' dim':'');
@@ -131,7 +131,7 @@ function linkForm(a,b,c){
  openForm('Connect',[{id:'label',label:'How are they related?',value:both?'maps to':'',hint:both?'Saved as a relationship, labelled my link. For example: '+VERBS.join(', ')+'.':'A word or two, or leave it blank.'}],'Connect',function(v){
   var nm=function(x){return x.kind==='item'?x.o.name:'note "'+trunc(x.o.text,60)+'"'};
   if(both){if(!v.label)throw new Error('Name the relationship.');if(ORDER_WORDS.test(v.label))throw new Error('That label implies an order. Use a neutral verb.');
-   return put('relations',uid(),{topic:T.id,from:a,to:b,label:v.label,status:'my link',note:'drawn on the board',createdAt:now()}).then(function(){bev('You connected '+nm(A)+' '+v.label+' '+nm(B))})}
+   return put('relations',uid(),{topic:T.id,from:a,to:b,label:v.label,status:'my link',note:'drawn on the board',by:'you',createdAt:now()}).then(function(){bev('You connected '+nm(A)+' '+v.label+' '+nm(B))})}
   return put('boardels',uid(),{topic:T.id,type:'link',container:c.cid,from:a,to:b,label:v.label,by:'you',createdAt:now()}).then(function(){bev('You linked '+nm(A)+' to '+nm(B)+(v.label?' ('+v.label+')':''))});
  });
 }
@@ -196,7 +196,7 @@ VIEWS.map=function(){
   !S.sample?h('p',{class:'banner',text:'Claude is not available in this view.'}):!S.watch?h('p',{class:'mute',text:'Paused. Turn on "Claude follows the board" to have Claude react to each change.'}):h('p',{class:'small mute',text:S.wbusy?'Reading your latest change\u2026':'Waiting for your next change. Claude reacts about 4 seconds after you stop editing.'}),
   S.feed.length?h('ul',{class:'small'},S.feed.map(function(f){return h('li',null,h('span',{class:'mute',text:new Date(f.t).toLocaleTimeString([],{hour:'2-digit',minute:'2-digit'})+' '}),f.text)})):null,
   h('p',{class:'small mute',text:'Claude can add items, questions, relationships and notes. It never moves, edits or deletes what you made, and nothing it adds is official until you confirm it.'})));
- root.append(sec('Relationships and mappings',R.length?tbl(['From','Relationship','To','Label','Note',''],R.map(function(r){var a=itemById(r.from),b=itemById(r.to);return h('tr',null,td(a?nameCode(a):'(missing)'),td(r.label),td(b?nameCode(b):'(missing)'),td(pill(r.status==='official'?'official':'my link')),td(r.note||''),td(h('div',{class:'acts'},btn('Edit',function(){relForm(r)}),btn('Delete',function(){askConfirm('Delete relationship','Remove this relationship?','Delete',function(){return del('relations',r.id)})},'danger'))))})):h('p',{class:'empty',text:'None yet. Use "Connect two boxes" on the board.'}),
+ root.append(sec('Relationships and mappings',R.length?tbl(['From','Relationship','To','Label','Note',''],R.map(function(r){var a=itemById(r.from),b=itemById(r.to);return h('tr',null,td(a?nameCode(a):'(missing)'),td(relLabel(r),r.why?h('div',{class:'small mute',text:'Why: '+r.why}):null),td(b?nameCode(b):'(missing)'),td(pill(r.status==='official'?'official':'my link')),td(r.note||''),td(h('div',{class:'acts'},btn('Edit',function(){relForm(r)}),btn('Delete',function(){askConfirm('Delete relationship','Remove this relationship?','Delete',function(){return del('relations',r.id)})},'danger'))))})):h('p',{class:'empty',text:'None yet. Use "Connect two boxes" on the board.'}),
   h('p',{class:'small mute',text:'Name each relationship. Do not use words that imply an order unless the source defines one. Your own mappings are "my link" until you confirm them at the owner\'s source.'})));
  return root;
 };
