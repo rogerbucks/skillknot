@@ -97,7 +97,9 @@ function dragHint(e,mode,extra){var el=document.getElementById('draghint');if(!e
 function toastUndo(msg,fn){var t=$('#toast');clearTimeout(toastT);
  t.replaceChildren(h('span',{text:msg}),h('button',{class:'btn small',type:'button',style:'margin-left:10px',onclick:function(){t.textContent='';clearTimeout(toastT);Promise.resolve().then(fn).then(function(){toast('Undone.');render()}).catch(handleErr)},text:'Undo'}));
  toastT=setTimeout(function(){t.textContent=''},9000)}
-function bare(o){var c=Object.assign({},o);delete c.id;delete c.updatedAt;return c}
+/* a copy starts fresh: no id, store, save time or version of the original (named apart from 33's bare,
+ which this used to replace for the whole app because both live in one closure) */
+function copyBare(o){var c=Object.assign({},o);delete c.id;delete c.updatedAt;delete c._home;delete c.rev;return c}
 /* ---------- board: resize, fit, inline edit, copy, move to ---------- */
 function resizeTo(id,c,r,edge){var b=boxOf(id,c);if(!b)return Promise.resolve();r={x:Math.round(r.x),y:Math.round(r.y),w:Math.round(r.w),h:Math.round(r.h)};
  /* keep a side the user did not drag automatic: a width drag leaves the height following the text */
@@ -145,7 +147,7 @@ function copyBox(b,x,y,c){
  return Promise.resolve();
 }
 function copyItem(it,c,p){var k=it.kind,kd=KINDS.filter(function(y){return y[0]===k})[0]||KINDS[0],num=I.filter(function(i){return i.kind===k}).reduce(function(m,i){return Math.max(m,parseInt(String(i.ref).slice(1),10)||0)},0)+1,id=uid(),lid=uid();
- var o=bare(it);o.ref=kd[2]+num;o.name=it.name+' (copy)';o.status='not checked';o.verifiedAt='';o.key=false;o.copyOf=it.id;o.note='Copy of '+nameCode(it)+'. Not checked: it can drift from the original (standard section 19).'+(it.note?' '+it.note:'');o.createdAt=now();delete o.fromNote;
+ var o=copyBare(it);o.ref=kd[2]+num;o.name=it.name+' (copy)';o.status='not checked';o.verifiedAt='';o.key=false;o.copyOf=it.id;o.note='Copy of '+nameCode(it)+'. Not checked: it can drift from the original (standard section 19).'+(it.note?' '+it.note:'');o.createdAt=now();delete o.fromNote;
  var lk=lkey(id,c);S.tmpPos[lk]={x:p.x,y:p.y};
  return put('items',id,o).then(function(){return put('layout',lk,{topic:T.id,item:id,container:c.cid,x:p.x,y:p.y,by:'you'})}).then(function(){return put('boardels',lid,{topic:T.id,type:'link',container:c.cid,from:id,to:it.id,label:'copy of',by:'you',createdAt:now()})})
   .then(function(){bev('You copied '+nameCode(it)+' as a new item, not checked');return {id:id,undo:function(){return Promise.all([del('boardels',lid),del('layout',lk)]).then(function(){return del('items',id)})}}})}
