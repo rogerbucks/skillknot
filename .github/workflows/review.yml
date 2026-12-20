@@ -3,8 +3,10 @@ name: Review
 # An automated reviewer reads each pull request against AGENTS.md and posts one comment. It is a
 # merge gate: the job fails unless the verdict is PASS, and `review` is a required check in the
 # main ruleset, so auto-merge waits for it. A BLOCK, a missing verdict or an expired token holds
-# the merge until a person fixes the cause and re-runs the job. Draft, fork and Dependabot pull
-# requests are skipped: drafts are not ready, and the other two get no reviewer key.
+# the merge until a person fixes the cause and re-runs the job. Fork and Dependabot pull requests
+# are skipped: they get no reviewer key. A draft is not skipped but fails at once, because GitHub
+# counts a skipped required check as passed: a draft's skipped run could let it merge as soon as it
+# is marked ready, before the real review finishes. Marking it ready starts the real review.
 on:
   pull_request:
     types: [opened, synchronize, reopened, ready_for_review]
@@ -20,7 +22,6 @@ concurrency:
 jobs:
   review:
     if: >-
-      !github.event.pull_request.draft &&
       github.event.pull_request.head.repo.full_name == github.repository &&
       github.event.pull_request.user.login != 'dependabot[bot]'
     runs-on: ubuntu-24.04
@@ -29,6 +30,11 @@ jobs:
       contents: read
       pull-requests: write
     steps:
+      - name: Hold drafts
+        if: github.event.pull_request.draft
+        run: |
+          echo "::error::Draft pull request: the review runs when it is marked ready."
+          exit 1
       - name: Note the start time
         run: echo "REVIEW_STARTED=$(date -u +%Y-%m-%dT%H:%M:%SZ)" >> "$GITHUB_ENV"
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
