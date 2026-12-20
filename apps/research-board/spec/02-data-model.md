@@ -20,6 +20,8 @@ All records carry `topic` (workspace id), `createdAt` and `updatedAt` (epoch ms)
 
 Sharing fields: `sharedBy` (user id) and `sharedAt` on records in the shared store; a topic shared in part has a name-only stub there (`stub: true`). A topic may hold `instance {url, at, sentAt}`, the link to its shared copy for named people. Records in a shared copy carry `syncedAt`.
 
+Split and merge fields: a split-off topic has `splitFrom` (topic id); a topic that absorbed others has `mergedFrom` [topic ids]; an item flagged as a possible duplicate after a merge has `dupOf` (item id).
+
 Where records live (one place at a time; sharing moves, never copies):
 
 | Store | Path | Readable by |
