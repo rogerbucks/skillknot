@@ -48,6 +48,8 @@ so you can install only the ones you want.
 - **`threat-model`:** a plain-English threat model for a feature, process, vendor or plan. What
   could go wrong, how likely and how bad, and the cheapest big fixes first. Reports only
 
+- **`research-board`:** keep research as records and draw every whiteboard from them, so facts
+  never drift. Findings start unchecked, and only a person's dated Confirm makes one official
 - **`ownership-map`:** trace who ultimately controls a company, what else they hold, and where
   interests align, without asserting collusion
 - **`read-only-researcher`:** sourced findings from published sources, never action. Ships a

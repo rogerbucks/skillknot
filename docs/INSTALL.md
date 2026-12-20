@@ -39,6 +39,7 @@ voice and rules there. That file stays on your machine, so the skills can stay g
 | `chart-picker` | Brand colours, fonts, charting tool |
 | `design-brief` | House style, brand rules, accessibility level |
 | `threat-model` | Rules you must meet, risk appetite, key systems |
+| `research-board` | Where the records live, view format, question cap, trusted sources |
 | `model-picker` | Models you can use, your prices, data rules |
 
 `claude-code-guards` reads JSON instead, at `~/.config/skillknot/claude-code-guards.json`. See

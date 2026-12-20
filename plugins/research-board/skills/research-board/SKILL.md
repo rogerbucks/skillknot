@@ -1,0 +1,87 @@
+---
+name: research-board
+description: Use when building or running a research board, whiteboard, canvas or dashboard that tracks findings, sources and open questions, or when a board keeps drifting, going stale or presenting guesses as fact. Keeps the records as the single source of truth, treats every picture as a generated view, and lets only a person's dated Confirm mark a finding official.
+license: MIT
+compatibility: Works with any agent and any store that keeps structured records (a database, files or a spreadsheet). Search steps need a web search tool. Drawing a view needs a tool for the chosen canvas or page format.
+---
+
+# research-board: the records are the truth, the board is a view
+
+**A research board fails in three ways.** Facts drift between pages. Guesses get shown as
+settled. Upkeep (links, counts, layout, rechecks) eats the time meant for research. This skill
+fixes all three by splitting the work in two:
+
+| Part | What it is | Who may change it |
+| --- | --- | --- |
+| **The records** | Items, relationships, questions, sources, plan rows and reviews, as structured data | The agent and the person, with every change dated |
+| **The views** | Any whiteboard, canvas, map, report or page drawn from the records | Nobody by hand. Regenerate it instead |
+
+**Read the personal overlay at `~/.config/skillknot/research-board.md` if it exists.** It may
+name the store, the view format, the question cap, and the sources that count as an owner's.
+
+## Rule 1: edit records, never the picture
+
+- **Every fact lives once,** as a record. A view only shows it
+- **Compute what can drift:** counts, "as of" dates, navigation and cross-links. Never type them
+- **A fix made on a view is lost.** Make it in the records, then redraw
+- **If no view tool exists,** a plain report from the records is a valid view
+
+## Rule 2: only a person makes anything official
+
+Every item carries one trust label:
+
+| Label | Meaning | How it gets there |
+| --- | --- | --- |
+| **Not checked** | The default for everything, including all agent output | Created |
+| **Official** | A person checked it at the owner's source | The person's Confirm, stamped with the date |
+
+- **The agent never sets Official,** however sure it is. It may only propose
+- **Editing an Official item drops it back** to Not checked
+- **Say which label a fact has** whenever a view or reply shows it
+
+## Rule 3: research is a capped loop
+
+1. **Questions wait in a queue,** capped (12 is a sensible default) so the board stays focused
+2. **Search answers one question at a time** and returns a finding with its sources
+3. **Findings go in as Not checked,** and the question is marked answered
+4. **New questions a finding raises** join the queue only while it is under the cap
+5. **Stop after two rounds** and hand over for checking. Nothing an agent returns skips the
+   person
+
+## Rule 4: match the effort to the cost of being wrong
+
+- **Broad sweeps** run on the agent's everyday setting
+- **Checking a finding and reviewing the board** run on its most careful setting
+- **The cheapest, fastest setting** is not used for research, because a wrong fact here is
+  expensive and hard to see
+
+## Rule 5: a gate before anything is shared
+
+Block sharing until all of these pass:
+
+- [ ] No unchecked item marked high impact
+- [ ] Every Official item has its source and date
+- [ ] The "as of" date is fresh for the subject
+- [ ] The question queue is within its cap
+- [ ] No labels that imply an order or ranking the data does not support
+- [ ] No relationship points at a missing item
+- [ ] A review is newer than the last change
+
+## Rule 6: review hostile, with tests
+
+**A reviewer that has not seen the work reads the board.** Each finding must come with a test
+someone could run to prove it wrong. A finding without a test is labelled opinion.
+
+## Rule 7: private by default
+
+- **Records stay in a private store.** Sharing is a separate, deliberate step
+- **A shared copy leaves out** the plan, the rules and the reviews unless asked
+- **Anything that must never leave** does not go in the records at all
+
+## Known limits
+
+- **Search finds pages but may not open a link you give it.** The person confirms the owner's
+  page
+- **One owner per board.** The rules above assume one person holds the Confirm
+
+Sources: [references/sources.md](references/sources.md).
