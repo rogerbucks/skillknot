@@ -85,6 +85,69 @@ What gets exported: a page, a container, a selection, or the public snapshot (Co
 
 Build order once planned: spike the share sheet and clipboard in the live frame, then downloads (Markdown, HTML), then the share sheet, then connectors. Files: a new `34-export` module, plus export buttons on pages and containers.
 
+## View types from the earlier ThoughtKnot (review each)
+
+The earlier ThoughtKnot defined about 30 ways to show a graph. The owner asked for each one to be reviewed for fit,
+because many were weak. Each row is one to-do item: confirm the fit, then build, adapt or drop it. "Fit" is a first
+call, not a decision. "Fields" are the metadata a view needs on each item, which feeds stream O (data model layers).
+This app already has: board, table, list, indented list, graph, Kanban and spatial.
+
+### Diagram types (laid out by a layout engine)
+
+| View | What it is | First call on fit | Fields it needs |
+| --- | --- | --- | --- |
+| Network | Things and links laid out freely | Have (graph) | None |
+| Tree | A hierarchy along one relationship; offered only when each thing has one parent | Strong: page tree, taxonomies | Parent relationship |
+| Flow | Links run one way, left to right, as steps | Strong: processes, rationale chains | Link direction, step order |
+| Radial | Rings around one chosen centre, by link distance | Medium: "what touches this standard" | A centre item |
+| Lanes | Things in lanes by kind | Medium: overlaps Kanban | A lane field (kind or status) |
+| Timeline | Things in order of a date, a number, writing order or links | Strong: standard versions, review history | Date, or an order number |
+| Table | The graph as rows, sortable and resizable | Have (table) | Columns chosen per view |
+
+### View types (drawn straight as marks)
+
+| View | What it is | First call on fit | Fields it needs |
+| --- | --- | --- | --- |
+| Project plan | A row per item: a bar from start to end, a diamond for a one-date milestone, links from bar end to next start | Strong: research plans, the .Plan page | Start, end or duration, milestone flag, depends-on, status, owner, percent done |
+| Grid | Cards in columns by a property (a Kanban) and rows by kind | Have (Kanban); add rows by kind | A column field with 2 to 12 values |
+| Matrix | A row and a column per thing, a filled cell where a link runs | Strong: standard-to-standard mappings | Relationship type, mapping strength (stream O) |
+| Containment | A thing that holds others is a box with them inside | Strong: pages and containers | Part-of relationship |
+| Treemap | Nested rectangles, sized by link count | Weak: size by links means little here | A size measure, a group |
+| Chord | Things round a circle, links as curves across | Weak | A group field |
+| Ego | One thing in the middle, rings at one and two links | Medium: same need as radial; keep one of the two | A centre item |
+| Force | Linked things pulled together, the rest pushed apart | Have (graph) | None |
+| Density | Shaded squares where a big graph is crowded | Weak until boards are large | None |
+| Block | Blocks in columns, each one right of what links to it | Medium: overlaps flow | Link direction |
+| Centroid | Each cluster as one circle, members round it | Weak until boards are large | A cluster or group |
+| Arc | Things on one line, links as arcs above and below | Weak | A group, an order |
+| Hive | Two to five axes by kind, further out for more links | Weak | Kind |
+| Map | Things with a latitude and longitude placed on a plain map | Medium: jurisdictions, regulators | Latitude and longitude, or a region |
+| Pole | Intents as fixed poles; a thing sits near what it supports | Medium: options against goals | Intents, supports and contradicts links |
+
+### Process views (one process, several pictures)
+
+A process core holds steps, loops, parallel steps and timing once; each view says what it cannot show.
+
+| View | Cannot show | First call on fit | Fields it needs |
+| --- | --- | --- | --- |
+| Workflow | Nothing | Strong: research and review flows | Step, actor, next step |
+| State machine | Timing | Medium: item status (not checked, confirmed, official) | States, transitions with event and guard |
+| Pipeline | Loops | Medium | Step order |
+| Event flow | Timing | Weak | Events |
+| Decision table | Loops, parallel steps, timing | Strong: rules and their conditions | Conditions, outcomes |
+| Petri net | Timing | Weak | Places, transitions |
+| Actor model | Loops, timing | Weak | Actors, messages |
+| Schedule | Loops | Strong, with the project plan | Start, end, duration |
+
+### Ways to pick what a view shows, and how it is drawn
+
+- **Five query shapes:** a hand-picked set, everything near a thing (1 to 3 steps), how one thing reaches another
+  (1 to 6 steps), only some kinds, a walked path. Strong fit for page views and filters.
+- **2D, 2.5D and 3D, with an outline beside the drawing.** Its research found 3D hurts memory of where things are;
+  keep 2D plus outline as the default.
+- **Mermaid export map:** flowchart, mindmap, timeline, ER, requirement and pie map fully; gantt, kanban, state and
+  quadrant partly. Worth reusing for export (stream E).
+
 ## Workstreams (can run in parallel)
 
 | Stream | Scope | Files it owns | Runs with |
