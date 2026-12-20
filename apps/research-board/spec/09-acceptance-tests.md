@@ -1,0 +1,19 @@
+# Acceptance tests
+
+Automated (`tests/`, run with `node tests/run.js`; outputs compared with `tests/expected/`):
+
+| Test | Proves |
+| --- | --- |
+| layout | Board notes become items through the board-follower; drag persists; no horizontal overflow at phone, tablet, desktop; no page errors. |
+| board-tools | Presence label; group create and drag; tidy as hierarchy; comments and badge; Navigator filter; rule reordering; page, container and per-page views. |
+| features | Nested groups and drag into a group; side bar filter and Focus; For you and Other workspaces in the Navigator; spatial placement, swap and pin; resolving a comment thread; linking a Claude artifact; phone layout and drawer. |
+| navlayout | Always-on tree and orientation-aware layout (stream B). |
+| rulefix | Rule check finding, Fix adds the workspace rule after the first rule involved and a Proposed `.Plan` row, and shows Fixed. |
+
+Manual, in the real runtime (at each release): AI calls (search, verify, review, rule check, @Claude), live embeds, presence with a second person.
+
+## Standards that apply
+
+Where a published standard covers a behaviour, it is cited here and only the exceptions are spelled out.
+
+- Planned: an automated accessibility check (axe-core rules for WCAG 2.2 AA) in the browser tests.

@@ -29,6 +29,10 @@ jobs:
         run: python3 apps/research-board/rebuild.py --check
       - name: Research board app build
         run: python3 apps/research-board/build.py --check
+      - name: Research board spec kept current
+        env:
+          BASE_SHA: ${{ github.event.pull_request.base.sha }}
+        run: python3 apps/research-board/check_spec.py
       # A fork's pull request gets no secrets, so only this repo's own runs must hold the word list.
       - env:
           LEAK_TERMS: ${{ secrets.LEAK_TERMS }}
