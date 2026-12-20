@@ -18,6 +18,8 @@
 
 A side bar (Navigator) shows on wide screens and as a drawer on narrow ones: filter, Focus (dims non-matching boxes on the board), workspaces, a board minimap (click to jump), page tree, containers. **Planned (stream B):** always-on tree, auto-minimise, orientation-aware placement. Browser Back and Forward move through views, workspaces, pages and the selected element: the address fragment records them as `view-t<topic>-p<page>-s<selected>` (letters, digits and hyphens only, the form Claude artifacts pass on). A move you make adds a history entry; a default the app fills in (the workspace or page picked when none was named) replaces the current entry. Back closes an open dialog. Old links such as `#map` still work.
 
+**Pinning.** The navigator can be pinned open with the Pin button in its header (Unpin to release). Pinned, it stays docked and open in every screen mode: on wide screens beside the page as before; in narrow landscape as a docked panel that pushes the page instead of a drawer; in portrait as a bottom panel up to 40% of the screen height, with the page padded so nothing hides behind it. A pinned navigator ignores click-away and Escape; Minimise unpins it first. Pinning is a user setting (it follows the person to every device). A new person starts pinned unless the app owner turned that off (see [Settings](10-settings.md)). Unpinning leaves it open until the next click away.
+
 The layout is responsive with no horizontal page scroll at phone (390 px), tablet and desktop widths.
 
 ## Standards that apply

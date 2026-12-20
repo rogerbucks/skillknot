@@ -23,6 +23,7 @@ Load only what the task needs. Files 01 and 02 are needed for any rebuild; the r
 | 07 | [Views and navigation](spec/07-views-and-navigation.md) | Each tab, the Navigator, side bar and responsive layout. |
 | 08 | [Privacy, sharing and export](spec/08-privacy-sharing-export.md) | Private storage, sharing in the app and through shared copies, moving old data; splitting and merging workspaces; planned export. |
 | 09 | [Acceptance tests](spec/09-acceptance-tests.md) | Automated and manual tests a rebuild must pass. |
+| 10 | [Settings](spec/10-settings.md) | User, workspace and app settings, display presets, precedence and what is deliberately not a setting. |
 
 ## Keeping this spec current
 

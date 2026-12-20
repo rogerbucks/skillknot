@@ -6,13 +6,15 @@
    The tree is never fully hidden: minimised it still shows where you are. */
 var SIDE_DEF={wide:'open',narrow:'mini',port:'mini'},SIDE_BIG=40;
 function sideMode(){var w=window.innerWidth,hh=window.innerHeight;return w>=1100?'wide':(hh>w?'port':'narrow')}
-function sidePref(m){var v=null;try{v=localStorage.getItem('rb.side.'+m);if(!v&&m==='wide'&&localStorage.getItem('rb.side')==='0')v='mini'}catch(e){}return v==='open'||v==='mini'?v:SIDE_DEF[m]}
+function sidePinned(){return typeof userSet==='function'?!!userSet('pinNav'):false}
+function sidePref(m){if(sidePinned())return 'open';var v=null;try{v=localStorage.getItem('rb.side.'+m);if(!v&&m==='wide'&&localStorage.getItem('rb.side')==='0')v='mini'}catch(e){}return v==='open'||v==='mini'?v:SIDE_DEF[m]}
 function sideOpen(){return document.body.classList.contains('side-on')}
 function sideApply(){
  var m=sideMode(),b=document.body,on=sidePref(m)==='open';
  b.classList.toggle('nav-port',m==='port');b.classList.toggle('nav-land',m!=='port');b.classList.toggle('nav-narrow',m==='narrow');
- b.classList.toggle('side-on',on);b.classList.toggle('side-mini',!on);S.sideMode=m;
+ b.classList.toggle('side-on',on);b.classList.toggle('side-pin',on&&sidePinned());b.classList.toggle('side-mini',!on);S.sideMode=m;
  var tg=$('#sideToggle');if(tg)tg.setAttribute('aria-expanded',on?'true':'false');
+ var pb=$('#sidepin');if(pb){var pn=sidePinned();pb.textContent=pn?'Unpin':'Pin';pb.setAttribute('aria-pressed',pn?'true':'false');pb.title=pn?'Unpin: let the navigator close when you click away':'Pin open: keep the navigator docked beside the page'}
 }
 function initSide(){
  var side=$('#side');if(!side||side.dataset.ready)return;side.dataset.ready='1';
@@ -21,20 +23,20 @@ function initSide(){
  var fo=h('input',{type:'checkbox',id:'sidefocus'});fo.addEventListener('change',function(){S.focusOn=fo.checked;render()});
  var crumb=h('button',{id:'sidecrumb',type:'button',class:'sidecrumb','aria-label':'You are here. Open the tree',onclick:function(){toggleSide(true)}});
  side.append(crumb,h('div',{class:'sidefull'},
-  h('div',{class:'sidehead'},h('b',{text:'Navigator'}),h('button',{class:'linkbtn small',type:'button',id:'sidemin',onclick:function(){toggleSide(false)},text:'Minimise'})),
+  h('div',{class:'sidehead'},h('b',{text:'Navigator'}),h('span',null,h('button',{class:'linkbtn small',type:'button',id:'sidepin','aria-pressed':'false',onclick:function(){pinSide(!sidePinned())},text:'Pin'}),' ',h('button',{class:'linkbtn small',type:'button',id:'sidemin',onclick:function(){toggleSide(false)},text:'Minimise'}))),
   q,h('label',{class:'small'},fo,' Focus: dim what does not match'),h('div',{id:'sidebody'})));
  var tg=$('#sideToggle');if(tg)tg.addEventListener('click',function(){toggleSide(!sideOpen())});
  var last=sideMode();
  window.addEventListener('resize',function(){var m=sideMode();if(m!==last){last=m;sideApply();drawSide()}});
- document.addEventListener('keydown',function(e){if(e.key==='Escape'&&sideOpen()&&S.sideMode!=='wide'&&!(dlg&&dlg.open))toggleSide(false)});
- document.addEventListener('pointerdown',function(e){if(!sideOpen()||S.sideMode==='wide'||(dlg&&dlg.open))return;var t=e.target;if(t.closest&&(t.closest('#side')||t.closest('#sideToggle')))return;toggleSide(false)});
+ document.addEventListener('keydown',function(e){if(e.key==='Escape'&&sideOpen()&&!sidePinned()&&S.sideMode!=='wide'&&!(dlg&&dlg.open))toggleSide(false)});
+ document.addEventListener('pointerdown',function(e){if(!sideOpen()||sidePinned()||S.sideMode==='wide'||(dlg&&dlg.open))return;var t=e.target;if(t.closest&&(t.closest('#side')||t.closest('#sideToggle')))return;toggleSide(false)});
  sideApply();
 }
-function toggleSide(on){try{localStorage.setItem('rb.side.'+sideMode(),on?'open':'mini')}catch(e){}sideApply();drawSide()}
+function toggleSide(on){if(!on&&sidePinned()){pinSide(false);}try{localStorage.setItem('rb.side.'+sideMode(),on?'open':'mini')}catch(e){}sideApply();drawSide()}
 /* where you are now, as a list of names: workspace, then page path or view, then the selected element */
 function sideHere(){
  if(!T)return ['No workspace yet'];
- var out=[T.name],lab={overview:'Overview',nav:'Navigator',map:'Board',pages:'Pages',containers:'Containers',data:'Master data',research:'Research',claude:'Ask Claude',review:'Review',plan:'.Plan',rules:'.Rules',how:'How it works'};
+ var out=[T.name],lab={overview:'Overview',nav:'Navigator',map:'Board',pages:'Pages',containers:'Containers',data:'Master data',research:'Research',claude:'Ask Claude',review:'Review',plan:'.Plan',rules:'.Rules',how:'How it works',settings:'Settings'};
  if(S.view==='pages'&&S.page){var chain=[],p=PG.find(function(x){return x.id===S.page}),n=0;while(p&&n<8){chain.unshift(p.name);p=p.parent?PG.find(function(x){return x.id===p.parent}):null;n++}out=out.concat(chain.length?chain:['Pages'])}
  else out.push(lab[S.view]||S.view);
  if(S.sel&&(S.view==='map'||S.view==='pages')){var it=I.find(function(i){return i.id===S.sel})||EL.find(function(e){return e.id===S.sel});if(it)out.push(trunc(it.name||it.text||it.label||'',40))}
@@ -93,3 +95,5 @@ function drawSide(){
   nq?h('p',{class:'small'},link(nEl+' matching elements: open in Navigator',function(){go('nav')})):null].filter(Boolean));
  if(hereEl&&S.sideHereKey!==sideHere().join('|')){S.sideHereKey=sideHere().join('|');try{hereEl.scrollIntoView({block:'nearest'})}catch(e){}}
 }
+/* pinned: docked and kept open on every screen; a person setting, so it follows them (see 38-settings) */
+function pinSide(on){if(typeof saveUser!=='function')return;saveUser({pinNav:on}).catch(handleErr);try{localStorage.setItem('rb.side.'+sideMode(),'open')}catch(e){}sideApply();drawSide();toast(on?'Navigator pinned open.':'Navigator unpinned.')}

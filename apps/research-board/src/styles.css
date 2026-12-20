@@ -71,6 +71,24 @@ body.nav-land:not(.nav-narrow) dialog#dlg:not(.wide)::backdrop{background:rgba(1
 body.nav-port dialog#dlg{margin:auto 0 0 0;inset:auto 0 0 0;width:100vw;max-width:100vw;max-height:85vh;border-radius:14px 14px 0 0;border-bottom:0}
 body.nav-port dialog#dlg .dbox{max-height:85vh}
 body.nav-port dialog#dlg .dbox::before{content:"";display:block;width:40px;height:4px;border-radius:2px;background:var(--line);margin:-6px auto 10px}
+/* pinned navigator (38-settings): docked and kept open in every screen mode */
+body.side-pin.nav-narrow #side{box-shadow:none}
+body.side-pin.nav-narrow>header,body.side-pin.nav-narrow>nav,body.side-pin.nav-narrow>main{margin-left:min(300px,85vw)}
+body.side-pin.nav-port.side-on #side{max-height:40vh;box-shadow:none}
+body.side-pin.nav-port>main{padding-bottom:42vh}
+#sidepin[aria-pressed="true"]{font-weight:600}
+.setrow{display:flex;justify-content:space-between;align-items:center;gap:16px;padding:8px 0;border-top:1px solid var(--line)}
+.setlab{display:flex;flex-direction:column;gap:2px}
+/* display settings (38-settings); the device's own settings always win */
+body.ts-large>main,body.ts-large>header,body.ts-large>nav,body.ts-large #side,body.ts-large dialog{zoom:1.12}
+body.ts-larger>main,body.ts-larger>header,body.ts-larger>nav,body.ts-larger #side,body.ts-larger dialog{zoom:1.25}
+body.less-motion *{transition:none!important;animation:none!important;scroll-behavior:auto!important}
+@media (prefers-reduced-motion:reduce){*{transition:none!important;animation:none!important;scroll-behavior:auto!important}}
+body.more-contrast{--line:#6b6b6b;--mute:#333}
+@media (prefers-contrast:more){body{--line:#6b6b6b;--mute:#333}}
+body.no-minimap .mmwrap{display:none}
+@media (prefers-color-scheme:dark){body.more-contrast{--line:#8a94a6;--mute:#d0d6e0}}
+@media (prefers-color-scheme:dark) and (prefers-contrast:more){body{--line:#8a94a6;--mute:#d0d6e0}}
 /* outputs (stream O) */
 .outtext{white-space:pre-wrap;font:inherit;margin:8px 0;background:var(--panel);padding:10px;border-radius:8px}
 .card.out.stale{border-left:4px solid var(--todo)}

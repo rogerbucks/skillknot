@@ -33,6 +33,7 @@ function pick(){
  T=list.find(function(t){return t.id===S.topicId})||null;applyTopicModel(T);
  function mine(a){return a.filter(function(o){return T&&o.topic===T.id})}
  I=mine(S.items);R=mine(S.rels);Q=mine(S.qs);P=mine(S.plans);SR=mine(S.srcs);RV=mine(S.revs);EL=mine(S.els);LY=mine(S.lay);PG=mine(S.pgs);CN=mine(S.cns);CM=mine(S.cms);
+ applyWsSettings();
 }
 function draw(){
  if(S.dragging)return;
@@ -41,7 +42,7 @@ function draw(){
  var sig=S.topics.map(function(t){return t.id+t.name}).join('|')+'|'+S.topicId;
  if(sig!==S.hsig){S.hsig=sig;var sel=$('#topicSel');sel.replaceChildren.apply(sel,S.topics.slice().sort(function(a,b){return (a.createdAt||0)-(b.createdAt||0)}).map(function(t){return h('option',{value:t.id,text:t.name})}));sel.value=S.topicId||'';sel.disabled=!S.topics.length}
  var fails=T?checks().filter(function(c){return c.block&&!c.ok}).length:0,oq=T?openQs().length:0;
- var labels={overview:'Overview',nav:'Navigator',map:'Board',pages:'Pages',containers:'Containers',data:'Master data',research:'Research',claude:'Ask Claude',review:'Review',outputs:'Outputs',plan:'.Plan',rules:'.Rules',how:'How it works'};
+ var labels={overview:'Overview',nav:'Navigator',map:'Board',pages:'Pages',containers:'Containers',data:'Master data',research:'Research',claude:'Ask Claude',review:'Review',outputs:'Outputs',plan:'.Plan',rules:'.Rules',how:'How it works',settings:'Settings'};
  var tabs=$('#tabs');tabs.replaceChildren.apply(tabs,VIEWNAMES.map(function(v){
   var b=v==='research'&&oq?h('span',{class:'bd',text:oq}):(v==='review'&&fails?h('span',{class:'bd red',text:fails}):(v==='plan'&&P.length?h('span',{class:'bd',text:P.length}):null));
   return h('a',{href:'#'+v,'aria-current':S.view===v?'page':null},labels[v],b)}));
@@ -65,14 +66,15 @@ window.addEventListener('hashchange',function(){if((location.hash||'').slice(1)=
 dlg.addEventListener('close',function(){render()});
 
 function start(prev){
- if(prev&&prev.view&&VIEWNAMES.indexOf(prev.view)>=0&&!location.hash)S.view=prev.view;else readHash();
+ var fv=location.hash?'':firstView();
+ if(fv)S.view=fv;else if(prev&&prev.view&&VIEWNAMES.indexOf(prev.view)>=0&&!location.hash)S.view=prev.view;else readHash();
  if(prev&&prev.topicId)S.topicId=prev.topicId;
  draw();
  var C=window.claude;
  if(!C||!C.use){S.dbNull=true;draw();return}
  C.use('db').then(function(db){
   if(!db){S.dbNull=true;draw();return}
-  return startStores(db).then(startPeople);
+  return startStores(db).then(function(){startSettings();return startPeople()});
  }).catch(function(){S.dbNull=true;draw()});
  C.use('sample').then(function(sm){
   S.sample=sm||null;

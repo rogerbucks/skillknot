@@ -81,6 +81,24 @@ body.nav-land:not(.nav-narrow) dialog#dlg:not(.wide)::backdrop{background:rgba(1
 body.nav-port dialog#dlg{margin:auto 0 0 0;inset:auto 0 0 0;width:100vw;max-width:100vw;max-height:85vh;border-radius:14px 14px 0 0;border-bottom:0}
 body.nav-port dialog#dlg .dbox{max-height:85vh}
 body.nav-port dialog#dlg .dbox::before{content:"";display:block;width:40px;height:4px;border-radius:2px;background:var(--line);margin:-6px auto 10px}
+/* pinned navigator (38-settings): docked and kept open in every screen mode */
+body.side-pin.nav-narrow #side{box-shadow:none}
+body.side-pin.nav-narrow>header,body.side-pin.nav-narrow>nav,body.side-pin.nav-narrow>main{margin-left:min(300px,85vw)}
+body.side-pin.nav-port.side-on #side{max-height:40vh;box-shadow:none}
+body.side-pin.nav-port>main{padding-bottom:42vh}
+#sidepin[aria-pressed="true"]{font-weight:600}
+.setrow{display:flex;justify-content:space-between;align-items:center;gap:16px;padding:8px 0;border-top:1px solid var(--line)}
+.setlab{display:flex;flex-direction:column;gap:2px}
+/* display settings (38-settings); the device's own settings always win */
+body.ts-large>main,body.ts-large>header,body.ts-large>nav,body.ts-large #side,body.ts-large dialog{zoom:1.12}
+body.ts-larger>main,body.ts-larger>header,body.ts-larger>nav,body.ts-larger #side,body.ts-larger dialog{zoom:1.25}
+body.less-motion *{transition:none!important;animation:none!important;scroll-behavior:auto!important}
+@media (prefers-reduced-motion:reduce){*{transition:none!important;animation:none!important;scroll-behavior:auto!important}}
+body.more-contrast{--line:#6b6b6b;--mute:#333}
+@media (prefers-contrast:more){body{--line:#6b6b6b;--mute:#333}}
+body.no-minimap .mmwrap{display:none}
+@media (prefers-color-scheme:dark){body.more-contrast{--line:#8a94a6;--mute:#d0d6e0}}
+@media (prefers-color-scheme:dark) and (prefers-contrast:more){body{--line:#8a94a6;--mute:#d0d6e0}}
 /* outputs (stream O) */
 .outtext{white-space:pre-wrap;font:inherit;margin:8px 0;background:var(--panel);padding:10px;border-radius:8px}
 .card.out.stale{border-left:4px solid var(--todo)}
@@ -1474,13 +1492,15 @@ function linksSec(){var ls=SR.filter(function(x){return x.how==='linked'||isClau
    The tree is never fully hidden: minimised it still shows where you are. */
 var SIDE_DEF={wide:'open',narrow:'mini',port:'mini'},SIDE_BIG=40;
 function sideMode(){var w=window.innerWidth,hh=window.innerHeight;return w>=1100?'wide':(hh>w?'port':'narrow')}
-function sidePref(m){var v=null;try{v=localStorage.getItem('rb.side.'+m);if(!v&&m==='wide'&&localStorage.getItem('rb.side')==='0')v='mini'}catch(e){}return v==='open'||v==='mini'?v:SIDE_DEF[m]}
+function sidePinned(){return typeof userSet==='function'?!!userSet('pinNav'):false}
+function sidePref(m){if(sidePinned())return 'open';var v=null;try{v=localStorage.getItem('rb.side.'+m);if(!v&&m==='wide'&&localStorage.getItem('rb.side')==='0')v='mini'}catch(e){}return v==='open'||v==='mini'?v:SIDE_DEF[m]}
 function sideOpen(){return document.body.classList.contains('side-on')}
 function sideApply(){
  var m=sideMode(),b=document.body,on=sidePref(m)==='open';
  b.classList.toggle('nav-port',m==='port');b.classList.toggle('nav-land',m!=='port');b.classList.toggle('nav-narrow',m==='narrow');
- b.classList.toggle('side-on',on);b.classList.toggle('side-mini',!on);S.sideMode=m;
+ b.classList.toggle('side-on',on);b.classList.toggle('side-pin',on&&sidePinned());b.classList.toggle('side-mini',!on);S.sideMode=m;
  var tg=$('#sideToggle');if(tg)tg.setAttribute('aria-expanded',on?'true':'false');
+ var pb=$('#sidepin');if(pb){var pn=sidePinned();pb.textContent=pn?'Unpin':'Pin';pb.setAttribute('aria-pressed',pn?'true':'false');pb.title=pn?'Unpin: let the navigator close when you click away':'Pin open: keep the navigator docked beside the page'}
 }
 function initSide(){
  var side=$('#side');if(!side||side.dataset.ready)return;side.dataset.ready='1';
@@ -1489,20 +1509,20 @@ function initSide(){
  var fo=h('input',{type:'checkbox',id:'sidefocus'});fo.addEventListener('change',function(){S.focusOn=fo.checked;render()});
  var crumb=h('button',{id:'sidecrumb',type:'button',class:'sidecrumb','aria-label':'You are here. Open the tree',onclick:function(){toggleSide(true)}});
  side.append(crumb,h('div',{class:'sidefull'},
-  h('div',{class:'sidehead'},h('b',{text:'Navigator'}),h('button',{class:'linkbtn small',type:'button',id:'sidemin',onclick:function(){toggleSide(false)},text:'Minimise'})),
+  h('div',{class:'sidehead'},h('b',{text:'Navigator'}),h('span',null,h('button',{class:'linkbtn small',type:'button',id:'sidepin','aria-pressed':'false',onclick:function(){pinSide(!sidePinned())},text:'Pin'}),' ',h('button',{class:'linkbtn small',type:'button',id:'sidemin',onclick:function(){toggleSide(false)},text:'Minimise'}))),
   q,h('label',{class:'small'},fo,' Focus: dim what does not match'),h('div',{id:'sidebody'})));
  var tg=$('#sideToggle');if(tg)tg.addEventListener('click',function(){toggleSide(!sideOpen())});
  var last=sideMode();
  window.addEventListener('resize',function(){var m=sideMode();if(m!==last){last=m;sideApply();drawSide()}});
- document.addEventListener('keydown',function(e){if(e.key==='Escape'&&sideOpen()&&S.sideMode!=='wide'&&!(dlg&&dlg.open))toggleSide(false)});
- document.addEventListener('pointerdown',function(e){if(!sideOpen()||S.sideMode==='wide'||(dlg&&dlg.open))return;var t=e.target;if(t.closest&&(t.closest('#side')||t.closest('#sideToggle')))return;toggleSide(false)});
+ document.addEventListener('keydown',function(e){if(e.key==='Escape'&&sideOpen()&&!sidePinned()&&S.sideMode!=='wide'&&!(dlg&&dlg.open))toggleSide(false)});
+ document.addEventListener('pointerdown',function(e){if(!sideOpen()||sidePinned()||S.sideMode==='wide'||(dlg&&dlg.open))return;var t=e.target;if(t.closest&&(t.closest('#side')||t.closest('#sideToggle')))return;toggleSide(false)});
  sideApply();
 }
-function toggleSide(on){try{localStorage.setItem('rb.side.'+sideMode(),on?'open':'mini')}catch(e){}sideApply();drawSide()}
+function toggleSide(on){if(!on&&sidePinned()){pinSide(false);}try{localStorage.setItem('rb.side.'+sideMode(),on?'open':'mini')}catch(e){}sideApply();drawSide()}
 /* where you are now, as a list of names: workspace, then page path or view, then the selected element */
 function sideHere(){
  if(!T)return ['No workspace yet'];
- var out=[T.name],lab={overview:'Overview',nav:'Navigator',map:'Board',pages:'Pages',containers:'Containers',data:'Master data',research:'Research',claude:'Ask Claude',review:'Review',plan:'.Plan',rules:'.Rules',how:'How it works'};
+ var out=[T.name],lab={overview:'Overview',nav:'Navigator',map:'Board',pages:'Pages',containers:'Containers',data:'Master data',research:'Research',claude:'Ask Claude',review:'Review',plan:'.Plan',rules:'.Rules',how:'How it works',settings:'Settings'};
  if(S.view==='pages'&&S.page){var chain=[],p=PG.find(function(x){return x.id===S.page}),n=0;while(p&&n<8){chain.unshift(p.name);p=p.parent?PG.find(function(x){return x.id===p.parent}):null;n++}out=out.concat(chain.length?chain:['Pages'])}
  else out.push(lab[S.view]||S.view);
  if(S.sel&&(S.view==='map'||S.view==='pages')){var it=I.find(function(i){return i.id===S.sel})||EL.find(function(e){return e.id===S.sel});if(it)out.push(trunc(it.name||it.text||it.label||'',40))}
@@ -1561,6 +1581,8 @@ function drawSide(){
   nq?h('p',{class:'small'},link(nEl+' matching elements: open in Navigator',function(){go('nav')})):null].filter(Boolean));
  if(hereEl&&S.sideHereKey!==sideHere().join('|')){S.sideHereKey=sideHere().join('|');try{hereEl.scrollIntoView({block:'nearest'})}catch(e){}}
 }
+/* pinned: docked and kept open on every screen; a person setting, so it follows them (see 38-settings) */
+function pinSide(on){if(typeof saveUser!=='function')return;saveUser({pinNav:on}).catch(handleErr);try{localStorage.setItem('rb.side.'+sideMode(),'open')}catch(e){}sideApply();drawSide();toast(on?'Navigator pinned open.':'Navigator unpinned.')}
 /* ---------- private storage and sharing (stream P) ----------
  Every person's workspaces live in their own private store, data/users/<id>/rb/<collection>,
  which nobody else can read (the app owner included). Only what a person explicitly shares
@@ -1805,7 +1827,7 @@ function exportDialog(scope){
  var what=scope.kind==='workspace'?'the public snapshot of "'+T.name+'" (leaves out .Plan, .Rules, Review and internal pages)':scope.kind==='page'?'the page "'+xName(scope)+'"':'the container "'+xName(scope)+'"';
  var b=function(label,fn,primary){return h('button',{class:'btn'+(primary?' primary':''),type:'button',onclick:function(){Promise.resolve().then(fn).catch(handleErr)},text:label})};
  modal('Export',h('div',null,h('p',{text:'Export '+what+'.'}),
-  h('div',{class:'row'},b('Markdown (.md)',function(){return xSave(scope,'md')},true),b('Web page (.html)',function(){return xSave(scope,'html')}),b('Table (.csv)',function(){return xSave(scope,'csv')})),
+  (function(){var pf=typeof userSet==='function'?userSet('exportFmt'):'md';return h('div',{class:'row'},b('Markdown (.md)',function(){return xSave(scope,'md')},pf==='md'),b('Web page (.html)',function(){return xSave(scope,'html')},pf==='html'),b('Table (.csv)',function(){return xSave(scope,'csv')},pf==='csv'))})(),
   h('div',{class:'row',style:'margin-top:8px'},b('Share\u2026 (Notes, Mail, Messages)',function(){return xShare(scope)}),b('Copy as text',function(){xCopyBox(toText(xBlocks(scope)),'Paste into Notes, a doc or a message.')})),
   h('p',{class:'small mute',text:'To add to a shared Apple Note: Share, choose Notes, then pick the shared note. On the iPhone app, saving a file also opens the share sheet. Trust labels travel with every row, so nothing reads as official unless it is.'})));
 }
@@ -2335,6 +2357,84 @@ VIEWS.outputs=function(){
    h('div',{class:'acts'},btn('Copy',function(){try{navigator.clipboard.writeText(o.text).then(function(){toast('Copied.')})}catch(e){toast('Copy is blocked here.')}}),a&&S.sample?btn(w?'Rebuild':'Rewrite',guard(function(){return writeFor(a,o)})):null,btn('Delete',function(){askConfirm('Delete output','Delete "'+o.name+'"?','Delete',function(){return del('outputs',o.id)})},'danger')))})));
  return root;
 };
+/* ---------- settings: user, workspace and app ----------
+ User settings follow the person: a private document, data/users/<id>/settings, readable by nobody else.
+   Until the store answers, the last copy on this device (localStorage rb.user) is used.
+ Workspace settings live on the topic record (topic.settings), so they move with it when it is shared or split.
+ App settings are one shared document, app/settings. Everyone reads it; only the app owner can change it here.
+ Precedence where two levels set the same thing: workspace, then user, then app, then the built-in default. */
+var USER_DEF={pinNav:true,watch:true,openView:'last',exportFmt:'md',textSize:'normal',motion:'device',contrast:'device',minimap:true};
+/* presets are named by need, never by diagnosis; each choice still saves on its own (lesson from the earlier ThoughtKnot) */
+var PRESETS=[['Standard',{textSize:'normal',motion:'device',contrast:'device',minimap:true}],['Easier to read',{textSize:'large',contrast:'more',motion:'device',minimap:true}],['Fewer distractions',{motion:'less',minimap:false,textSize:'normal',contrast:'device'}]];
+var APP_DEF={newUserPinNav:true,newUserView:'overview'};
+var WS_DEF={cap:12,freshDays:30,watch:''};
+var SET={user:null,app:null,started:false};
+function userSet(k){var u=SET.user||{};if(u[k]!=null)return u[k];if(k==='pinNav')return appSet('newUserPinNav');return USER_DEF[k]}
+function appSet(k){var a=SET.app||{};return a[k]!=null?a[k]:APP_DEF[k]}
+function wsSet(k){var s=(T&&T.settings)||{};return s[k]!=null&&s[k]!==''?s[k]:WS_DEF[k]}
+function setPath(){return 'data/users/'+S.me+'/settings'}
+function loadLocalSettings(){try{var v=JSON.parse(localStorage.getItem('rb.user')||'null');if(v&&typeof v==='object')SET.user=v}catch(e){}}
+function startSettings(){
+ if(SET.started||!S.me||typeof SH==='undefined'||!SH.raw)return;SET.started=true;
+ try{
+ SH.raw.doc(setPath()).onSnapshot(function(sn){if(sn&&sn.exists){SET.user=Object.assign({},sn.data()||{});try{localStorage.setItem('rb.user',JSON.stringify(SET.user))}catch(e){}settingsApplied();render()}},function(){});
+ SH.raw.doc('app/settings').onSnapshot(function(sn){SET.app=sn&&sn.exists?Object.assign({},sn.data()||{}):{};settingsApplied();render()},function(){});
+ }catch(e){}
+}
+function saveUser(f){var u=Object.assign({pinNav:userSet('pinNav')},SET.user||USER_DEF,f,{updatedAt:now()});SET.user=u;try{localStorage.setItem('rb.user',JSON.stringify(u))}catch(e){}settingsApplied();
+ return S.me&&SH&&SH.raw?SH.raw.doc(setPath()).set(u):Promise.resolve()}
+function saveApp(f){if(!SH||!SH.owner)return Promise.reject(new Error('Only the app owner can change app settings.'));var a=Object.assign({},SET.app||{},f,{updatedAt:now()});SET.app=a;return SH.raw.doc('app/settings').set(a)}
+function saveWs(f){if(!T)return Promise.resolve();return patch('topics',T.id,{settings:Object.assign({},T.settings||{},f)})}
+/* apply what the settings change: navigator pin, question cap, freshness, Claude follows the board */
+function settingsApplied(){
+ if(typeof sideApply==='function')sideApply();
+ var b=document.body;if(!b)return;
+ b.classList.toggle('ts-large',userSet('textSize')==='large');b.classList.toggle('ts-larger',userSet('textSize')==='larger');
+ b.classList.toggle('less-motion',userSet('motion')==='less');b.classList.toggle('more-contrast',userSet('contrast')==='more');
+ b.classList.toggle('no-minimap',userSet('minimap')===false);
+}
+function applyWsSettings(){
+ CAP=Math.max(1,Math.min(12,parseInt(wsSet('cap'),10)||12));
+ FRESH_DAYS=Math.max(1,Math.min(365,parseInt(wsSet('freshDays'),10)||30));
+ var lw=null;try{lw=localStorage.getItem('rb.watch')}catch(e){}if(lw!=null)return;
+ var w=wsSet('watch');S.watch=w==='on'?true:w==='off'?false:!!userSet('watch');
+}
+/* the view to open on a fresh load with no address: a new person gets the app's choice, others their own */
+function firstView(){var v=SET.user?userSet('openView'):appSet('newUserView');return v==='last'?'':(VIEWNAMES.indexOf(v)>=0?v:'')}
+VIEWNAMES.push('settings');
+VIEWS.settings=function(){
+ var root=h('div',{class:'stack'});
+ var row=function(label,ctrl,hint){return h('div',{class:'setrow'},h('label',{class:'setlab'},h('b',{text:label}),hint?h('span',{class:'small mute',text:hint}):null),ctrl)};
+ var chk=function(val,fn){var c=h('input',{type:'checkbox'});c.checked=!!val;c.addEventListener('change',function(){Promise.resolve(fn(c.checked)).then(function(){toast('Saved.')}).catch(handleErr)});return c};
+ var sel=function(val,opts,fn){var x=h('select',null,opts.map(function(o){return h('option',{value:o[0],text:o[1],selected:String(o[0])===String(val)})}));x.addEventListener('change',function(){Promise.resolve(fn(x.value)).then(function(){toast('Saved.')}).catch(handleErr)});return x};
+ var num=function(val,min,max,fn){var x=h('input',{type:'number',min:min,max:max,value:val,style:'width:6em'});x.addEventListener('change',function(){var n=Math.max(min,Math.min(max,parseInt(x.value,10)||min));x.value=n;Promise.resolve(fn(n)).then(function(){toast('Saved.')}).catch(handleErr)});return x};
+ var views=[['last','Where I left off'],['overview','Overview'],['nav','Navigator'],['map','Board'],['pages','Pages']];
+ root.append(sec('Your settings',h('p',{class:'sowhat',text:'These follow you to every device. Nobody else can see them.'}),
+  row('Pin the navigator open',chk(userSet('pinNav'),function(v){return saveUser({pinNav:v})}),'Docked beside the page and stays open. You can still unpin it on any screen.'),
+  row('Claude follows the board',chk(userSet('watch'),function(v){try{localStorage.removeItem('rb.watch')}catch(e){}return saveUser({watch:v}).then(function(){applyWsSettings()})}),'Default for workspaces that do not set their own.'),
+  row('Open the app on',sel(userSet('openView'),views,function(v){return saveUser({openView:v})})),
+  row('Export format',sel(userSet('exportFmt'),[['md','Markdown'],['html','Web page'],['csv','Table (CSV)']],function(v){return saveUser({exportFmt:v})}),'Highlighted first in the Export dialog.')));
+ var cur=PRESETS.find(function(pr){return Object.keys(pr[1]).every(function(k){return userSet(k)===pr[1][k]})});
+ root.append(sec('Display',h('p',{class:'sowhat',text:'Pick a preset, or set each choice on its own. Your device\'s own settings (reduce motion, more contrast, text size) always win. Changing these never moves your place.'}),
+  row('Preset',h('div',{class:'row'},PRESETS.map(function(pr){return h('button',{class:'btn small'+(cur&&cur[0]===pr[0]?' primary':''),type:'button','aria-pressed':cur&&cur[0]===pr[0]?'true':'false',onclick:function(){saveUser(pr[1]).then(function(){toast(pr[0]+' applied.');render()}).catch(handleErr)},text:pr[0]})})),cur?'':'Custom: your own mix.'),
+  row('Text size',sel(userSet('textSize'),[['normal','Standard'],['large','Large'],['larger','Larger']],function(v){return saveUser({textSize:v})})),
+  row('Motion',sel(userSet('motion'),[['device','Follow my device'],['less','Less motion']],function(v){return saveUser({motion:v})})),
+  row('Contrast',sel(userSet('contrast'),[['device','Follow my device'],['more','More contrast']],function(v){return saveUser({contrast:v})})),
+  row('Board minimap',chk(userSet('minimap'),function(v){return saveUser({minimap:v})}))));
+ if(T)root.append(sec('Workspace settings: '+T.name,h('p',{class:'sowhat',text:'These belong to this workspace and travel with it when it is shared, split or merged.'}),
+  row('Open questions at most',num(wsSet('cap'),1,12,function(n){return saveWs({cap:n})}),'The standard caps the queue at 12. You can set it lower, not higher.'),
+  row('As-of date goes stale after (days)',num(wsSet('freshDays'),1,365,function(n){return saveWs({freshDays:n})}),'Used by the sharing gate.'),
+  row('Claude follows this board',sel(wsSet('watch'),[['','Use my setting'],['on','On'],['off','Off']],function(v){try{localStorage.removeItem('rb.watch')}catch(e){}return saveWs({watch:v})})),
+  row('Name and scope',btn('Edit topic',editTopic))));
+ var own=!!(SH&&SH.owner);
+ root.append(sec('App settings',h('p',{class:'sowhat',text:own?'For everyone who opens this copy of the app. Only you, the owner, can change them.':'Set by the app owner. Shown so you know what applies.'}),
+  row('New people start with the navigator pinned',own?chk(appSet('newUserPinNav'),function(v){return saveApp({newUserPinNav:v})}):h('span',{text:appSet('newUserPinNav')?'Yes':'No'})),
+  row('New people open the app on',own?sel(appSet('newUserView'),views.slice(1),function(v){return saveApp({newUserView:v})}):h('span',{text:(views.find(function(x){return x[0]===appSet('newUserView')})||['',''])[1]})),
+  h('p',{class:'small mute',text:'Some things are not settings, on purpose: nothing becomes official without your Confirm, Claude\'s additions always start as not checked, and private records never leave by export.'})));
+ return root;
+};
+loadLocalSettings();
+if(document.body)settingsApplied();else document.addEventListener('DOMContentLoaded',settingsApplied);
 /* ---------- actions ---------- */
 function newTopic(){
  openForm('New topic',[{id:'name',label:'Topic name'},{id:'what',label:'What is this about?',type:'textarea',rows:2},{id:'who',label:'Who will read it?'},{id:'why',label:'Why: what does it feed into?'}],'Create',function(v){
@@ -2404,6 +2504,7 @@ function pick(){
  T=list.find(function(t){return t.id===S.topicId})||null;applyTopicModel(T);
  function mine(a){return a.filter(function(o){return T&&o.topic===T.id})}
  I=mine(S.items);R=mine(S.rels);Q=mine(S.qs);P=mine(S.plans);SR=mine(S.srcs);RV=mine(S.revs);EL=mine(S.els);LY=mine(S.lay);PG=mine(S.pgs);CN=mine(S.cns);CM=mine(S.cms);
+ applyWsSettings();
 }
 function draw(){
  if(S.dragging)return;
@@ -2412,7 +2513,7 @@ function draw(){
  var sig=S.topics.map(function(t){return t.id+t.name}).join('|')+'|'+S.topicId;
  if(sig!==S.hsig){S.hsig=sig;var sel=$('#topicSel');sel.replaceChildren.apply(sel,S.topics.slice().sort(function(a,b){return (a.createdAt||0)-(b.createdAt||0)}).map(function(t){return h('option',{value:t.id,text:t.name})}));sel.value=S.topicId||'';sel.disabled=!S.topics.length}
  var fails=T?checks().filter(function(c){return c.block&&!c.ok}).length:0,oq=T?openQs().length:0;
- var labels={overview:'Overview',nav:'Navigator',map:'Board',pages:'Pages',containers:'Containers',data:'Master data',research:'Research',claude:'Ask Claude',review:'Review',outputs:'Outputs',plan:'.Plan',rules:'.Rules',how:'How it works'};
+ var labels={overview:'Overview',nav:'Navigator',map:'Board',pages:'Pages',containers:'Containers',data:'Master data',research:'Research',claude:'Ask Claude',review:'Review',outputs:'Outputs',plan:'.Plan',rules:'.Rules',how:'How it works',settings:'Settings'};
  var tabs=$('#tabs');tabs.replaceChildren.apply(tabs,VIEWNAMES.map(function(v){
   var b=v==='research'&&oq?h('span',{class:'bd',text:oq}):(v==='review'&&fails?h('span',{class:'bd red',text:fails}):(v==='plan'&&P.length?h('span',{class:'bd',text:P.length}):null));
   return h('a',{href:'#'+v,'aria-current':S.view===v?'page':null},labels[v],b)}));
@@ -2436,14 +2537,15 @@ window.addEventListener('hashchange',function(){if((location.hash||'').slice(1)=
 dlg.addEventListener('close',function(){render()});
 
 function start(prev){
- if(prev&&prev.view&&VIEWNAMES.indexOf(prev.view)>=0&&!location.hash)S.view=prev.view;else readHash();
+ var fv=location.hash?'':firstView();
+ if(fv)S.view=fv;else if(prev&&prev.view&&VIEWNAMES.indexOf(prev.view)>=0&&!location.hash)S.view=prev.view;else readHash();
  if(prev&&prev.topicId)S.topicId=prev.topicId;
  draw();
  var C=window.claude;
  if(!C||!C.use){S.dbNull=true;draw();return}
  C.use('db').then(function(db){
   if(!db){S.dbNull=true;draw();return}
-  return startStores(db).then(startPeople);
+  return startStores(db).then(function(){startSettings();return startPeople()});
  }).catch(function(){S.dbNull=true;draw()});
  C.use('sample').then(function(sm){
   S.sample=sm||null;
