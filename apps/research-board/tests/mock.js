@@ -36,5 +36,6 @@ window.__calls=[];
  window.__emitted=[];var inl=[];window.__sendInput=function(x){inl.forEach(function(f){f(x)})};
  var embed={input:function(){return window.__embedInput||null},onInput:function(f){inl.push(f)},emit:function(o){window.__emitted.push(JSON.parse(JSON.stringify(o)))}};
  window.__saved=[];var downloads={save:function(r){window.__saved.push({filename:r.filename,data:String(r.data)});return Promise.resolve({status:'saved'})}};
- window.claude={use:function(n){return Promise.resolve(n==='db'?db:(n==='user'?user:(n==='embed'?embed:(n==='downloads'?downloads:sample))))}};
+ window.__mcp=[];var mcp={callTool:function(sv,tl,a){window.__mcp.push([sv,tl,a]);if(sv==='host:none'){var e=new Error('not connected');e.code='server_not_connected';return Promise.reject(e)}return Promise.resolve({payload:window.__mcpReply||{ok:true}})}};
+ window.claude={use:function(n){return Promise.resolve(n==='db'?db:(n==='user'?user:(n==='embed'?embed:(n==='downloads'?downloads:(n==='mcp'?mcp:sample)))))}};
 })();
