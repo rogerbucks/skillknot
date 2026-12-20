@@ -427,7 +427,7 @@ function normResult(d,res){
   .concat(arr(res&&res.sources).map(function(x){return {url:str(x&&x.url),title:str(x&&x.title),owner:''}}))
   .forEach(function(x){if(/^https:\/\//.test(x.url)&&!seen[x.url]){seen[x.url]=1;srcs.push(x)}});
  return {finding:str(d.finding)||trunc(str(res&&res.text),500),owner:str(d.owner),version:str(d.version),date:str(d.date),confidence:str(d.confidence),couldNot:str(d.couldNotConfirm),sources:srcs.slice(0,8),
-  items:arr(d.items).slice(0,8).map(function(x){var k=str(x&&x.kind);return {kind:['document','framework','term'].indexOf(k)>=0?k:'document',name:str(x&&x.name),code:str(x&&x.code),owner:str(x&&x.owner),version:str(x&&x.version),asOf:str(x&&x.asOf)}}).filter(function(x){return x.name}),
+  items:arr(d.items).slice(0,8).map(function(x){var k=str(x&&x.kind);return {kind:kindIds().indexOf(k)>=0?k:'document',name:str(x&&x.name),code:str(x&&x.code),owner:str(x&&x.owner),version:str(x&&x.version),asOf:str(x&&x.asOf)}}).filter(function(x){return x.name}),
   raised:arr(d.newQuestions).slice(0,6).map(function(x){return {text:str(x&&x.text),why:str(x&&x.why),added:false}}).filter(function(x){return x.text})};
 }
 var SCHEMA='{"finding":"plain English, at most 60 words","owner":"who publishes the source","version":"","date":"publication or revision date","confidence":"high|medium|low","couldNotConfirm":"what you could not confirm","sources":[{"url":"https://...","title":"","owner":""}],"items":[{"kind":"document|framework|term","name":"name first","code":"","owner":"","version":"","asOf":""}],"newQuestions":[{"text":"","why":""}]}';
@@ -576,7 +576,7 @@ VIEWS.data=function(){
  if(!T)return noTopic();
  var st=stats(),root=h('div',{class:'stack'});
  root.append(sec('Master data',statusBar(st),h('p',{class:'sowhat',text:countLine()+'. One fact lives here once. Other views point back to it.'}),
-  h('div',{class:'row',style:'margin-top:10px'},KINDS.map(function(k){return h('button',{class:'btn',type:'button',onclick:function(){itemForm(k[0])},text:'Add '+k[1].split(' ')[0].toLowerCase().replace(/s$/,'')})}),h('span',{class:'sp'}),legend())));
+  h('div',{class:'row',style:'margin-top:10px'},KINDS.map(function(k){return h('button',{class:'btn',type:'button',onclick:function(){itemForm(k[0])},text:'Add '+k[1].split(' ')[0].toLowerCase().replace(/s$/,'')})}),h('span',{class:'sp'}),btn('Data model',modelPanel),legend())));
  KINDS.forEach(function(k){
   var list=I.filter(function(i){return i.kind===k[0]}).sort(function(a,b){return String(a.ref).localeCompare(String(b.ref),undefined,{numeric:true})});
   root.append(sec(k[1],list.length?tbl(['Ref','Name (code)','Owner','Version','As of','Impact','Status','Source',''],list.map(function(i){
@@ -820,8 +820,8 @@ function chatTools(){
  return [
   {name:'get_board',description:'Read the whole board: items, relationships, open questions, findings.',inputSchema:{type:'object',properties:{}},execute:function(){return boardJson()}},
   {name:'add_question',description:'Add a research question to the queue.',inputSchema:{type:'object',properties:{text:{type:'string'},why:{type:'string'}},required:['text']},execute:function(a){if(openQs().length>=CAP)throw new Error('Queue is full ('+CAP+').');return put('questions',uid(),{topic:T.id,text:str(a.text),why:str(a.why),state:'open',createdAt:now()}).then(function(){return 'added'})}},
-  {name:'add_item',description:'Add a master data item as not checked. kind is document, framework or term. Give a plain definition and any other names (aka) when you know them.',inputSchema:{type:'object',properties:{definition:{type:'string'},aka:{type:'array',items:{type:'string'}},kind:{type:'string'},name:{type:'string'},code:{type:'string'},owner:{type:'string'},version:{type:'string'},asOf:{type:'string'},note:{type:'string'}},required:['kind','name']},execute:function(a){
-   var k=['document','framework','term'].indexOf(a.kind)>=0?a.kind:'document';if(find(a.name))throw new Error('Already on the board.');
+  {name:'add_item',description:'Add a master data item as not checked. kind is one of the kinds in get_model (document, framework, term, plus any this workspace added). Give a plain definition and any other names (aka) when you know them.',inputSchema:{type:'object',properties:{definition:{type:'string'},aka:{type:'array',items:{type:'string'}},kind:{type:'string'},name:{type:'string'},code:{type:'string'},owner:{type:'string'},version:{type:'string'},asOf:{type:'string'},note:{type:'string'}},required:['kind','name']},execute:function(a){
+   var k=okKind(a.kind);if(find(a.name))throw new Error('Already on the board.');
    var pre=KINDS.filter(function(y){return y[0]===k})[0][2],n=I.filter(function(i){return i.kind===k}).reduce(function(m,i){return Math.max(m,parseInt(String(i.ref).slice(1),10)||0)},0)+1;
    return put('items',uid(),{topic:T.id,kind:k,ref:pre+n,name:str(a.name),code:str(a.code),owner:str(a.owner),version:str(a.version),asOf:str(a.asOf),url:'',impact:'Medium',status:'not checked',key:false,own:false,note:str(a.note),definition:str(a.definition),aka:akaList(a.aka),createdAt:now()}).then(function(){return 'added as not checked'})}},
   {name:'add_relationship',description:'Connect two existing items by name with a neutral verb (maps to, implements, supersedes, depends on, contains). Saved as my link. Always give why (one sentence). For maps to, give strength: exact, close, broader, narrower or related. Give sourceUrl when a source backs the link.',inputSchema:{type:'object',properties:{from:{type:'string'},label:{type:'string'},to:{type:'string'},strength:{type:'string'},why:{type:'string'},sourceUrl:{type:'string'}},required:['from','label','to','why']},execute:function(a){
@@ -1006,7 +1006,7 @@ var WATCH_PRE='You are watching a research board while the person works on it. Y
 function watchTools(){
  var base=chatTools().filter(function(t){return ['get_board','add_question','add_relationship'].indexOf(t.name)>=0});
  return base.concat([stdTool(),modelTool(),
-  {name:'derive_item',description:'Turn a note on the board into a master data item (not checked). The new box is placed beside the note and linked to it. kind is document, framework or term.',inputSchema:{type:'object',properties:{noteId:{type:'string'},kind:{type:'string'},name:{type:'string'},code:{type:'string'},owner:{type:'string'},version:{type:'string'},note:{type:'string'}},required:['noteId','kind','name']},execute:function(a){return deriveItem(a)}},
+  {name:'derive_item',description:'Turn a note on the board into a master data item (not checked). The new box is placed beside the note and linked to it. kind is one of the kinds in get_model.',inputSchema:{type:'object',properties:{noteId:{type:'string'},kind:{type:'string'},name:{type:'string'},code:{type:'string'},owner:{type:'string'},version:{type:'string'},note:{type:'string'}},required:['noteId','kind','name']},execute:function(a){return deriveItem(a)}},
   noteTool()]);
 }
 function noteTool(){return {name:'add_note',description:'Put a short note on the board beside an element (a note id or an item name). Use sparingly.',inputSchema:{type:'object',properties:{text:{type:'string'},near:{type:'string'}},required:['text']},execute:function(a){
@@ -1017,7 +1017,7 @@ function noteTool(){return {name:'add_note',description:'Put a short note on the
 function deriveItem(a){
  var n=EL.find(function(e){return e.id===a.noteId&&e.type==='note'});if(!n)throw new Error('No note with that id.');
  if(I.find(function(i){return i.name.toLowerCase()===String(a.name).toLowerCase()}))throw new Error('Already on the board.');
- var k=['document','framework','term'].indexOf(a.kind)>=0?a.kind:'document',pre=KINDS.filter(function(y){return y[0]===k})[0][2],
+ var k=okKind(a.kind),pre=KINDS.filter(function(y){return y[0]===k})[0][2],
   num=I.filter(function(i){return i.kind===k}).reduce(function(m,i){return Math.max(m,parseInt(String(i.ref).slice(1),10)||0)},0)+1,id=uid();
  var c={cid:n.container||'main',filter:{}},nb=boxOf(n.id,c),p=freeSlot(allBoxes(null,c),nb),lk=lkey(id,c);S.tmpPos[lk]=p;reserve(c,p,NW,NH);
  return put('layout',lk,{topic:T.id,item:id,container:c.cid,x:p.x,y:p.y,by:'claude'}).then(function(){
@@ -1981,6 +1981,53 @@ function strengthOf(id){return STRENGTHS.filter(function(s){return s[0]===id})[0
 // The text shown on an arrow: the verb, plus the strength for "maps to".
 function relLabel(r){var s=strengthOf(r&&r.strength);return String((r&&r.label)||'')+(s&&String(r.label).toLowerCase()==='maps to'?' ('+s[0]+')':'')}
 function whoMade(r){return r&&r.by==='claude'?'Claude':(r&&r.by==='you'?'you':'')}
+
+/* ---------- per-topic model (stream O, step 1b) ---------- */
+// Each topic can add its own kinds and verbs on top of the defaults. They are kept on the
+// topic record (topic.model), so they follow the topic's privacy and sharing.
+var BASE_KINDS=KINDS.slice(),BASE_VERBS=VERBS.slice(),BASE_KF=Object.assign({},KIND_FIELDS),BASE_VM=Object.assign({},VERB_MODEL);
+var GEN_FIELDS=['name','code','owner','version','asOf','url','note'];
+function kindIds(){return KINDS.map(function(k){return k[0]})}
+function okKind(k){return kindIds().indexOf(k)>=0?k:'document'}
+function topicModel(t){var m=(t&&t.model)||{};return {kinds:Array.isArray(m.kinds)?m.kinds:[],verbs:Array.isArray(m.verbs)?m.verbs:[]}}
+// Rebuild KINDS, VERBS and their meanings in place for the current topic.
+function applyTopicModel(t){
+ var m=topicModel(t);
+ KINDS.length=0;BASE_KINDS.forEach(function(k){KINDS.push(k)});VERBS.length=0;BASE_VERBS.forEach(function(v){VERBS.push(v)});
+ Object.keys(KIND_FIELDS).forEach(function(k){delete KIND_FIELDS[k]});Object.assign(KIND_FIELDS,BASE_KF);
+ Object.keys(VERB_MODEL).forEach(function(k){delete VERB_MODEL[k]});Object.assign(VERB_MODEL,BASE_VM);
+ m.kinds.forEach(function(k){if(!k||!k.id||BASE_KF[k.id])return;KINDS.push([k.id,k.label||k.id,k.prefix||k.id.charAt(0).toUpperCase()]);KIND_FIELDS[k.id]={fields:GEN_FIELDS,required:['name'],suggested:[],meaning:k.meaning||'',custom:true}});
+ m.verbs.forEach(function(v){if(!v||!v.verb||BASE_VM[v.verb])return;VERBS.push(v.verb);VERB_MODEL[v.verb]={inverse:v.inverse||'',meaning:v.meaning||'',sameKind:!!v.sameKind,custom:true};if(v.inverse&&!VERB_MODEL[v.inverse]){VERB_MODEL[v.inverse]={inverse:v.verb,meaning:'Reverse of "'+v.verb+'".',custom:true,inverseOnly:true}}});
+}
+function saveTopicModel(m){return patch('topics',T.id,{model:m})}
+function modelPanel(){
+ if(!T)return;
+ var m=topicModel(T),used=function(k){return I.some(function(i){return i.kind===k})},usedV=function(v){return R.some(function(r){return String(r.label).toLowerCase()===v})};
+ var kinds=tbl(['Kind','Ref','Meaning',''],KINDS.map(function(k){var kf=KIND_FIELDS[k[0]]||{};return h('tr',null,td(h('b',{text:k[1]})),td(h('span',{class:'mono',text:k[2]})),td(kf.meaning||''),td(kf.custom?btn('Remove',guard(function(){if(used(k[0]))throw new Error('Items still use this kind. Move or delete them first.');return saveTopicModel({kinds:m.kinds.filter(function(x){return x.id!==k[0]}),verbs:m.verbs}).then(modelPanel)}),'danger'):h('span',{class:'small mute',text:'default'})))}));
+ var verbs=tbl(['Verb','Reverse','Meaning',''],VERBS.map(function(v){var vm=VERB_MODEL[v]||{};return h('tr',null,td(h('b',{text:v})),td(vm.inverse||''),td(vm.meaning||'',vm.sameKind?h('div',{class:'small mute',text:'Same kind only'}):null,vm.strength?h('div',{class:'small mute',text:'Takes a match strength'}):null),td(vm.custom?btn('Remove',guard(function(){if(usedV(v))throw new Error('Relationships still use this verb.');return saveTopicModel({kinds:m.kinds,verbs:m.verbs.filter(function(x){return x.verb!==v})}).then(modelPanel)}),'danger'):h('span',{class:'small mute',text:'default'})))}));
+ modal('Data model for '+T.name,h('div',{class:'stack'},
+  h('p',{class:'small',text:'The kinds of thing this workspace tracks and the ways they connect. Claude reads this before it adds anything. Defaults apply to every workspace; what you add here applies to this one only.'}),
+  h('h3',{text:'Kinds'}),kinds,h('div',{class:'row'},btn('Add kind',kindForm)),
+  h('h3',{text:'Relationship verbs'}),verbs,h('div',{class:'row'},btn('Add verb',verbForm)),
+  h('h3',{text:'Match strengths for "maps to"'}),h('ul',{class:'small'},STRENGTHS.map(function(s){return h('li',null,h('b',{text:s[1]+': '}),s[2])}))));
+}
+function kindForm(){var m=topicModel(T);openForm('Add a kind',[
+ {id:'label',label:'Name (plural)',placeholder:'Regulations',hint:'For example Regulations, Controls, Processes, Roles.'},
+ {id:'prefix',label:'Reference letter',placeholder:'R',hint:'One or two capital letters. Items get refs like R1, R2.'},
+ {id:'meaning',label:'What it means',type:'textarea'}],'Add',function(v){
+ if(!v.label)throw new Error('Name the kind.');var id=v.label.toLowerCase().replace(/[^a-z0-9]+/g,'-').replace(/^-|-$/g,'').replace(/s$/,'');
+ var pre=String(v.prefix||v.label.charAt(0)).toUpperCase().replace(/[^A-Z]/g,'').slice(0,2);
+ if(!id||!pre)throw new Error('Use letters in the name and the reference letter.');
+ if(kindIds().indexOf(id)>=0)throw new Error('That kind already exists.');if(KINDS.some(function(k){return k[2]===pre}))throw new Error('Another kind already uses '+pre+'.');
+ return saveTopicModel({kinds:m.kinds.concat([{id:id,label:v.label,prefix:pre,meaning:v.meaning}]),verbs:m.verbs}).then(function(){setTimeout(modelPanel,50);return false})})}
+function verbForm(){var m=topicModel(T);openForm('Add a relationship verb',[
+ {id:'verb',label:'Verb',placeholder:'is governed by',hint:'Neutral words. No order words such as then, next or before.'},
+ {id:'inverse',label:'Reverse',placeholder:'governs'},
+ {id:'meaning',label:'What it means',type:'textarea'},
+ {id:'sameKind',type:'check',label:'Only between things of the same kind'}],'Add',function(v){
+ var vb=v.verb.toLowerCase();if(!vb)throw new Error('Name the verb.');if(ORDER_WORDS.test(vb)||ORDER_WORDS.test(v.inverse))throw new Error('That implies an order. Use a neutral verb.');
+ if(VERB_MODEL[vb])throw new Error('That verb already exists.');
+ return saveTopicModel({kinds:m.kinds,verbs:m.verbs.concat([{verb:vb,inverse:v.inverse.toLowerCase(),meaning:v.meaning,sameKind:v.sameKind}])}).then(function(){setTimeout(modelPanel,50);return false})})}
 /* ---------- box editing and sizing (stream D) ----------
    Sizes for notes, items and group frames; snap magnets while moving or resizing;
    inline editing that grows the box and then restores it; double-click an edge to fit;
@@ -2277,7 +2324,7 @@ function pick(){
  if(S.wantTopic&&list.some(function(t){return t.id===S.wantTopic})){S.topicId=S.wantTopic;S.wantTopic='';save()}
  if(S.topicId&&!list.some(function(t){return t.id===S.topicId}))S.topicId=null;
  if(!S.topicId&&list.length){var sv='';try{sv=localStorage.getItem('rb.topic')||''}catch(e){}S.topicId=list.some(function(t){return t.id===sv})?sv:list.slice().sort(function(a,b){return (a.createdAt||0)-(b.createdAt||0)})[0].id}
- T=list.find(function(t){return t.id===S.topicId})||null;
+ T=list.find(function(t){return t.id===S.topicId})||null;applyTopicModel(T);
  function mine(a){return a.filter(function(o){return T&&o.topic===T.id})}
  I=mine(S.items);R=mine(S.rels);Q=mine(S.qs);P=mine(S.plans);SR=mine(S.srcs);RV=mine(S.revs);EL=mine(S.els);LY=mine(S.lay);PG=mine(S.pgs);CN=mine(S.cns);CM=mine(S.cms);
 }

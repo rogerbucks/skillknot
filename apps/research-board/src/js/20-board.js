@@ -141,7 +141,7 @@ var WATCH_PRE='You are watching a research board while the person works on it. Y
 function watchTools(){
  var base=chatTools().filter(function(t){return ['get_board','add_question','add_relationship'].indexOf(t.name)>=0});
  return base.concat([stdTool(),modelTool(),
-  {name:'derive_item',description:'Turn a note on the board into a master data item (not checked). The new box is placed beside the note and linked to it. kind is document, framework or term.',inputSchema:{type:'object',properties:{noteId:{type:'string'},kind:{type:'string'},name:{type:'string'},code:{type:'string'},owner:{type:'string'},version:{type:'string'},note:{type:'string'}},required:['noteId','kind','name']},execute:function(a){return deriveItem(a)}},
+  {name:'derive_item',description:'Turn a note on the board into a master data item (not checked). The new box is placed beside the note and linked to it. kind is one of the kinds in get_model.',inputSchema:{type:'object',properties:{noteId:{type:'string'},kind:{type:'string'},name:{type:'string'},code:{type:'string'},owner:{type:'string'},version:{type:'string'},note:{type:'string'}},required:['noteId','kind','name']},execute:function(a){return deriveItem(a)}},
   noteTool()]);
 }
 function noteTool(){return {name:'add_note',description:'Put a short note on the board beside an element (a note id or an item name). Use sparingly.',inputSchema:{type:'object',properties:{text:{type:'string'},near:{type:'string'}},required:['text']},execute:function(a){
@@ -152,7 +152,7 @@ function noteTool(){return {name:'add_note',description:'Put a short note on the
 function deriveItem(a){
  var n=EL.find(function(e){return e.id===a.noteId&&e.type==='note'});if(!n)throw new Error('No note with that id.');
  if(I.find(function(i){return i.name.toLowerCase()===String(a.name).toLowerCase()}))throw new Error('Already on the board.');
- var k=['document','framework','term'].indexOf(a.kind)>=0?a.kind:'document',pre=KINDS.filter(function(y){return y[0]===k})[0][2],
+ var k=okKind(a.kind),pre=KINDS.filter(function(y){return y[0]===k})[0][2],
   num=I.filter(function(i){return i.kind===k}).reduce(function(m,i){return Math.max(m,parseInt(String(i.ref).slice(1),10)||0)},0)+1,id=uid();
  var c={cid:n.container||'main',filter:{}},nb=boxOf(n.id,c),p=freeSlot(allBoxes(null,c),nb),lk=lkey(id,c);S.tmpPos[lk]=p;reserve(c,p,NW,NH);
  return put('layout',lk,{topic:T.id,item:id,container:c.cid,x:p.x,y:p.y,by:'claude'}).then(function(){
