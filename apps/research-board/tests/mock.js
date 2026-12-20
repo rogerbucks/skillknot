@@ -15,6 +15,7 @@ window.__calls=[];
   var txt=typeof msgs==='string'?msgs:msgs[msgs.length-1].content;
   var m=/note ([a-z0-9]+)\)/.exec(txt);
   if(tools.derive_item&&m)return Promise.all([tools.derive_item.execute({noteId:m[1],kind:'document',name:'ISO 27001',code:'ISO/IEC 27001'}),tools.derive_item.execute({noteId:m[1],kind:'framework',name:'CCM',code:'CCM'})]).then(function(r){return {text:'Added ISO 27001 beside your note. '+r}});
+  if(tools.get_model&&/model check/.test(txt))return Promise.all([tools.get_model.execute({}),tools.add_relationship.execute({from:'NIST CSF',label:'supersedes',to:'Fluff policy'}),tools.add_relationship.execute({from:'NIST CSF',label:'maps to',to:'Fluff policy'})]).then(function(r){var m=JSON.parse(r[0]);return {text:'kinds '+m.kinds.length+'; verbs '+m.verbs.length+'; strengths '+m.mappingStrengths.map(function(x){return x.id}).join(',')+' | '+r[1]+' | '+r[2]}});
   return Promise.resolve({text:'Nothing to add.'})};
  var user={id:function(){return Promise.resolve('u1')},profiles:function(ids){var o={};ids.forEach(function(i){o[i]={name:i==='u2'?'Sam':'Alex'}});return Promise.resolve(o)}};
  window.claude={use:function(n){return Promise.resolve(n==='db'?db:(n==='user'?user:sample))}};
