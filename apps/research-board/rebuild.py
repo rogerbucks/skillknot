@@ -46,7 +46,7 @@ PAGES = {
 }
 BOARD_OWNED = {"e901": "p8", "e902": "p5", "e903": "p9", "e904": "p9"}
 GROUPS = (
-    ("Build the board", (0, 1, 2, 3, 16)),
+    ("Build the board", (0, 1, 2, 3, 16, 19)),
     ("Trust the facts", (4, 5, 14, 15, 18)),
     ("Run and maintain", (6, 7, 8, 10, 13, 17)),
     ("Make it easy to read", (9, 12, 11)),
@@ -427,7 +427,7 @@ def template_and_trust(board, skill):
         "How a new board starts, and how every fact on it earns its label.",
     )
     y = 230
-    for number in (16, 5, 15):
+    for number in (16, 19, 5, 15):
         if number in sections:
             texts = [t for _, t in items(sections[number]["lines"])]
             y = board.grid("p4", section_name(sections, number), texts, y)

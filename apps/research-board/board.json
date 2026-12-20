@@ -1,5 +1,5 @@
 {
-  "skill_version": "2026-12-20.4",
+  "skill_version": "2026-12-20.5",
   "pages": {
     "p1": {
       "at": 1,
@@ -75,7 +75,7 @@
       "wrap": 900,
       "x": 0,
       "y": 230,
-      "text": "This board represents the skill. Every page except .Plan is rebuilt from the skill's text and never hand-edited, so it cannot drift. .Plan is the board's own and is the priority queue the work runs from.\nRepresents skill version 2026-12-20.4."
+      "text": "This board represents the skill. Every page except .Plan is rebuilt from the skill's text and never hand-edited, so it cannot drift. .Plan is the board's own and is the priority queue the work runs from.\nRepresents skill version 2026-12-20.5."
     },
     "e5": {
       "type": "shape",
@@ -341,7 +341,7 @@
       "page": "p2",
       "text": "Build the board",
       "w": 340,
-      "h": 436,
+      "h": 508,
       "x": 0,
       "y": 230
     },
@@ -406,6 +406,18 @@
       "y": 570
     },
     "e38": {
+      "type": "shape",
+      "page": "p2",
+      "color": "blue",
+      "kind": "rounded",
+      "size": "body",
+      "text": "19 Pages, containers and elements",
+      "w": 292,
+      "h": 56,
+      "x": 24,
+      "y": 642
+    },
+    "e39": {
       "type": "container",
       "page": "p2",
       "text": "Trust the facts",
@@ -414,7 +426,7 @@
       "x": 364,
       "y": 230
     },
-    "e39": {
+    "e40": {
       "type": "shape",
       "page": "p2",
       "color": "blue",
@@ -426,7 +438,7 @@
       "x": 388,
       "y": 282
     },
-    "e40": {
+    "e41": {
       "type": "shape",
       "page": "p2",
       "color": "blue",
@@ -438,7 +450,7 @@
       "x": 388,
       "y": 354
     },
-    "e41": {
+    "e42": {
       "type": "shape",
       "page": "p2",
       "color": "blue",
@@ -450,7 +462,7 @@
       "x": 388,
       "y": 426
     },
-    "e42": {
+    "e43": {
       "type": "shape",
       "page": "p2",
       "color": "blue",
@@ -462,7 +474,7 @@
       "x": 388,
       "y": 498
     },
-    "e43": {
+    "e44": {
       "type": "shape",
       "page": "p2",
       "color": "blue",
@@ -474,7 +486,7 @@
       "x": 388,
       "y": 570
     },
-    "e44": {
+    "e45": {
       "type": "container",
       "page": "p2",
       "text": "Run and maintain",
@@ -483,7 +495,7 @@
       "x": 728,
       "y": 230
     },
-    "e45": {
+    "e46": {
       "type": "shape",
       "page": "p2",
       "color": "blue",
@@ -495,7 +507,7 @@
       "x": 752,
       "y": 282
     },
-    "e46": {
+    "e47": {
       "type": "shape",
       "page": "p2",
       "color": "blue",
@@ -507,7 +519,7 @@
       "x": 752,
       "y": 354
     },
-    "e47": {
+    "e48": {
       "type": "shape",
       "page": "p2",
       "color": "blue",
@@ -519,7 +531,7 @@
       "x": 752,
       "y": 426
     },
-    "e48": {
+    "e49": {
       "type": "shape",
       "page": "p2",
       "color": "blue",
@@ -531,7 +543,7 @@
       "x": 752,
       "y": 498
     },
-    "e49": {
+    "e50": {
       "type": "shape",
       "page": "p2",
       "color": "blue",
@@ -543,7 +555,7 @@
       "x": 752,
       "y": 570
     },
-    "e50": {
+    "e51": {
       "type": "shape",
       "page": "p2",
       "color": "blue",
@@ -555,7 +567,7 @@
       "x": 752,
       "y": 642
     },
-    "e51": {
+    "e52": {
       "type": "container",
       "page": "p2",
       "text": "Make it easy to read",
@@ -564,7 +576,7 @@
       "x": 1092,
       "y": 230
     },
-    "e52": {
+    "e53": {
       "type": "shape",
       "page": "p2",
       "color": "blue",
@@ -576,7 +588,7 @@
       "x": 1116,
       "y": 282
     },
-    "e53": {
+    "e54": {
       "type": "shape",
       "page": "p2",
       "color": "blue",
@@ -588,7 +600,7 @@
       "x": 1116,
       "y": 354
     },
-    "e54": {
+    "e55": {
       "type": "shape",
       "page": "p2",
       "color": "blue",
@@ -600,7 +612,7 @@
       "x": 1116,
       "y": 426
     },
-    "e55": {
+    "e56": {
       "type": "text",
       "page": "p3",
       "size": "title",
@@ -608,7 +620,7 @@
       "x": 0,
       "y": 0
     },
-    "e56": {
+    "e57": {
       "type": "text",
       "page": "p3",
       "size": "small",
@@ -616,7 +628,7 @@
       "x": 1540,
       "y": 0
     },
-    "e57": {
+    "e58": {
       "type": "text",
       "page": "p3",
       "size": "body",
@@ -625,7 +637,7 @@
       "x": 0,
       "y": 86
     },
-    "e58": {
+    "e59": {
       "type": "shape",
       "page": "p3",
       "color": "blue",
@@ -637,7 +649,7 @@
       "x": 0,
       "y": 230
     },
-    "e59": {
+    "e60": {
       "type": "shape",
       "page": "p3",
       "color": "blue",
@@ -649,7 +661,7 @@
       "x": 254,
       "y": 230
     },
-    "e60": {
+    "e61": {
       "type": "shape",
       "page": "p3",
       "color": "blue",
@@ -661,7 +673,7 @@
       "x": 508,
       "y": 230
     },
-    "e61": {
+    "e62": {
       "type": "shape",
       "page": "p3",
       "color": "blue",
@@ -673,7 +685,7 @@
       "x": 762,
       "y": 230
     },
-    "e62": {
+    "e63": {
       "type": "shape",
       "page": "p3",
       "color": "blue",
@@ -685,7 +697,7 @@
       "x": 1016,
       "y": 230
     },
-    "e63": {
+    "e64": {
       "type": "shape",
       "page": "p3",
       "color": "blue",
@@ -696,14 +708,6 @@
       "h": 344,
       "x": 1270,
       "y": 230
-    },
-    "e64": {
-      "type": "arrow",
-      "page": "p3",
-      "from": "e58",
-      "fromSide": "right",
-      "to": "e59",
-      "toSide": "left"
     },
     "e65": {
       "type": "arrow",
@@ -738,6 +742,14 @@
       "toSide": "left"
     },
     "e69": {
+      "type": "arrow",
+      "page": "p3",
+      "from": "e63",
+      "fromSide": "right",
+      "to": "e64",
+      "toSide": "left"
+    },
+    "e70": {
       "type": "container",
       "page": "p3",
       "text": "13 Research loop: after the steps",
@@ -746,7 +758,7 @@
       "x": 0,
       "y": 614
     },
-    "e70": {
+    "e71": {
       "type": "shape",
       "page": "p3",
       "color": "blue",
@@ -758,7 +770,7 @@
       "x": 24,
       "y": 666
     },
-    "e71": {
+    "e72": {
       "type": "shape",
       "page": "p3",
       "color": "blue",
@@ -770,7 +782,7 @@
       "x": 508,
       "y": 666
     },
-    "e72": {
+    "e73": {
       "type": "container",
       "page": "p3",
       "text": "14 Adversarial review: the floor the reviewer must clear",
@@ -779,7 +791,7 @@
       "x": 0,
       "y": 805
     },
-    "e73": {
+    "e74": {
       "type": "shape",
       "page": "p3",
       "color": "blue",
@@ -791,7 +803,7 @@
       "x": 24,
       "y": 857
     },
-    "e74": {
+    "e75": {
       "type": "shape",
       "page": "p3",
       "color": "blue",
@@ -803,7 +815,7 @@
       "x": 508,
       "y": 857
     },
-    "e75": {
+    "e76": {
       "type": "shape",
       "page": "p3",
       "color": "blue",
@@ -815,7 +827,7 @@
       "x": 992,
       "y": 857
     },
-    "e76": {
+    "e77": {
       "type": "shape",
       "page": "p3",
       "color": "blue",
@@ -827,7 +839,7 @@
       "x": 24,
       "y": 956
     },
-    "e77": {
+    "e78": {
       "type": "shape",
       "page": "p3",
       "color": "blue",
@@ -839,7 +851,7 @@
       "x": 508,
       "y": 956
     },
-    "e78": {
+    "e79": {
       "type": "shape",
       "page": "p3",
       "color": "blue",
@@ -851,7 +863,7 @@
       "x": 992,
       "y": 956
     },
-    "e79": {
+    "e80": {
       "type": "container",
       "page": "p3",
       "text": "14 Adversarial review: how it runs",
@@ -860,7 +872,7 @@
       "x": 0,
       "y": 1095
     },
-    "e80": {
+    "e81": {
       "type": "shape",
       "page": "p3",
       "color": "blue",
@@ -872,7 +884,7 @@
       "x": 24,
       "y": 1147
     },
-    "e81": {
+    "e82": {
       "type": "shape",
       "page": "p3",
       "color": "blue",
@@ -884,7 +896,7 @@
       "x": 508,
       "y": 1147
     },
-    "e82": {
+    "e83": {
       "type": "shape",
       "page": "p3",
       "color": "blue",
@@ -896,7 +908,7 @@
       "x": 992,
       "y": 1147
     },
-    "e83": {
+    "e84": {
       "type": "shape",
       "page": "p3",
       "color": "blue",
@@ -908,7 +920,7 @@
       "x": 24,
       "y": 1246
     },
-    "e84": {
+    "e85": {
       "type": "shape",
       "page": "p3",
       "color": "blue",
@@ -920,7 +932,7 @@
       "x": 508,
       "y": 1246
     },
-    "e85": {
+    "e86": {
       "type": "shape",
       "page": "p3",
       "color": "blue",
@@ -932,7 +944,7 @@
       "x": 992,
       "y": 1246
     },
-    "e86": {
+    "e87": {
       "type": "shape",
       "page": "p3",
       "color": "blue",
@@ -944,7 +956,7 @@
       "x": 24,
       "y": 1412
     },
-    "e87": {
+    "e88": {
       "type": "shape",
       "page": "p3",
       "color": "blue",
@@ -956,7 +968,7 @@
       "x": 508,
       "y": 1412
     },
-    "e88": {
+    "e89": {
       "type": "shape",
       "page": "p3",
       "color": "blue",
@@ -968,7 +980,7 @@
       "x": 992,
       "y": 1412
     },
-    "e89": {
+    "e90": {
       "type": "shape",
       "page": "p3",
       "color": "blue",
@@ -980,7 +992,7 @@
       "x": 24,
       "y": 1511
     },
-    "e90": {
+    "e91": {
       "type": "shape",
       "page": "p3",
       "color": "blue",
@@ -992,7 +1004,7 @@
       "x": 508,
       "y": 1511
     },
-    "e91": {
+    "e92": {
       "type": "shape",
       "page": "p3",
       "color": "blue",
@@ -1004,7 +1016,7 @@
       "x": 992,
       "y": 1511
     },
-    "e92": {
+    "e93": {
       "type": "text",
       "page": "p4",
       "size": "title",
@@ -1012,7 +1024,7 @@
       "x": 0,
       "y": 0
     },
-    "e93": {
+    "e94": {
       "type": "text",
       "page": "p4",
       "size": "small",
@@ -1020,7 +1032,7 @@
       "x": 1540,
       "y": 0
     },
-    "e94": {
+    "e95": {
       "type": "text",
       "page": "p4",
       "size": "body",
@@ -1029,7 +1041,7 @@
       "x": 0,
       "y": 86
     },
-    "e95": {
+    "e96": {
       "type": "container",
       "page": "p4",
       "text": "16 Starter template",
@@ -1038,7 +1050,7 @@
       "x": 0,
       "y": 230
     },
-    "e96": {
+    "e97": {
       "type": "shape",
       "page": "p4",
       "color": "blue",
@@ -1050,7 +1062,7 @@
       "x": 24,
       "y": 282
     },
-    "e97": {
+    "e98": {
       "type": "shape",
       "page": "p4",
       "color": "blue",
@@ -1062,7 +1074,7 @@
       "x": 508,
       "y": 282
     },
-    "e98": {
+    "e99": {
       "type": "shape",
       "page": "p4",
       "color": "blue",
@@ -1074,7 +1086,7 @@
       "x": 992,
       "y": 282
     },
-    "e99": {
+    "e100": {
       "type": "shape",
       "page": "p4",
       "color": "blue",
@@ -1086,7 +1098,7 @@
       "x": 24,
       "y": 403
     },
-    "e100": {
+    "e101": {
       "type": "shape",
       "page": "p4",
       "color": "blue",
@@ -1098,7 +1110,7 @@
       "x": 508,
       "y": 403
     },
-    "e101": {
+    "e102": {
       "type": "shape",
       "page": "p4",
       "color": "blue",
@@ -1110,7 +1122,7 @@
       "x": 992,
       "y": 403
     },
-    "e102": {
+    "e103": {
       "type": "shape",
       "page": "p4",
       "color": "blue",
@@ -1122,7 +1134,7 @@
       "x": 24,
       "y": 569
     },
-    "e103": {
+    "e104": {
       "type": "shape",
       "page": "p4",
       "color": "blue",
@@ -1134,7 +1146,7 @@
       "x": 508,
       "y": 569
     },
-    "e104": {
+    "e105": {
       "type": "shape",
       "page": "p4",
       "color": "blue",
@@ -1146,7 +1158,7 @@
       "x": 992,
       "y": 569
     },
-    "e105": {
+    "e106": {
       "type": "shape",
       "page": "p4",
       "color": "blue",
@@ -1158,7 +1170,7 @@
       "x": 24,
       "y": 668
     },
-    "e106": {
+    "e107": {
       "type": "shape",
       "page": "p4",
       "color": "blue",
@@ -1170,7 +1182,7 @@
       "x": 508,
       "y": 668
     },
-    "e107": {
+    "e108": {
       "type": "shape",
       "page": "p4",
       "color": "blue",
@@ -1182,16 +1194,241 @@
       "x": 992,
       "y": 668
     },
-    "e108": {
+    "e109": {
+      "type": "container",
+      "page": "p4",
+      "text": "19 Pages, containers and elements",
+      "w": 1476,
+      "h": 734,
+      "x": 0,
+      "y": 874
+    },
+    "e110": {
+      "type": "shape",
+      "page": "p4",
+      "color": "blue",
+      "kind": "rounded",
+      "size": "body",
+      "text": "Three levels, each with one job. Keep them apart and one fact can show in many places without being copied.",
+      "w": 460,
+      "h": 97,
+      "x": 24,
+      "y": 926
+    },
+    "e111": {
+      "type": "shape",
+      "page": "p4",
+      "color": "blue",
+      "kind": "rounded",
+      "size": "body",
+      "text": "Element: the smallest thing that moves on its own: a row, a header, a note, an item box, an arrow.",
+      "w": 460,
+      "h": 75,
+      "x": 508,
+      "y": 926
+    },
+    "e112": {
+      "type": "shape",
+      "page": "p4",
+      "color": "blue",
+      "kind": "rounded",
+      "size": "body",
+      "text": "One idea per element (rule 23).",
+      "w": 460,
+      "h": 64,
+      "x": 992,
+      "y": 926
+    },
+    "e113": {
+      "type": "shape",
+      "page": "p4",
+      "color": "blue",
+      "kind": "rounded",
+      "size": "body",
+      "text": "Container: groups elements and decides how they are shown: a table, a board, a list, a Kanban. A container can hold other containers.",
+      "w": 460,
+      "h": 97,
+      "x": 24,
+      "y": 1047
+    },
+    "e114": {
+      "type": "shape",
+      "page": "p4",
+      "color": "blue",
+      "kind": "rounded",
+      "size": "body",
+      "text": "Page: a step in a thread of thought. Pages nest to form the hierarchy the reader follows.",
+      "w": 460,
+      "h": 75,
+      "x": 508,
+      "y": 1047
+    },
+    "e115": {
+      "type": "shape",
+      "page": "p4",
+      "color": "blue",
+      "kind": "rounded",
+      "size": "body",
+      "text": "A page either is a container (its own board) or shows containers by reference.",
+      "w": 460,
+      "h": 75,
+      "x": 992,
+      "y": 1047
+    },
+    "e116": {
+      "type": "shape",
+      "page": "p4",
+      "color": "blue",
+      "kind": "rounded",
+      "size": "body",
+      "text": "Two kinds of container.",
+      "w": 460,
+      "h": 64,
+      "x": 24,
+      "y": 1168
+    },
+    "e117": {
+      "type": "shape",
+      "page": "p4",
+      "color": "blue",
+      "kind": "rounded",
+      "size": "body",
+      "text": "Owning: holds its own elements, such as the notes on a board. Delete the container and they go with it.",
+      "w": 460,
+      "h": 75,
+      "x": 508,
+      "y": 1168
+    },
+    "e118": {
+      "type": "shape",
+      "page": "p4",
+      "color": "blue",
+      "kind": "rounded",
+      "size": "body",
+      "text": "View: holds no data, only a filter over elements kept elsewhere, such as \"every document not checked\".",
+      "w": 460,
+      "h": 75,
+      "x": 992,
+      "y": 1168
+    },
+    "e119": {
+      "type": "shape",
+      "page": "p4",
+      "color": "blue",
+      "kind": "rounded",
+      "size": "body",
+      "text": "Master data tables, a Kanban of .Plan and a relationship map are views.",
+      "w": 460,
+      "h": 75,
+      "x": 24,
+      "y": 1267
+    },
+    "e120": {
+      "type": "shape",
+      "page": "p4",
+      "color": "blue",
+      "kind": "rounded",
+      "size": "body",
+      "text": "A fact lives in exactly one owning container or master list. Every other place it appears is a view.",
+      "w": 460,
+      "h": 75,
+      "x": 508,
+      "y": 1267
+    },
+    "e121": {
+      "type": "shape",
+      "page": "p4",
+      "color": "blue",
+      "kind": "rounded",
+      "size": "body",
+      "text": "Never copy an element into a second owning container: that is how facts drift.",
+      "w": 460,
+      "h": 75,
+      "x": 992,
+      "y": 1267
+    },
+    "e122": {
+      "type": "shape",
+      "page": "p4",
+      "color": "blue",
+      "kind": "rounded",
+      "size": "body",
+      "text": "Rules of thumb.",
+      "w": 460,
+      "h": 64,
+      "x": 24,
+      "y": 1366
+    },
+    "e123": {
+      "type": "shape",
+      "page": "p4",
+      "color": "blue",
+      "kind": "rounded",
+      "size": "body",
+      "text": "A container can appear on several pages; a page can show several containers. The containers view lists every container and the pages that show it.",
+      "w": 460,
+      "h": 97,
+      "x": 508,
+      "y": 1366
+    },
+    "e124": {
+      "type": "shape",
+      "page": "p4",
+      "color": "blue",
+      "kind": "rounded",
+      "size": "body",
+      "text": "A container shown on more than one page is as public as the most public of them (rule 24).",
+      "w": 460,
+      "h": 75,
+      "x": 992,
+      "y": 1366
+    },
+    "e125": {
+      "type": "shape",
+      "page": "p4",
+      "color": "blue",
+      "kind": "rounded",
+      "size": "body",
+      "text": "Warn before showing a container on a publishable page.",
+      "w": 460,
+      "h": 75,
+      "x": 24,
+      "y": 1487
+    },
+    "e126": {
+      "type": "shape",
+      "page": "p4",
+      "color": "blue",
+      "kind": "rounded",
+      "size": "body",
+      "text": "Moving an element between owning containers changes where it lives, not what it is: its id, comments and relationships go with it.",
+      "w": 460,
+      "h": 97,
+      "x": 508,
+      "y": 1487
+    },
+    "e127": {
+      "type": "shape",
+      "page": "p4",
+      "color": "blue",
+      "kind": "rounded",
+      "size": "body",
+      "text": "Positions belong to the element within its container. A rebuild of a generated view never moves an element a person placed.",
+      "w": 460,
+      "h": 97,
+      "x": 992,
+      "y": 1487
+    },
+    "e128": {
       "type": "container",
       "page": "p4",
       "text": "5 Labelling standard (trust)",
       "w": 1476,
       "h": 559,
       "x": 0,
-      "y": 874
+      "y": 1648
     },
-    "e109": {
+    "e129": {
       "type": "shape",
       "page": "p4",
       "color": "blue",
@@ -1201,9 +1438,9 @@
       "w": 460,
       "h": 97,
       "x": 24,
-      "y": 926
+      "y": 1700
     },
-    "e110": {
+    "e130": {
       "type": "shape",
       "page": "p4",
       "color": "blue",
@@ -1213,9 +1450,9 @@
       "w": 460,
       "h": 75,
       "x": 508,
-      "y": 926
+      "y": 1700
     },
-    "e111": {
+    "e131": {
       "type": "shape",
       "page": "p4",
       "color": "blue",
@@ -1225,9 +1462,9 @@
       "w": 460,
       "h": 97,
       "x": 992,
-      "y": 926
+      "y": 1700
     },
-    "e112": {
+    "e132": {
       "type": "shape",
       "page": "p4",
       "color": "blue",
@@ -1237,9 +1474,9 @@
       "w": 460,
       "h": 97,
       "x": 24,
-      "y": 1047
+      "y": 1821
     },
-    "e113": {
+    "e133": {
       "type": "shape",
       "page": "p4",
       "color": "blue",
@@ -1249,9 +1486,9 @@
       "w": 460,
       "h": 75,
       "x": 508,
-      "y": 1047
+      "y": 1821
     },
-    "e114": {
+    "e134": {
       "type": "shape",
       "page": "p4",
       "color": "blue",
@@ -1261,9 +1498,9 @@
       "w": 460,
       "h": 97,
       "x": 992,
-      "y": 1047
+      "y": 1821
     },
-    "e115": {
+    "e135": {
       "type": "shape",
       "page": "p4",
       "color": "blue",
@@ -1273,9 +1510,9 @@
       "w": 460,
       "h": 75,
       "x": 24,
-      "y": 1168
+      "y": 1942
     },
-    "e116": {
+    "e136": {
       "type": "shape",
       "page": "p4",
       "color": "blue",
@@ -1285,9 +1522,9 @@
       "w": 460,
       "h": 75,
       "x": 508,
-      "y": 1168
+      "y": 1942
     },
-    "e117": {
+    "e137": {
       "type": "shape",
       "page": "p4",
       "color": "blue",
@@ -1297,9 +1534,9 @@
       "w": 460,
       "h": 64,
       "x": 992,
-      "y": 1168
+      "y": 1942
     },
-    "e118": {
+    "e138": {
       "type": "shape",
       "page": "p4",
       "color": "blue",
@@ -1309,9 +1546,9 @@
       "w": 460,
       "h": 142,
       "x": 24,
-      "y": 1267
+      "y": 2041
     },
-    "e119": {
+    "e139": {
       "type": "shape",
       "page": "p4",
       "color": "blue",
@@ -1321,18 +1558,18 @@
       "w": 460,
       "h": 64,
       "x": 508,
-      "y": 1267
+      "y": 2041
     },
-    "e120": {
+    "e140": {
       "type": "container",
       "page": "p4",
       "text": "15 Verification gate",
       "w": 1476,
       "h": 272,
       "x": 0,
-      "y": 1473
+      "y": 2247
     },
-    "e121": {
+    "e141": {
       "type": "shape",
       "page": "p4",
       "color": "blue",
@@ -1342,9 +1579,9 @@
       "w": 460,
       "h": 75,
       "x": 24,
-      "y": 1525
+      "y": 2299
     },
-    "e122": {
+    "e142": {
       "type": "shape",
       "page": "p4",
       "color": "blue",
@@ -1354,9 +1591,9 @@
       "w": 460,
       "h": 97,
       "x": 508,
-      "y": 1525
+      "y": 2299
     },
-    "e123": {
+    "e143": {
       "type": "shape",
       "page": "p4",
       "color": "blue",
@@ -1366,9 +1603,9 @@
       "w": 460,
       "h": 75,
       "x": 992,
-      "y": 1525
+      "y": 2299
     },
-    "e124": {
+    "e144": {
       "type": "shape",
       "page": "p4",
       "color": "blue",
@@ -1378,9 +1615,9 @@
       "w": 460,
       "h": 75,
       "x": 24,
-      "y": 1646
+      "y": 2420
     },
-    "e125": {
+    "e145": {
       "type": "text",
       "page": "p5",
       "size": "title",
@@ -1388,7 +1625,7 @@
       "x": 0,
       "y": 0
     },
-    "e126": {
+    "e146": {
       "type": "text",
       "page": "p5",
       "size": "small",
@@ -1396,7 +1633,7 @@
       "x": 1540,
       "y": 0
     },
-    "e127": {
+    "e147": {
       "type": "text",
       "page": "p5",
       "size": "body",
@@ -1405,7 +1642,7 @@
       "x": 0,
       "y": 86
     },
-    "e128": {
+    "e148": {
       "type": "shape",
       "page": "p5",
       "color": "blue",
@@ -1417,7 +1654,7 @@
       "x": 0,
       "y": 230
     },
-    "e129": {
+    "e149": {
       "type": "shape",
       "page": "p5",
       "color": "blue",
@@ -1429,21 +1666,21 @@
       "x": 900,
       "y": 230
     },
-    "e130": {
+    "e150": {
       "type": "arrow",
       "page": "p5",
-      "from": "e128",
+      "from": "e148",
       "fromSide": "right",
-      "to": "e129",
+      "to": "e149",
       "toSide": "left",
       "label": "a rebuild regenerates every page but .Plan"
     },
-    "e131": {
+    "e151": {
       "type": "arrow",
       "page": "p5",
-      "from": "e129",
+      "from": "e149",
       "fromSide": "bottom",
-      "to": "e128",
+      "to": "e148",
       "toSide": "bottom",
       "bends": [
         "v",
@@ -1451,7 +1688,7 @@
       ],
       "label": "a board finding goes to .Plan, then into the skill"
     },
-    "e132": {
+    "e152": {
       "type": "container",
       "page": "p5",
       "text": "The representation rules",
@@ -1460,7 +1697,7 @@
       "x": 0,
       "y": 490
     },
-    "e133": {
+    "e153": {
       "type": "shape",
       "page": "p5",
       "color": "blue",
@@ -1472,7 +1709,7 @@
       "x": 24,
       "y": 542
     },
-    "e134": {
+    "e154": {
       "type": "shape",
       "page": "p5",
       "color": "blue",
@@ -1484,7 +1721,7 @@
       "x": 508,
       "y": 542
     },
-    "e135": {
+    "e155": {
       "type": "shape",
       "page": "p5",
       "color": "blue",
@@ -1496,7 +1733,7 @@
       "x": 992,
       "y": 542
     },
-    "e136": {
+    "e156": {
       "type": "shape",
       "page": "p5",
       "color": "blue",
@@ -1508,7 +1745,7 @@
       "x": 24,
       "y": 663
     },
-    "e137": {
+    "e157": {
       "type": "shape",
       "page": "p5",
       "color": "blue",
@@ -1520,7 +1757,7 @@
       "x": 508,
       "y": 663
     },
-    "e138": {
+    "e158": {
       "type": "shape",
       "page": "p5",
       "color": "blue",
@@ -1532,7 +1769,7 @@
       "x": 992,
       "y": 663
     },
-    "e139": {
+    "e159": {
       "type": "shape",
       "page": "p5",
       "color": "blue",
@@ -1544,7 +1781,7 @@
       "x": 24,
       "y": 784
     },
-    "e140": {
+    "e160": {
       "type": "shape",
       "page": "p5",
       "color": "blue",
@@ -1556,7 +1793,7 @@
       "x": 508,
       "y": 784
     },
-    "e141": {
+    "e161": {
       "type": "shape",
       "page": "p5",
       "color": "blue",
@@ -1568,7 +1805,7 @@
       "x": 992,
       "y": 784
     },
-    "e142": {
+    "e162": {
       "type": "text",
       "page": "p5",
       "size": "small",
@@ -1577,7 +1814,7 @@
       "y": 968,
       "text": "The change log below is the board's own record and survives a rebuild."
     },
-    "e143": {
+    "e163": {
       "type": "text",
       "page": "p6",
       "size": "title",
@@ -1585,7 +1822,7 @@
       "x": 0,
       "y": 0
     },
-    "e144": {
+    "e164": {
       "type": "text",
       "page": "p6",
       "size": "small",
@@ -1593,7 +1830,7 @@
       "x": 1540,
       "y": 0
     },
-    "e145": {
+    "e165": {
       "type": "text",
       "page": "p6",
       "size": "body",
@@ -1602,7 +1839,7 @@
       "x": 0,
       "y": 86
     },
-    "e146": {
+    "e166": {
       "type": "shape",
       "page": "p6",
       "color": "blue",
@@ -1614,7 +1851,7 @@
       "x": 0,
       "y": 350
     },
-    "e147": {
+    "e167": {
       "type": "shape",
       "page": "p6",
       "color": "blue",
@@ -1626,7 +1863,7 @@
       "x": 690,
       "y": 350
     },
-    "e148": {
+    "e168": {
       "type": "shape",
       "page": "p6",
       "color": "orange",
@@ -1638,24 +1875,24 @@
       "x": 340,
       "y": 230
     },
-    "e149": {
+    "e169": {
       "type": "arrow",
       "page": "p6",
-      "from": "e146",
+      "from": "e166",
       "fromSide": "right",
-      "to": "e148",
+      "to": "e168",
       "toSide": "left",
       "label": "brief"
     },
-    "e150": {
+    "e170": {
       "type": "arrow",
       "page": "p6",
-      "from": "e148",
+      "from": "e168",
       "fromSide": "right",
-      "to": "e147",
+      "to": "e167",
       "toSide": "left"
     },
-    "e151": {
+    "e171": {
       "type": "shape",
       "page": "p6",
       "color": "orange",
@@ -1667,24 +1904,24 @@
       "x": 340,
       "y": 360
     },
-    "e152": {
+    "e172": {
       "type": "arrow",
       "page": "p6",
-      "from": "e146",
+      "from": "e166",
       "fromSide": "right",
-      "to": "e151",
+      "to": "e171",
       "toSide": "left",
       "label": "brief"
     },
-    "e153": {
+    "e173": {
       "type": "arrow",
       "page": "p6",
-      "from": "e151",
+      "from": "e171",
       "fromSide": "right",
-      "to": "e147",
+      "to": "e167",
       "toSide": "left"
     },
-    "e154": {
+    "e174": {
       "type": "shape",
       "page": "p6",
       "color": "blue",
@@ -1696,24 +1933,24 @@
       "x": 340,
       "y": 490
     },
-    "e155": {
+    "e175": {
       "type": "arrow",
       "page": "p6",
-      "from": "e146",
+      "from": "e166",
       "fromSide": "right",
-      "to": "e154",
+      "to": "e174",
       "toSide": "left",
       "label": "brief"
     },
-    "e156": {
+    "e176": {
       "type": "arrow",
       "page": "p6",
-      "from": "e154",
+      "from": "e174",
       "fromSide": "right",
-      "to": "e147",
+      "to": "e167",
       "toSide": "left"
     },
-    "e157": {
+    "e177": {
       "type": "shape",
       "page": "p6",
       "color": "blue",
@@ -1725,29 +1962,29 @@
       "x": 340,
       "y": 620
     },
-    "e158": {
+    "e178": {
       "type": "arrow",
       "page": "p6",
-      "from": "e146",
+      "from": "e166",
       "fromSide": "right",
-      "to": "e157",
+      "to": "e177",
       "toSide": "left",
       "label": "brief"
     },
-    "e159": {
+    "e179": {
       "type": "arrow",
       "page": "p6",
-      "from": "e157",
+      "from": "e177",
       "fromSide": "right",
-      "to": "e147",
+      "to": "e167",
       "toSide": "left"
     },
-    "e160": {
+    "e180": {
       "type": "arrow",
       "page": "p6",
-      "from": "e147",
+      "from": "e167",
       "fromSide": "bottom",
-      "to": "e146",
+      "to": "e166",
       "toSide": "bottom",
       "bends": [
         "v",
@@ -1755,7 +1992,7 @@
       ],
       "label": "the main agent writes the board, alone"
     },
-    "e161": {
+    "e181": {
       "type": "container",
       "page": "p6",
       "text": "17 Sub-agents: speed and cost",
@@ -1764,7 +2001,7 @@
       "x": 0,
       "y": 790
     },
-    "e162": {
+    "e182": {
       "type": "shape",
       "page": "p6",
       "color": "blue",
@@ -1776,7 +2013,7 @@
       "x": 24,
       "y": 842
     },
-    "e163": {
+    "e183": {
       "type": "shape",
       "page": "p6",
       "color": "blue",
@@ -1788,7 +2025,7 @@
       "x": 508,
       "y": 842
     },
-    "e164": {
+    "e184": {
       "type": "shape",
       "page": "p6",
       "color": "blue",
@@ -1800,7 +2037,7 @@
       "x": 992,
       "y": 842
     },
-    "e165": {
+    "e185": {
       "type": "shape",
       "page": "p6",
       "color": "blue",
@@ -1812,7 +2049,7 @@
       "x": 24,
       "y": 963
     },
-    "e166": {
+    "e186": {
       "type": "shape",
       "page": "p6",
       "color": "blue",
@@ -1824,7 +2061,7 @@
       "x": 508,
       "y": 963
     },
-    "e167": {
+    "e187": {
       "type": "shape",
       "page": "p6",
       "color": "blue",
@@ -1836,7 +2073,7 @@
       "x": 992,
       "y": 963
     },
-    "e168": {
+    "e188": {
       "type": "shape",
       "page": "p6",
       "color": "blue",
@@ -1848,7 +2085,7 @@
       "x": 24,
       "y": 1107
     },
-    "e169": {
+    "e189": {
       "type": "shape",
       "page": "p6",
       "color": "blue",
@@ -1860,7 +2097,7 @@
       "x": 508,
       "y": 1107
     },
-    "e170": {
+    "e190": {
       "type": "shape",
       "page": "p6",
       "color": "blue",
@@ -1872,7 +2109,7 @@
       "x": 992,
       "y": 1107
     },
-    "e171": {
+    "e191": {
       "type": "shape",
       "page": "p6",
       "color": "blue",
@@ -1884,7 +2121,7 @@
       "x": 24,
       "y": 1251
     },
-    "e172": {
+    "e192": {
       "type": "shape",
       "page": "p6",
       "color": "blue",
@@ -1896,7 +2133,7 @@
       "x": 508,
       "y": 1251
     },
-    "e173": {
+    "e193": {
       "type": "shape",
       "page": "p6",
       "color": "blue",
@@ -1908,7 +2145,7 @@
       "x": 992,
       "y": 1251
     },
-    "e174": {
+    "e194": {
       "type": "shape",
       "page": "p6",
       "color": "blue",
@@ -1920,7 +2157,7 @@
       "x": 24,
       "y": 1372
     },
-    "e175": {
+    "e195": {
       "type": "shape",
       "page": "p6",
       "color": "blue",
@@ -1932,7 +2169,7 @@
       "x": 508,
       "y": 1372
     },
-    "e176": {
+    "e196": {
       "type": "shape",
       "page": "p6",
       "color": "blue",
@@ -1944,7 +2181,7 @@
       "x": 992,
       "y": 1372
     },
-    "e177": {
+    "e197": {
       "type": "shape",
       "page": "p6",
       "color": "blue",
@@ -1956,7 +2193,7 @@
       "x": 24,
       "y": 1538
     },
-    "e178": {
+    "e198": {
       "type": "shape",
       "page": "p6",
       "color": "blue",
@@ -1968,7 +2205,7 @@
       "x": 508,
       "y": 1538
     },
-    "e179": {
+    "e199": {
       "type": "shape",
       "page": "p6",
       "color": "blue",
@@ -1980,7 +2217,7 @@
       "x": 992,
       "y": 1538
     },
-    "e180": {
+    "e200": {
       "type": "shape",
       "page": "p6",
       "color": "blue",
@@ -1992,7 +2229,7 @@
       "x": 24,
       "y": 1704
     },
-    "e181": {
+    "e201": {
       "type": "shape",
       "page": "p6",
       "color": "blue",
@@ -2004,7 +2241,7 @@
       "x": 508,
       "y": 1704
     },
-    "e182": {
+    "e202": {
       "type": "shape",
       "page": "p6",
       "color": "blue",
@@ -2016,7 +2253,7 @@
       "x": 992,
       "y": 1704
     },
-    "e183": {
+    "e203": {
       "type": "shape",
       "page": "p6",
       "color": "blue",
@@ -2028,7 +2265,7 @@
       "x": 24,
       "y": 1848
     },
-    "e184": {
+    "e204": {
       "type": "text",
       "page": "p8",
       "size": "title",
@@ -2036,7 +2273,7 @@
       "x": 0,
       "y": 0
     },
-    "e185": {
+    "e205": {
       "type": "text",
       "page": "p8",
       "size": "small",
@@ -2044,7 +2281,7 @@
       "x": 1540,
       "y": 0
     },
-    "e186": {
+    "e206": {
       "type": "text",
       "page": "p8",
       "size": "body",
@@ -2053,7 +2290,7 @@
       "x": 0,
       "y": 86
     },
-    "e187": {
+    "e207": {
       "type": "text",
       "page": "p9",
       "size": "title",
@@ -2061,7 +2298,7 @@
       "x": 0,
       "y": 0
     },
-    "e188": {
+    "e208": {
       "type": "text",
       "page": "p9",
       "size": "small",
@@ -2069,7 +2306,7 @@
       "x": 1540,
       "y": 0
     },
-    "e189": {
+    "e209": {
       "type": "text",
       "page": "p9",
       "size": "body",
@@ -2078,7 +2315,7 @@
       "x": 0,
       "y": 86
     },
-    "e190": {
+    "e210": {
       "type": "table",
       "page": "p9",
       "cols": {
@@ -2244,7 +2481,7 @@
           "at": 25,
           "c1": "24",
           "c2": "High",
-          "c3": "Visibility is set per page, not per element. A page is publishable or internal, and everything on it inherits that"
+          "c3": "Visibility is set per page, not per element. A page is publishable or internal, and everything on it inherits that. A container shown on several pages takes the visibility of the most public one"
         }
       },
       "x": 0,
@@ -2394,7 +2631,6 @@
     "e140",
     "e141",
     "e142",
-    "e902",
     "e143",
     "e144",
     "e145",
@@ -2415,6 +2651,7 @@
     "e160",
     "e161",
     "e162",
+    "e902",
     "e163",
     "e164",
     "e165",
@@ -2439,11 +2676,31 @@
     "e184",
     "e185",
     "e186",
-    "e901",
     "e187",
     "e188",
     "e189",
     "e190",
+    "e191",
+    "e192",
+    "e193",
+    "e194",
+    "e195",
+    "e196",
+    "e197",
+    "e198",
+    "e199",
+    "e200",
+    "e201",
+    "e202",
+    "e203",
+    "e204",
+    "e205",
+    "e206",
+    "e901",
+    "e207",
+    "e208",
+    "e209",
+    "e210",
     "e903",
     "e904"
   ],
@@ -2461,12 +2718,12 @@
     "e903": {
       "page": "p9",
       "x": 0,
-      "y": 1310
+      "y": 1350
     },
     "e904": {
       "page": "p9",
       "x": 0,
-      "y": 1630
+      "y": 1670
     }
   }
 }
