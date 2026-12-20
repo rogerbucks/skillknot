@@ -1,4 +1,4 @@
-# Research board app: product specification
+# ThoughtKnot (research board app): product specification
 
 This spec describes the app well enough that a person or an AI could rebuild it on any platform. It is vendor-neutral: where the current build uses a particular runtime, the requirement comes first and the current binding second ("Current build: ...").
 
