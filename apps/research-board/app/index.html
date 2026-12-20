@@ -182,6 +182,14 @@ svg .bedge{cursor:pointer}
 .kcol{background:var(--neu);border-radius:8px;padding:8px;min-width:150px}.kcol h3{font-size:13px;margin:0 0 6px}
 .kcard{background:var(--panel);border:1px solid var(--line);border-radius:8px;padding:8px;margin-bottom:6px;font-size:13.5px}.kcard p{margin:4px 0}
 @media (max-width:700px){.kanban{grid-template-columns:repeat(5,160px)}}
+.bstage{position:relative}
+.mmwrap{position:absolute;right:10px;bottom:10px;background:var(--panel);border:1px solid var(--line);border-radius:8px;padding:4px;box-shadow:0 2px 8px rgba(0,0,0,.12);line-height:0}
+.mm{cursor:pointer;display:block}
+.mm .mmbg{fill:var(--panel)}
+.mm .mmb{stroke-width:4}.mm .mmb.ok{fill:var(--okbg);stroke:var(--ok)}.mm .mmb.link{fill:var(--linkbg);stroke:var(--link)}.mm .mmb.todo{fill:var(--todobg);stroke:var(--todo)}.mm .mmb.note{fill:var(--neu);stroke:var(--mute)}
+.mm .mmvp{fill:none;stroke:var(--accent);stroke-width:12}
+svg .msel rect{stroke-width:3;stroke:var(--accent);stroke-dasharray:6 3}
+@media (max-width:700px){.mmwrap{display:none}}
 </style>
 
 <header class="top">
@@ -261,7 +269,7 @@ var ORDER_WORDS=/\b(then|next|before|after|step|first|second|third|phase|precede
 var VIEWNAMES=['overview','map','pages','containers','data','research','claude','review','plan','rules','how'];
 
 /* ---------- state ---------- */
-var S={db:null,sample:null,limits:null,topics:[],items:[],rels:[],qs:[],plans:[],srcs:[],revs:[],els:[],lay:[],pgs:[],cns:[],page:'',bev:[],feed:[],wseen:0,watch:(function(){try{return localStorage.getItem('rb.watch')!=='0'}catch(e){return true}})(),tmpPos:{},resv:{},fit:(window.innerWidth<700),sel:'',from:'',connect:false,topicId:null,view:'overview',running:{},loaded:{},hsig:'',raf:0,focus:'',dbNull:false,slow:false};
+var S={db:null,sample:null,limits:null,topics:[],items:[],rels:[],qs:[],plans:[],srcs:[],revs:[],els:[],lay:[],pgs:[],cns:[],page:'',bev:[],feed:[],wseen:0,watch:(function(){try{return localStorage.getItem('rb.watch')!=='0'}catch(e){return true}})(),tmpPos:{},resv:{},multi:[],undo:null,fit:(window.innerWidth<700),sel:'',from:'',connect:false,topicId:null,view:'overview',running:{},loaded:{},hsig:'',raf:0,focus:'',dbNull:false,slow:false};
 var T,I,R,Q,P,SR,RV,EL,LY,PG,CN;
 var COLL={topics:'topics',items:'items',rels:'relations',qs:'questions',plans:'plans',srcs:'sources',revs:'reviews',els:'boardels',lay:'layout',pgs:'pages',cns:'containers'};
 var toastT;
@@ -849,7 +857,7 @@ function boardSvg(c){
  R.forEach(function(r){if(!inb[r.from]||!inb[r.to])return;var a=boxOf(r.from,c),b=boxOf(r.to,c);if(a&&b&&a.kind==='item'&&b.kind==='item')eg.append(edgeEl(a,b,r.label,r.status==='official'?'':'dash','r:'+r.id))});
  EL.forEach(function(e){if(e.type!=='link'||!inb[e.from]||!inb[e.to])return;var a=boxOf(e.from,c),b=boxOf(e.to,c);if(a&&b){var g=edgeEl(a,b,e.label,'dot'+(S.sel==='l:'+e.id?' sel':''),'l:'+e.id);g.addEventListener('click',function(ev){ev.stopPropagation();S.sel='l:'+e.id;render()});eg.append(g)}});
  boxes.forEach(function(b){
-  var id=b.o.id,g,selc=S.sel===id||S.from===id?' sel':'';
+  var id=b.o.id,g,selc=(S.sel===id||S.from===id?' sel':'')+(S.multi.indexOf(id)>=0?' msel':'');
   if(b.kind==='item'){var it=b.o,st={'official':'ok','my link':'link'}[it.status]||'todo';
    g=s('g',{class:'nd drag '+st+selc,'data-id':id,transform:'translate('+b.x+' '+b.y+')'},s('rect',{x:0,y:0,width:NW,height:NH,rx:10}),
     s('text',{x:12,y:24,'font-size':13,'font-weight':600},trunc(it.name,24)),s('text',{class:'code',x:12,y:43,'font-size':11.5},trunc((it.code||it.kind)+(it.version?'  v'+it.version:''),28)),
@@ -869,16 +877,16 @@ function boardSvg(c){
  svg.addEventListener('pointermove',function(e){if(!drag)return;var p=svgPt(svg,e),x=Math.max(0,Math.round(p.x-drag.dx)),y=Math.max(0,Math.round(p.y-drag.dy));if(Math.abs(x-drag.x)+Math.abs(y-drag.y)>3)drag.moved=true;drag.nx=x;drag.ny=y;drag.g.setAttribute('transform','translate('+x+' '+y+')')});
  svg.addEventListener('pointerup',function(e){
   if(!drag)return;var d=drag;drag=null;S.dragging=false;if(d.moved)S.skipClick=true;
-  if(!d.moved){S.skipClick=true;clickBox(d.id,c);return}
+  if(!d.moved){S.skipClick=true;if(e.shiftKey||e.metaKey||e.ctrlKey){var mi=S.multi.indexOf(d.id);if(mi>=0)S.multi.splice(mi,1);else S.multi.push(d.id);render();return}clickBox(d.id,c);return}
   var b=boxOf(d.id,c);
   if(b.kind==='item'){var k=lkey(d.id,c);S.tmpPos[k]={x:d.nx,y:d.ny};put('layout',k,{topic:T.id,item:d.id,container:c.cid,x:d.nx,y:d.ny,by:'you'}).catch(handleErr)}
   else patch('boardels',d.id,{x:d.nx,y:d.ny}).catch(handleErr);
   render();
  });
  svg.addEventListener('pointercancel',function(){drag=null;S.dragging=false;render()});
- svg.addEventListener('click',function(e){if(S.skipClick){S.skipClick=false;return}if(!e.target.closest('.drag')&&!e.target.closest('.bedge')&&(S.sel||S.from)){S.sel='';S.from='';render()}});
+ svg.addEventListener('click',function(e){if(S.skipClick){S.skipClick=false;return}if(!e.target.closest('.drag')&&!e.target.closest('.bedge')&&(S.sel||S.from||S.multi.length)){S.sel='';S.from='';S.multi=[];render()}});
  svg.addEventListener('dblclick',function(e){if(e.target.closest('.drag')||e.target.closest('.bedge'))return;var p=svgPt(svg,e);noteForm(null,Math.round(p.x-TW/2),Math.round(p.y-20),c)});
- return h('div',{class:'boardwrap'+(S.fit?' fit':'')},svg);
+ var wrap=h('div',{class:'boardwrap'+(S.fit?' fit':'')},svg);return h('div',{class:'bstage'},wrap,S.fit?null:miniMap(wrap,svg,c));
 }
 function clickBox(id,c){
  if(S.connect){
@@ -961,9 +969,10 @@ VIEWS.map=function(){
   h('button',{class:'btn',type:'button',onclick:function(){itemForm()},text:'Add item'}),
   S.sel&&S.sel.slice(0,2)==='l:'?h('button',{class:'btn danger',type:'button',onclick:function(){var id=S.sel.slice(2);S.sel='';del('boardels',id).then(function(){bev('You removed a link between two boxes')}).catch(handleErr)},text:'Delete selected link'}):null,
   h('button',{class:'btn',type:'button',onclick:function(){S.fit=!S.fit;render()},text:S.fit?'Actual size':'Fit to screen'}),
+  tidyBar(MAIN),
   h('span',{class:'sp'}),
   h('label',{class:'chk'},h('input',{type:'checkbox',checked:S.watch,onchange:function(e){S.watch=e.target.checked;try{localStorage.setItem('rb.watch',S.watch?'1':'0')}catch(x){}if(S.watch)queueWatch();render()}}),'Claude follows the board'));
- root.append(sec('Board',h('p',{class:'sowhat',text:'Your working space. Double-click anywhere (or use Add note) to add a note, drag anything to move it, and connect boxes to relate them. Claude reads each change as you make it and turns notes into items and questions beside them. Everything stays where you put it.'}),
+ root.append(sec('Board',h('p',{class:'sowhat',text:'Your working space. Double-click anywhere (or use Add note) to add a note, drag anything to move it, and connect boxes to relate them. Shift-click boxes to select several, then Tidy up lines them up by the standard. Claude reads each change as you make it and turns notes into items and questions beside them. Everything stays where you put it.'}),
   tb,boardSvg(MAIN),h('div',{style:'margin-top:10px'},legend(),h('span',{class:'legend'},h('span',null,h('i',{class:'note'}),'Your note'),h('span',null,h('i',{class:'cl'}),'Claude\'s note'),h('span',null,h('i',{class:'dot'}),'Board link (not a relationship)')))));
  root.append(sec('Claude on the board',
   !S.sample?h('p',{class:'banner',text:'Claude is not available in this view.'}):!S.watch?h('p',{class:'mute',text:'Paused. Turn on "Claude follows the board" to have Claude react to each change.'}):h('p',{class:'small mute',text:S.wbusy?'Reading your latest change\u2026':'Waiting for your next change. Claude reacts about 4 seconds after you stop editing.'}),
@@ -1020,7 +1029,7 @@ function cBody(c){
  if(c.kind==='board'){
   return h('div',null,h('div',{class:'row'},
    h('button',{class:'btn small',type:'button',onclick:function(){var p=freeSlot(allBoxes(null,ctx),null);noteForm(null,p.x,p.y,ctx)},text:'Add note'}),
-   h('button',{class:'btn small'+(S.connect?' primary':''),type:'button',onclick:function(){S.connect=!S.connect;S.from='';render()},text:S.connect?'Click two boxes':'Connect'}),bringSel(ctx)),boardSvg(ctx));
+   h('button',{class:'btn small'+(S.connect?' primary':''),type:'button',onclick:function(){S.connect=!S.connect;S.from='';render()},text:S.connect?'Click two boxes':'Connect'}),bringSel(ctx),tidyBar(ctx)),boardSvg(ctx));
  }
  if(c.kind==='kanban'){
   return h('div',{class:'kanban'},STAGES.map(function(st){var rows=P.filter(function(p){return (p.stage||'Backlog')===st});
@@ -1069,6 +1078,49 @@ function bringSel(ctx){var here={};itemsIn(ctx).forEach(function(i){here[i.id]=1
  var sel=h('select',{'aria-label':'Bring an item onto this board'},h('option',{value:'',text:'Bring an item here\u2026'}),rest.map(function(i){return h('option',{value:i.id,text:nameCode(i)})}));
  sel.addEventListener('change',function(){var id=sel.value;if(!id)return;var p=freeSlot(allBoxes(null,ctx),null),k=lkey(id,ctx);S.tmpPos[k]=p;put('layout',k,{topic:T.id,item:id,container:ctx.cid,x:p.x,y:p.y,by:'you'}).then(function(){bev('You brought '+nameCode(itemById(id))+' onto board "'+cName(ctx.cid)+'"')}).catch(handleErr)});
  return sel}
+
+/* ---------- minimap and tidy-up ---------- */
+function boardBoxes(c){var out=[];itemsIn(c).forEach(function(i){out.push(boxOf(i.id,c))});EL.forEach(function(e){if(e.type==='note'&&inC(e,c))out.push(boxOf(e.id,c))});return out}
+function miniMap(wrap,svg,c){
+ var W=+svg.getAttribute('width'),H=+svg.getAttribute('height'),MW=170,k=MW/W,MH=Math.max(40,Math.round(H*k));
+ var vp=s('rect',{class:'mmvp',x:0,y:0,width:10,height:10,rx:2});
+ var m=s('svg',{class:'mm',width:MW,height:MH,viewBox:'0 0 '+W+' '+H,role:'img','aria-label':'Minimap. Click to jump.'},s('rect',{x:0,y:0,width:W,height:H,class:'mmbg'}),
+  boardBoxes(c).map(function(b){var st=b.kind==='note'?'note':({'official':'ok','my link':'link'}[b.o.status]||'todo');return s('rect',{class:'mmb '+st,x:b.x,y:b.y,width:b.w,height:b.h,rx:6})}),vp);
+ function upd(){vp.setAttribute('x',wrap.scrollLeft);vp.setAttribute('y',wrap.scrollTop);vp.setAttribute('width',Math.min(W,wrap.clientWidth));vp.setAttribute('height',Math.min(H,wrap.clientHeight))}
+ wrap.addEventListener('scroll',upd);requestAnimationFrame(upd);
+ m.addEventListener('click',function(e){var p=svgPt(m,e);wrap.scrollTo({left:Math.max(0,p.x-wrap.clientWidth/2),top:Math.max(0,p.y-wrap.clientHeight/2)})});
+ return h('div',{class:'mmwrap',title:'Minimap: the whole board. The box shows where you are. Click to jump.'},m);
+}
+/* Tidy: the standard's layout rules. Relationships read left to right in columns by kind
+   (documents, frameworks, terms), each note sits just under the box it is linked to, about 9 boxes a picture. */
+var GX=70,GY=24;
+function tidy(c){
+ var all=boardBoxes(c),sel=S.multi.length>1?all.filter(function(b){return S.multi.indexOf(b.o.id)>=0}):all;
+ if(sel.length<2){toast('Nothing to tidy.');return}
+ var ids={};sel.forEach(function(b){ids[b.o.id]=1});
+ var x0=Math.min.apply(null,sel.map(function(b){return b.x})),y0=Math.min.apply(null,sel.map(function(b){return b.y}));
+ var items=sel.filter(function(b){return b.kind==='item'}),notes=sel.filter(function(b){return b.kind==='note'});
+ var linkOf=function(nid){var l=EL.find(function(e){return e.type==='link'&&((e.from===nid&&ids[e.to]&&itemById(e.to))||(e.to===nid&&ids[e.from]&&itemById(e.from)))});return l?(l.from===nid?l.to:l.from):(itemById((notes.find(function(n){return n.o.id===nid})||{o:{}}).o.itemId)&&ids[(notes.find(function(n){return n.o.id===nid})).o.itemId]?(notes.find(function(n){return n.o.id===nid})).o.itemId:null)};
+ var pos={},col=0,cx=x0;
+ // free notes (not tied to a selected item) form the first column: the person's thinking reads first
+ var free=notes.filter(function(n){return !linkOf(n.o.id)});
+ if(free.length){var y=y0;free.forEach(function(n){pos[n.o.id]={x:cx,y:y};y+=n.h+GY});cx+=TW+GX*1.5}
+ KINDS.forEach(function(k){var its=items.filter(function(b){return b.o.kind===k[0]}).sort(function(a,b){var na=notes.some(function(n){return linkOf(n.o.id)===a.o.id})?1:0,nb=notes.some(function(n){return linkOf(n.o.id)===b.o.id})?1:0;return na-nb||a.y-b.y||a.x-b.x});if(!its.length)return;
+  var y=y0;its.forEach(function(b){pos[b.o.id]={x:cx,y:y};y+=NH+30;
+   notes.filter(function(n){return linkOf(n.o.id)===b.o.id}).forEach(function(n){pos[n.o.id]={x:cx,y:y};y+=n.h+10});y+=GY-10});
+  cx+=NW+GX;
+ });
+ // keep the tidied block clear of boxes that were not selected
+ var others=all.filter(function(b){return !ids[b.o.id]}),bw=0,bh=0;sel.forEach(function(b){var p=pos[b.o.id];bw=Math.max(bw,p.x+b.w-x0);bh=Math.max(bh,p.y+b.h-y0)});
+ var hit=others.some(function(o){return o.x<x0+bw+16&&o.x+o.w+16>x0&&o.y<y0+bh+16&&o.y+o.h+16>y0});
+ if(hit){var dy=Math.max.apply(null,others.map(function(o){return o.y+o.h}))+40-y0;Object.keys(pos).forEach(function(id){pos[id].y+=dy})}
+ S.undo={c:c,prev:sel.map(function(b){return [b.o.id,b.kind,b.x,b.y]})};
+ var jobs=sel.map(function(b){var p=pos[b.o.id];return moveBox(b.o.id,b.kind,p.x,p.y,c)});
+ return Promise.all(jobs).then(function(){S.multi=[];toast('Tidied '+sel.length+' boxes.'+(sel.length>9?' That is more than 9 for one picture: consider splitting it onto another page.':''));bev('You tidied '+sel.length+' boxes on the board')});
+}
+function moveBox(id,kind,x,y,c){x=Math.round(x);y=Math.round(y);if(kind==='item'){var k=lkey(id,c);S.tmpPos[k]={x:x,y:y};return put('layout',k,{topic:T.id,item:id,container:c.cid,x:x,y:y,by:'you'})}return patch('boardels',id,{x:x,y:y})}
+function undoTidy(){var u=S.undo;if(!u)return;S.undo=null;return Promise.all(u.prev.map(function(p){return moveBox(p[0],p[1],p[2],p[3],u.c)})).then(function(){toast('Tidy undone.')})}
+function tidyBar(c){return [h('button',{class:'btn',type:'button',onclick:guard(function(){return tidy(c)}),text:S.multi.length>1?'Tidy '+S.multi.length+' selected':'Tidy up'}),S.undo&&S.undo.c.cid===c.cid?h('button',{class:'btn',type:'button',onclick:guard(undoTidy),text:'Undo tidy'}):null]}
 
 /* ---------- actions ---------- */
 function newTopic(){
