@@ -1,6 +1,7 @@
 /* ---------- dialog helpers ---------- */
 var dlg=$('#dlg');
 function modal(title,body){
+ dlg.classList.remove('wide');
  dlg.replaceChildren(h('div',{class:'dbox'},h('div',{class:'dhead'},h('h2',{text:title}),h('button',{class:'btn ghost small',type:'button',onclick:function(){dlg.close()},text:'Close'})),body));
  if(!dlg.open)dlg.showModal();
 }
