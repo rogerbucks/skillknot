@@ -24,7 +24,13 @@ General:
 - A container fits its contents plus a margin after every change. While anything is being dragged, sizes freeze; a dashed outline previews the new size, and the fit runs once on drop.
 - A size the user sets by hand becomes the minimum. Auto-fit grows past it and shrinks back to it, never below it.
 - Dragging only ever changes membership by reference. It never deletes data. Every removal shows an Undo toast.
-- Hold Ctrl (Cmd on a Mac) while dropping to move without changing membership.
+- One modifier scheme everywhere, shown as a small hint beside the cursor while dragging, so ambiguous drops are the user's choice:
+  - No key: the sensible default for that container (table below).
+  - Ctrl (Cmd on a Mac): place exactly here. No snapping, no change of membership.
+  - Option (Alt on Windows): force the move, even out of a table. A table row dragged out becomes a card on the board that points to the same record, and the row is hidden from that table view. No data is copied.
+  - Option + Shift: make a real copy, as a new element marked "copy, not checked" with a link back to the original. A warning says the copy can drift from the source (standard section 19).
+  - Shift: add to the selection, or keep the drag straight along one axis.
+- The drop result is named in the toast, with Undo.
 
 By container type:
 
@@ -37,6 +43,11 @@ By container type:
 | Kanban | Columns fit their cards | Card moves between columns, which changes its stage | Cannot leave the board |
 | Spatial view | Plot extends to cover pinned boxes | Drag pins a box | Cannot leave; releasing the pin returns it to its rule position |
 | Page (blocks of containers) | Page grows with its blocks | Reorder blocks | Dragging a block off the page removes it from the page only. The container still exists and stays listed under Containers |
+
+Review questions (answer in stream D before building):
+
+- What happens when a row is added to a table view? Proposed: it creates a Master data record with the view's filter filled in (kind, status), so it also shows in every other view that matches.
+- Do headers show automatically? Proposed: yes. A table view always shows its column headers, taken from the fields of the kind it shows, even with no rows ("No rows yet" plus Add row).
 
 ## Workstreams (can run in parallel)
 
