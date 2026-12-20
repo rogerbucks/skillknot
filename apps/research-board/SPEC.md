@@ -21,7 +21,7 @@ Load only what the task needs. Files 01 and 02 are needed for any rebuild; the r
 | 05 | [Board behaviour](spec/05-board.md) | The interactive canvas: notes, links, groups, tidy, follow mode, planned sizing and drag rules. |
 | 06 | [Pages, containers and views](spec/06-pages-and-containers.md) | How pages show containers, view kinds, Kanban and the spatial view. |
 | 07 | [Views and navigation](spec/07-views-and-navigation.md) | Each tab, the Navigator, side bar and responsive layout. |
-| 08 | [Privacy, sharing and export](spec/08-privacy-sharing-export.md) | Current privacy model and the planned private storage, sharing instances, export and workspace split/merge. |
+| 08 | [Privacy, sharing and export](spec/08-privacy-sharing-export.md) | Private storage, sharing in the app and through shared copies, moving old data; planned export and workspace split/merge. |
 | 09 | [Acceptance tests](spec/09-acceptance-tests.md) | Automated and manual tests a rebuild must pass. |
 
 ## Keeping this spec current

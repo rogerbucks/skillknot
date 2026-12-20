@@ -15,7 +15,7 @@
 | .Rules | Standard rules plus workspace rules, reading order, contradiction check, one-click fix. |
 | How it works | The full standard, searchable. |
 
-A side bar (Navigator) shows on wide screens and as a drawer on narrow ones: filter, Focus (dims non-matching boxes on the board), workspaces, a board minimap (click to jump), page tree, containers. **Planned (stream B):** always-on tree, auto-minimise, orientation-aware placement. **Planned (stream A):** browser back and forward through views, pages, containers and selection.
+A side bar (Navigator) shows on wide screens and as a drawer on narrow ones: filter, Focus (dims non-matching boxes on the board), workspaces, a board minimap (click to jump), page tree, containers. **Planned (stream B):** always-on tree, auto-minimise, orientation-aware placement. Browser Back and Forward move through views, workspaces, pages and the selected element: the address fragment records them as `view-t<topic>-p<page>-s<selected>` (letters, digits and hyphens only, the form Claude artifacts pass on). A move you make adds a history entry; a default the app fills in (the workspace or page picked when none was named) replaces the current entry. Back closes an open dialog. Old links such as `#map` still work.
 
 The layout is responsive with no horizontal page scroll at phone (390 px), tablet and desktop widths.
 
@@ -25,5 +25,5 @@ Where a published standard covers a behaviour, it is cited here and only the exc
 
 - Navigation tree: WAI-ARIA Authoring Practices, Tree View pattern. Exceptions (gaps): the side bar is a nested list of links today, without `role="tree"`, arrow-key movement or type-ahead. Stream B owns closing this gap.
 - View tabs: links with `aria-current="page"`, not the ARIA Tabs pattern, because each view has its own URL.
-- Back and forward: HTML Living Standard session history (History API, URL fragment). Planned in stream A.
+- Back and forward: HTML Living Standard session history (URL fragment navigation, `hashchange`, `history.replaceState`). Exceptions: containers are reached through their page, so they have no entry of their own; selecting a link between boxes is not recorded; inside Claude the artifact frame's history is joined with the host page's, so Back may also leave the app at the first entry.
 - Responsive layout: CSS media queries at 700 px and 1100 px. Exceptions: none.

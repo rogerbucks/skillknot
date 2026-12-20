@@ -18,6 +18,18 @@ All records carry `topic` (workspace id), `createdAt` and `updatedAt` (epoch ms)
 | comments | target (element id), text, by, uid, mentions [user ids or `claude`], resolved, resolvedBy, resolvedAt |
 | presence | per user: topic, view, at |
 
+Sharing fields: `sharedBy` (user id) and `sharedAt` on records in the shared store; a topic shared in part has a name-only stub there (`stub: true`). A topic may hold `instance {url, at, sentAt}`, the link to its shared copy for named people. Records in a shared copy carry `syncedAt`.
+
+Where records live (one place at a time; sharing moves, never copies):
+
+| Store | Path | Readable by |
+| --- | --- | --- |
+| Private | `data/users/<user id>/rb/<collection>` | that person only, the app owner included |
+| Shared | `shared_<collection>` | everyone who can open this copy of the app |
+| Old (before private storage) | `<collection>` at the top level | everyone; the owner moves it to private with one click |
+
+`presence` stays in the shared top level.
+
 Current build: one document store with live snapshots (`claude.use('db')`), single-file HTML artifact, user identity via `claude.use('user')`.
 
 ## Standards that apply

@@ -2,14 +2,21 @@ window.__calls=[];
 (function(){
  var store={},subs={};
  function emit(c){(subs[c]||[]).forEach(function(cb){cb({docs:Object.keys(store[c]||{}).map(function(id){return {id:id,data:function(){return JSON.parse(JSON.stringify(store[c][id]))}}})})})}
- function doc(path){var p=path.split('/'),c=p[0],id=p[1];store[c]=store[c]||{};return {
+ // Private storage (data/users/u1/rb/X) is stored as X, so tests read __store.X as before.
+ // Top-level app collections are the old shared storage, kept as legacy_X.
+ var APP=['topics','items','relations','questions','plans','sources','reviews','boardels','layout','pages','containers','comments'];
+ function norm(c){var m=/^data\/users\/u1\/rb\/(.+)$/.exec(c);if(m)return m[1];return APP.indexOf(c)>=0?'legacy_'+c:c}
+ function snapOf(c){return {docs:Object.keys(store[c]||{}).map(function(id){return {id:id,data:function(){return JSON.parse(JSON.stringify(store[c][id]))}}})}}
+ function doc(path){var i=path.lastIndexOf('/'),c=norm(path.slice(0,i)),id=path.slice(i+1);store[c]=store[c]||{};return {
+  get:function(){var o=store[c][id];return Promise.resolve({exists:!!o,data:function(){return o&&JSON.parse(JSON.stringify(o))}})},
   set:function(o){store[c][id]=JSON.parse(JSON.stringify(o));setTimeout(function(){emit(c)});return Promise.resolve()},
   update:function(o){Object.assign(store[c][id],o);setTimeout(function(){emit(c)});return Promise.resolve()},
   delete:function(){delete store[c][id];setTimeout(function(){emit(c)});return Promise.resolve()}}}
  window.__store=store;window.__emit=emit;
  store.topics={t1:{name:'Test topic',createdAt:1,w5:{}}};
  store.items={i1:{topic:'t1',kind:'framework',ref:'F1',name:'NIST CSF',code:'CSF',status:'not checked'}};
- var db={doc:doc,collection:function(c){return {onSnapshot:function(cb){subs[c]=subs[c]||[];subs[c].push(cb);setTimeout(function(){emit(c)});return function(){}}}}};
+ var db={doc:doc,collection:function(c0){var c=norm(c0);return {onSnapshot:function(cb){subs[c]=subs[c]||[];subs[c].push(cb);setTimeout(function(){emit(c)});return function(){}},
+  where:function(f,op,v){return {get:function(){var s=snapOf(c);s.docs=s.docs.filter(function(d){return d.data()[f]===v});return Promise.resolve(s)}}}}}};
  var sample=function(msgs,opts){window.__calls.push({msgs:msgs,tools:(opts.tools||[]).map(function(t){return t.name})});
   var tools={};(opts.tools||[]).forEach(function(t){tools[t.name]=t});
   var txt=typeof msgs==='string'?msgs:msgs[msgs.length-1].content;
@@ -18,6 +25,9 @@ window.__calls=[];
   if(tools.derive_item&&m)return Promise.all([tools.derive_item.execute({noteId:m[1],kind:'document',name:'ISO 27001',code:'ISO/IEC 27001'}),tools.derive_item.execute({noteId:m[1],kind:'framework',name:'CCM',code:'CCM'})]).then(function(r){return {text:'Added ISO 27001 beside your note. '+r}});
   if(tools.get_model&&/model check/.test(txt))return Promise.all([tools.get_model.execute({}),tools.add_relationship.execute({from:'NIST CSF',label:'supersedes',to:'Fluff policy'}),tools.add_relationship.execute({from:'NIST CSF',label:'maps to',to:'Fluff policy'})]).then(function(r){var m=JSON.parse(r[0]);return {text:'kinds '+m.kinds.length+'; verbs '+m.verbs.length+'; strengths '+m.mappingStrengths.map(function(x){return x.id}).join(',')+' | '+r[1]+' | '+r[2]}});
   return Promise.resolve({text:'Nothing to add.'})};
- var user={id:function(){return Promise.resolve('u1')},profiles:function(ids){var o={};ids.forEach(function(i){o[i]={name:i==='u2'?'Sam':'Alex'}});return Promise.resolve(o)}};
- window.claude={use:function(n){return Promise.resolve(n==='db'?db:(n==='user'?user:sample))}};
+ var user={id:function(){return Promise.resolve('u1')},isOwner:function(){return Promise.resolve(true)},profiles:function(ids){var o={};ids.forEach(function(i){o[i]={name:i==='u2'?'Sam':'Alex'}});return Promise.resolve(o)}};
+ // embed: tests set window.__embedInput before load, push later input with __sendInput, read replies in __emitted
+ window.__emitted=[];var inl=[];window.__sendInput=function(x){inl.forEach(function(f){f(x)})};
+ var embed={input:function(){return window.__embedInput||null},onInput:function(f){inl.push(f)},emit:function(o){window.__emitted.push(JSON.parse(JSON.stringify(o)))}};
+ window.claude={use:function(n){return Promise.resolve(n==='db'?db:(n==='user'?user:(n==='embed'?embed:sample)))}};
 })();
