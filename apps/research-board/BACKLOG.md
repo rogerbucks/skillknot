@@ -10,3 +10,4 @@ To-do list. Done rows are removed. Last updated 20 December 2026, standard v2026
 | Medium | Navigator across workspaces: search inside other topics, not just switch to them | Navigator filters the current topic | Open |
 | Low | Comments: mention people and resolve threads | Comments are a flat list today | Open |
 | Low | Rule check: one-click fix that drafts the rule change on .Plan and the skill | Today findings go to .Plan as text | Open |
+| Medium | Spatial container: elements placed by rules or calculations (for example by date, impact, maturity or a formula), each position fixed or adjustable, with the whole view able to rotate or reorient (axes, zoom, layout direction) | Some research is best read as a map whose positions mean something | Open |
