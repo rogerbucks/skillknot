@@ -152,6 +152,31 @@ dialog::backdrop{background:rgba(10,14,22,.55)}
 .bub{padding:8px 12px;border-radius:12px;max-width:85%;white-space:pre-wrap;overflow-wrap:anywhere}
 .bub.u{align-self:flex-end;background:var(--accent);color:var(--bg)}
 .bub.a{align-self:flex-start;background:var(--neu);border:1px solid var(--line)}
+.boardwrap{overflow:auto;max-height:70vh;border:1px solid var(--line);border-radius:10px;margin-top:10px;background-image:radial-gradient(var(--line) 1px,transparent 1px);background-size:20px 20px}
+.boardwrap svg.board{display:block;touch-action:none;user-select:none}
+svg .drag{cursor:grab}
+svg .drag:active{cursor:grabbing}
+svg .note rect{fill:var(--panel);stroke:var(--ink);stroke-width:1.4;stroke-dasharray:4 3}
+svg .note.cl rect{fill:var(--neu);stroke:var(--gov);stroke-dasharray:none}
+svg .sel rect{stroke-width:3;stroke:var(--accent)}
+svg .edge.dot{stroke-dasharray:2 4}
+svg .edge.dot.sel{stroke:var(--accent);stroke-width:2.6}
+svg .bedge{cursor:pointer}
+.legend .note{background:var(--panel);border:2px dashed var(--ink)}.legend .cl{background:var(--neu);border-color:var(--gov)}
+.legend .dot{border:0;border-top:2px dotted var(--mute);height:0;border-radius:0;width:20px;vertical-align:3px}
+.boardwrap.fit svg.board{width:100%;height:auto}
+@media (max-width:700px){
+ main{padding:12px 10px 48px}
+ .top{padding:10px 12px}
+ .tabs{flex-wrap:nowrap;overflow-x:auto;padding:6px 10px;scrollbar-width:thin}
+ .tabs a{flex:0 0 auto}
+ .boardwrap{max-height:62vh}
+ .card{padding:12px}
+ .chatlist{max-height:55vh}
+ .bub{max-width:95%}
+ th,td{padding:6px 8px}
+}
+@media (max-width:420px){.btn{padding-left:10px;padding-right:10px}}
 </style>
 
 <header class="top">
@@ -231,9 +256,9 @@ var ORDER_WORDS=/\b(then|next|before|after|step|first|second|third|phase|precede
 var VIEWNAMES=['overview','map','data','research','claude','review','plan','rules','how'];
 
 /* ---------- state ---------- */
-var S={db:null,sample:null,limits:null,topics:[],items:[],rels:[],qs:[],plans:[],srcs:[],revs:[],topicId:null,view:'overview',running:{},loaded:{},hsig:'',raf:0,focus:'',dbNull:false,slow:false};
-var T,I,R,Q,P,SR,RV;
-var COLL={topics:'topics',items:'items',rels:'relations',qs:'questions',plans:'plans',srcs:'sources',revs:'reviews'};
+var S={db:null,sample:null,limits:null,topics:[],items:[],rels:[],qs:[],plans:[],srcs:[],revs:[],els:[],lay:[],bev:[],feed:[],wseen:0,watch:(function(){try{return localStorage.getItem('rb.watch')!=='0'}catch(e){return true}})(),tmpPos:{},fit:(window.innerWidth<700),sel:'',from:'',connect:false,topicId:null,view:'overview',running:{},loaded:{},hsig:'',raf:0,focus:'',dbNull:false,slow:false};
+var T,I,R,Q,P,SR,RV,EL,LY;
+var COLL={topics:'topics',items:'items',rels:'relations',qs:'questions',plans:'plans',srcs:'sources',revs:'reviews',els:'boardels',lay:'layout'};
 var toastT;
 function toast(m){var t=$('#toast');t.textContent=m;clearTimeout(toastT);toastT=setTimeout(function(){t.textContent=''},5000)}
 function now(){return Date.now()}
@@ -457,25 +482,6 @@ VIEWS.overview=function(){
  return root;
 };
 
-VIEWS.map=function(){
- if(!T)return noTopic();
- var conn={};R.forEach(function(r){conn[r.from]=1;conn[r.to]=1});
- var items=I.filter(function(i){return conn[i.id]}),rels=R.filter(function(r){return itemById(r.from)&&itemById(r.to)});
- if(S.focus&&itemById(S.focus)){var nb={};nb[S.focus]=1;rels=rels.filter(function(r){return r.from===S.focus||r.to===S.focus});rels.forEach(function(r){nb[r.from]=1;nb[r.to]=1});items=I.filter(function(i){return nb[i.id]})}
- var root=h('div',{class:'stack'});
- var sel=h('select',{id:'focusSel','aria-label':'Focus on item',onchange:function(e){S.focus=e.target.value;render()}},h('option',{value:'',text:'Show all connected items'}),I.filter(function(i){return conn[i.id]}).map(function(i){return h('option',{value:i.id,text:'Focus: '+nameCode(i)})}));
- sel.value=S.focus||'';
- root.append(sec('Relationship map',
-  items.length?mapSvg(items,rels):h('p',{class:'empty',text:I.length>1?'No relationships yet. Add one to see how items connect.':'Add at least two items in Master data, then connect them here.'}),
-  items.length>9?h('p',{class:'banner',text:items.length+' boxes is too many for one picture. Use Focus to split it (about 9 at most).'}):null,
-  h('div',{style:'margin-top:10px'},legend()),
-  h('div',{class:'row',style:'margin-top:10px'},sel,h('span',{class:'sp'}),h('button',{class:'btn primary',type:'button',disabled:I.length<2,onclick:function(){relForm()},text:'Add relationship'}))));
- var unc=I.filter(function(i){return !conn[i.id]});
- if(unc.length)root.append(sec('Not connected yet',h('p',{class:'small',text:unc.map(nameCode).join(' \u00b7 ')})));
- root.append(sec('Relationships and mappings',R.length?tbl(['From','Relationship','To','Label','Note',''],R.map(function(r){var a=itemById(r.from),b=itemById(r.to);return h('tr',null,td(a?nameCode(a):'(missing)'),td(r.label),td(b?nameCode(b):'(missing)'),td(pill(r.status==='official'?'official':'my link')),td(r.note||''),td(h('div',{class:'acts'},btn('Edit',function(){relForm(r)}),btn('Delete',function(){askConfirm('Delete relationship','Remove this relationship?','Delete',function(){return del('relations',r.id)})},'danger'))))})):h('p',{class:'empty',text:'None yet.'}),
-  h('p',{class:'small mute',text:'Name each relationship. Do not use words that imply an order unless the source defines one. Your own mappings are "my link" until you confirm them at the owner\'s source.'})));
- return root;
-};
 function relForm(r){
  var opts=I.map(function(i){return [i.id,nameCode(i)]});
  openForm(r?'Edit relationship':'Add relationship',[
@@ -618,7 +624,7 @@ function boardJson(){
   items:I.map(function(i){return {ref:i.ref,kind:i.kind,name:i.name,code:i.code,owner:i.owner,version:i.version,asOf:i.asOf,status:i.status,impact:i.impact,mySuggestion:!!i.own,key:!!i.key,sourceLink:i.url||'',note:i.note||''}}),
   relationships:R.map(function(r){var a=itemById(r.from),b=itemById(r.to);return {from:a?a.name:'?',label:r.label,to:b?b.name:'?',status:r.status}}),
   openQuestions:openQs().map(function(q){return q.text}),
-  findings:Q.filter(function(q){return q.state==='answered'}).map(function(q){return {question:q.text,finding:(q.result||{}).finding,status:q.fstatus}})});
+  findings:Q.filter(function(q){return q.state==='answered'}).map(function(q){return {question:q.text,finding:(q.result||{}).finding,status:q.fstatus}}),board:boardState()});
 }
 function runReview(){
  var body=h('div',null,h('p',{class:'mute',text:'The reviewer is reading the board. This can take a minute.'}));modal('Review running',body);
@@ -688,7 +694,7 @@ VIEWS.how=function(){
   d('Review and the gate',h('p',{text:'Local checks run instantly: unchecked High-impact items, incomplete official items, stale as-of date, queue cap, order words, broken relationships, and whether a review is newer than your last change. The review itself is a hostile pass whose findings must carry a test. Findings without a test are labelled opinion.'})),
   d('Visibility',h('p',{text:'Everything is private to you. Copy report includes the Overview, Master data, relationships, findings and sources. It leaves out .Plan, .Rules and Review. There is no per-page access control, so anything that must not leave should not be put in the app.'}))));
  root.append(sec('What changed from the whiteboard version (standard 2026-12-20.4)',tbl(['Whiteboard rule','In the app'],[
-  ['Claims, ifVersion, 50-op limit, order array','Gone. The database handles writes.'],['Top bars, minimap, drill-down cards, page links (\u00a73)','Gone. Tabs are generated from the page list, so they cannot fall out of step.'],['Count line, as-of line, source list','Computed from the data, so they cannot go stale.'],['Visual check, geometry check, measuring text, no truncation (\u00a76, \u00a79)','Mostly gone. Layout is automatic and text wraps instead of being cut. Look at the Map after renaming many items.'],['Sub-agent fan-out','Parallel searches, four at a time, written by one page.'],['Whiteboard diagrams','The Map draws them from the relationship data.']].map(function(r){return h('tr',null,td(r[0]),td(r[1]))}))));
+  ['Claims, ifVersion, 50-op limit, order array','Gone. The database handles writes.'],['Top bars, minimap, drill-down cards, page links (\u00a73)','Gone. Tabs are generated from the page list, so they cannot fall out of step.'],['Count line, as-of line, source list','Computed from the data, so they cannot go stale.'],['Visual check, geometry check, measuring text, no truncation (\u00a76, \u00a79)','Mostly gone. Layout is automatic and text wraps instead of being cut. Look at the Map after renaming many items.'],['Sub-agent fan-out','Parallel searches, four at a time, written by one page.'],['Whiteboard diagrams','The Board draws items and relationships from the data. Your notes, links and positions are kept exactly where you put them.'],['Hand edits not reaching Claude','Claude follows the Board: each change you make is sent to it, and it turns notes into items and questions beside them.']].map(function(r){return h('tr',null,td(r[0]),td(r[1]))}))));
  root.append(sec('Assumptions and limits',h('ul',null,
   h('li',{text:'Search finds pages. It cannot open a link you give it. So the app proposes the owner\'s source and you confirm it. A chat session that can fetch pages is still the stronger check for legal or compliance use.'}),
   h('li',{text:'The as-of date is stale after '+FRESH_DAYS+' days. That is this app\'s default; the standard only says current.'}),
@@ -732,7 +738,7 @@ function completePass(){
  return round(1).then(function(){logLine('Done. '+tot.ans+' answered, '+tot.items+' items saved, '+tot.raised+' new questions added. Everything is "not checked": confirm at the owner\'s source in Master data and Findings.')})
   .catch(function(e){logLine('Stopped: '+((e&&e.message)||'error'));handleErr(e)}).then(function(){S.auto=false;render()});
 }
-var CHAT_PRE='You are the research assistant inside a research board app that follows a strict trust standard. You work on one topic. Use the tools to read the board and to change it: add_question, add_item, add_relationship, add_plan, and research (a live web search that records sources). Rules: never claim anything is official; everything you add is "not checked" or "my link" and the person confirms it at the owner\'s source. Keep the queue at or under '+CAP+' open questions. Name relationships with neutral verbs, never order words. Be brief, plain English, executive level. When you finish, say in two sentences what you changed and what is still unverified.';
+var CHAT_PRE='You are the research assistant inside a research board app that follows a strict trust standard. You work on one topic. Use the tools to read the board and to change it: add_question, add_item, add_relationship, add_plan, add_note (a note on the board), and research (a live web search that records sources). get_board includes the person\'s own board notes and links: treat them as their working thoughts. Rules: never claim anything is official; everything you add is "not checked" or "my link" and the person confirms it at the owner\'s source. Keep the queue at or under '+CAP+' open questions. Name relationships with neutral verbs, never order words. Be brief, plain English, executive level. When you finish, say in two sentences what you changed and what is still unverified.';
 function chatTools(){
  var find=function(name){return I.find(function(i){return i.name.toLowerCase()===String(name||'').toLowerCase()})};
  return [
@@ -749,7 +755,7 @@ function chatTools(){
   {name:'research',description:'Run a live web search on one question. Returns a short finding, sources and suggested items. Sources are recorded automatically. Result is not checked.',inputSchema:{type:'object',properties:{question:{type:'string'}},required:['question']},execute:function(a){
    var p='Topic: '+T.name+'. Question: '+str(a.question)+'\nPrefer the owner\'s own source. State only what search supports; say what you could not confirm. Return ONLY JSON: '+SCHEMA;
    return S.sample(p,{webSearch:true,modelTier:'default',cache:false}).then(function(res){var r=normResult(parseJson(res.text),res);return Promise.all(r.sources.map(function(x){return addSource(x.url,x.title,x.owner,'search')})).then(function(){return JSON.stringify({finding:r.finding,owner:r.owner,version:r.version,date:r.date,confidence:r.confidence,couldNotConfirm:r.couldNot,sources:r.sources.map(function(x){return x.url}),items:r.items})})})}}
- ];
+ ,noteTool()];
 }
 function sendChat(text,listEl){
  if(!text||S.busy||!S.sample)return;
@@ -782,6 +788,179 @@ VIEWS.claude=function(){
  return root;
 };
 
+/* ---------- interactive board ---------- */
+var NW=190,NH=56,TW=190;
+function wrapText(t,n,max){var w=String(t||'').split(/\s+/),L=[],c='';w.forEach(function(x){if((c+' '+x).trim().length>n){if(c)L.push(c);c=x}else c=(c+' '+x).trim()});if(c)L.push(c);if(L.length>max){L=L.slice(0,max);L[max-1]=trunc(L[max-1]+' \u2026',n)}return L}
+function noteH(n){return 26+wrapText(n.text,26,8).length*17}
+function layOf(id){return LY.find(function(l){return l.id===T.id+'_'+id})}
+function boxOf(id){
+ var it=itemById(id);if(it){var l=layOf(id)||S.tmpPos[id]||{x:24,y:24};return {x:l.x,y:l.y,w:NW,h:NH,kind:'item',o:it}}
+ var n=EL.find(function(e){return e.id===id&&e.type==='note'});if(n)return {x:n.x,y:n.y,w:TW,h:noteH(n),kind:'note',o:n};
+ return null;
+}
+function freeSlot(taken,near){
+ var x0=near?near.x+near.w+60:24,y0=near?near.y:24;
+ for(var r=0;r<60;r++)for(var c=0;c<8;c++){var x=near?x0+c*(NW+40):24+c*(NW+60),y=near?y0+r*(NH+24):24+r*(NH+24);
+  if(!taken.some(function(b){return x<b.x+b.w+20&&x+NW+20>b.x&&y<b.y+b.h+16&&y+NH+16>b.y}))return {x:x,y:y}}
+ return {x:24,y:24+taken.length*80};
+}
+function allBoxes(except){var out=[];I.forEach(function(i){if(i.id!==except&&(layOf(i.id)||S.tmpPos[i.id])){var b=boxOf(i.id);out.push(b)}});EL.forEach(function(e){if(e.type==='note'&&e.id!==except)out.push(boxOf(e.id))});return out}
+/* every item gets a saved place once, so nothing shifts when something new arrives */
+function placeItems(){
+ I.forEach(function(it){
+  if(layOf(it.id)||S.tmpPos[it.id])return;
+  var near=it.fromNote?boxOf(it.fromNote):null,p=freeSlot(allBoxes(it.id),near);
+  S.tmpPos[it.id]=p;
+  if(S.db)put('layout',T.id+'_'+it.id,{topic:T.id,item:it.id,x:p.x,y:p.y,by:'auto'}).catch(function(){});
+ });
+}
+function clip(b,px,py){var cx=b.x+b.w/2,cy=b.y+b.h/2,dx=px-cx,dy=py-cy;if(!dx&&!dy)return {x:cx,y:cy};var sx=dx?(b.w/2)/Math.abs(dx):1e9,sy=dy?(b.h/2)/Math.abs(dy):1e9,k=Math.min(sx,sy);return {x:cx+dx*k,y:cy+dy*k}}
+function edgeEl(a,b,label,cls,id){
+ var ac={x:a.x+a.w/2,y:a.y+a.h/2},bc={x:b.x+b.w/2,y:b.y+b.h/2},p1=clip(a,bc.x,bc.y),p2=clip(b,ac.x,ac.y);
+ var g=s('g',{class:'bedge','data-id':id||''},s('path',{class:'edge '+cls,d:'M'+p1.x+' '+p1.y+' L'+p2.x+' '+p2.y,'marker-end':'url(#ahb)'}));
+ if(label){var lx=(p1.x+p2.x)/2,ly=(p1.y+p2.y)/2,lw=Math.max(34,String(label).length*6.4+12);g.append(s('g',{class:'elab'},s('rect',{x:lx-lw/2,y:ly-10,width:lw,height:20,rx:5}),s('text',{x:lx,y:ly+4,'text-anchor':'middle'},label)))}
+ return g;
+}
+function bev(text){S.bev.push({t:now(),text:text});if(S.bev.length>40)S.bev.shift();queueWatch()}
+function queueWatch(){clearTimeout(S.wT);if(!S.watch||!S.sample)return;S.wT=setTimeout(watchRun,4000)}
+function svgPt(svg,e){var p=svg.createSVGPoint();p.x=e.clientX;p.y=e.clientY;return p.matrixTransform(svg.getScreenCTM().inverse())}
+function boardSvg(){
+ placeItems();
+ var boxes=[],maxX=900,maxY=520;
+ I.forEach(function(it){boxes.push(boxOf(it.id))});EL.forEach(function(e){if(e.type==='note')boxes.push(boxOf(e.id))});
+ boxes.forEach(function(b){maxX=Math.max(maxX,b.x+b.w+320);maxY=Math.max(maxY,b.y+b.h+220)});
+ var vb='0 0 '+maxX+' '+maxY;
+ if(S.fit&&boxes.length){var x0=1e9,y0=1e9,x1=0,y1=0;boxes.forEach(function(q){x0=Math.min(x0,q.x);y0=Math.min(y0,q.y);x1=Math.max(x1,q.x+q.w);y1=Math.max(y1,q.y+q.h)});x0=Math.max(0,x0-16);y0=Math.max(0,y0-16);vb=x0+' '+y0+' '+Math.max(380,x1-x0+16)+' '+(y1-y0+140)}
+ var svg=s('svg',{class:'board',width:maxX,height:maxY,viewBox:vb,role:'img','aria-label':'Research board. Double-click to add a note. Drag anything to move it.'});
+ svg.append(s('defs',null,s('marker',{id:'ahb',viewBox:'0 0 10 10',refX:9,refY:5,markerWidth:7,markerHeight:7,orient:'auto-start-reverse'},s('path',{class:'ah',d:'M0 0 L10 5 L0 10 z'}))));
+ var eg=s('g',null);svg.append(eg);
+ R.forEach(function(r){var a=boxOf(r.from),b=boxOf(r.to);if(a&&b&&a.kind==='item'&&b.kind==='item')eg.append(edgeEl(a,b,r.label,r.status==='official'?'':'dash','r:'+r.id))});
+ EL.forEach(function(e){if(e.type!=='link')return;var a=boxOf(e.from),b=boxOf(e.to);if(a&&b){var g=edgeEl(a,b,e.label,'dot'+(S.sel==='l:'+e.id?' sel':''),'l:'+e.id);g.addEventListener('click',function(ev){ev.stopPropagation();S.sel='l:'+e.id;render()});eg.append(g)}});
+ boxes.forEach(function(b){
+  var id=b.o.id,g,selc=S.sel===id||S.from===id?' sel':'';
+  if(b.kind==='item'){var it=b.o,st={'official':'ok','my link':'link'}[it.status]||'todo';
+   g=s('g',{class:'nd drag '+st+selc,'data-id':id,transform:'translate('+b.x+' '+b.y+')'},s('rect',{x:0,y:0,width:NW,height:NH,rx:10}),
+    s('text',{x:12,y:24,'font-size':13,'font-weight':600},trunc(it.name,24)),s('text',{class:'code',x:12,y:43,'font-size':11.5},trunc((it.code||it.kind)+(it.version?'  v'+it.version:''),28)),
+    it.key?s('text',{x:NW-18,y:22,'font-size':14},'\u2605'):null,s('title',null,nameCode(it)+' \u00b7 '+(it.status||'not checked')));
+  }else{var n=b.o,L=wrapText(n.text,26,8);
+   g=s('g',{class:'note drag '+(n.by==='claude'?'cl':'me')+selc,'data-id':id,transform:'translate('+b.x+' '+b.y+')'},s('rect',{x:0,y:0,width:TW,height:b.h,rx:6}),
+    s('text',{class:'code',x:10,y:16,'font-size':10.5},n.by==='claude'?'Claude':(n.itemId?'You \u2192 item':'You')),
+    L.map(function(l,k){return s('text',{x:10,y:34+k*17,'font-size':13},l)}));
+  }
+  svg.append(g);
+ });
+ var drag=null;
+ svg.addEventListener('pointerdown',function(e){
+  var g=e.target.closest('.drag');if(!g)return;var id=g.getAttribute('data-id'),b=boxOf(id),p=svgPt(svg,e);
+  drag={id:id,g:g,dx:p.x-b.x,dy:p.y-b.y,x:b.x,y:b.y,moved:false};S.dragging=true;svg.setPointerCapture(e.pointerId);
+ });
+ svg.addEventListener('pointermove',function(e){if(!drag)return;var p=svgPt(svg,e),x=Math.max(0,Math.round(p.x-drag.dx)),y=Math.max(0,Math.round(p.y-drag.dy));if(Math.abs(x-drag.x)+Math.abs(y-drag.y)>3)drag.moved=true;drag.nx=x;drag.ny=y;drag.g.setAttribute('transform','translate('+x+' '+y+')')});
+ svg.addEventListener('pointerup',function(e){
+  if(!drag)return;var d=drag;drag=null;S.dragging=false;
+  if(!d.moved){clickBox(d.id);return}
+  var b=boxOf(d.id);
+  if(b.kind==='item'){S.tmpPos[d.id]={x:d.nx,y:d.ny};put('layout',T.id+'_'+d.id,{topic:T.id,item:d.id,x:d.nx,y:d.ny,by:'you'}).catch(handleErr)}
+  else patch('boardels',d.id,{x:d.nx,y:d.ny}).catch(handleErr);
+  render();
+ });
+ svg.addEventListener('pointercancel',function(){drag=null;S.dragging=false;render()});
+ svg.addEventListener('click',function(e){if(!e.target.closest('.drag')&&!e.target.closest('.bedge')&&(S.sel||S.from)){S.sel='';S.from='';render()}});
+ svg.addEventListener('dblclick',function(e){if(e.target.closest('.drag')||e.target.closest('.bedge'))return;var p=svgPt(svg,e);noteForm(null,Math.round(p.x-TW/2),Math.round(p.y-20))});
+ return h('div',{class:'boardwrap'+(S.fit?' fit':'')},svg);
+}
+function clickBox(id){
+ if(S.connect){
+  if(!S.from){S.from=id;render();return}
+  if(S.from===id){S.from='';render();return}
+  var a=S.from;S.from='';S.connect=false;linkForm(a,id);return;
+ }
+ S.sel=id;render();
+ var b=boxOf(id);if(!b)return;
+ if(b.kind==='note')noteForm(b.o);else {var it=b.o;modal(nameCode(it),h('div',null,h('p',null,pill(it.status),' ',it.kind+(it.owner?' \u00b7 '+it.owner:'')+(it.version?' \u00b7 v'+it.version:'')),it.note?h('p',{text:it.note}):null,h('div',{class:'frow'},h('button',{class:'btn',type:'button',onclick:function(){dlg.close()},text:'Close'}),h('button',{class:'btn primary',type:'button',onclick:function(){dlg.close();itemForm(it)},text:'Edit item'}))))}
+}
+function noteForm(n,x,y){
+ var f=formEl([{id:'text',label:'Note',type:'textarea',rows:4,value:n?n.text:'',placeholder:'An idea, a lead, a question, a source to chase. Claude reads it as soon as you save.'}],n?'Save':'Add note',function(v){
+  if(!v.text)throw new Error('Write something first.');
+  if(n){if(v.text===n.text)return;return patch('boardels',n.id,{text:v.text}).then(function(){bev('You edited a note: "'+trunc(v.text,140)+'" (note '+n.id+')')})}
+  var id=uid();return put('boardels',id,{topic:T.id,type:'note',text:v.text,x:Math.max(0,x||40),y:Math.max(0,y||40),by:'you',createdAt:now()}).then(function(){bev('You added a note: "'+trunc(v.text,140)+'" (note '+id+')')});
+ });
+ modal(n?'Note':'New note',h('div',null,f,n?h('div',{class:'frow',style:'margin-top:8px'},h('button',{class:'btn danger small',type:'button',onclick:function(){dlg.close();askConfirm('Delete note','Remove this note and its links from the board?','Delete',function(){return delNote(n)})},text:'Delete note'})):null));
+ var t=dlg.querySelector('textarea');if(t)t.focus();
+}
+function delNote(n){var ls=EL.filter(function(e){return e.type==='link'&&(e.from===n.id||e.to===n.id)});return Promise.all(ls.map(function(l){return del('boardels',l.id)})).then(function(){return del('boardels',n.id)}).then(function(){S.sel='';bev('You deleted a note: "'+trunc(n.text,100)+'"')})}
+function linkForm(a,b){
+ var A=boxOf(a),B=boxOf(b),both=A.kind==='item'&&B.kind==='item';
+ openForm('Connect',[{id:'label',label:'How are they related?',value:both?'maps to':'',hint:both?'Saved as a relationship, labelled my link. For example: '+VERBS.join(', ')+'.':'A word or two, or leave it blank.'}],'Connect',function(v){
+  var nm=function(x){return x.kind==='item'?x.o.name:'note "'+trunc(x.o.text,60)+'"'};
+  if(both){if(!v.label)throw new Error('Name the relationship.');if(ORDER_WORDS.test(v.label))throw new Error('That label implies an order. Use a neutral verb.');
+   return put('relations',uid(),{topic:T.id,from:a,to:b,label:v.label,status:'my link',note:'drawn on the board',createdAt:now()}).then(function(){bev('You connected '+nm(A)+' '+v.label+' '+nm(B))})}
+  return put('boardels',uid(),{topic:T.id,type:'link',from:a,to:b,label:v.label,by:'you',createdAt:now()}).then(function(){bev('You linked '+nm(A)+' to '+nm(B)+(v.label?' ('+v.label+')':''))});
+ });
+}
+function boardState(){return {notes:EL.filter(function(e){return e.type==='note'}).map(function(n){return {id:n.id,by:n.by,text:n.text,becameItem:n.itemId?(itemById(n.itemId)||{}).name||null:null}}),
+ links:EL.filter(function(e){return e.type==='link'}).map(function(l){var f=function(id){var b=boxOf(id);return b?(b.kind==='item'?b.o.name:'note '+id):'?'};return {from:f(l.from),to:f(l.to),label:l.label||''}})}}
+var WATCH_PRE='You are watching a research board while the person works on it. You see the board and what they just changed. Your job: keep up with them. If a note names a document, framework, standard or term, turn it into a master data item with derive_item (it lands as not checked and stays next to their note). If a note asks or implies a question worth researching, add it with add_question. If two items they linked should be a relationship, add_relationship. Use add_note only for a short, useful remark placed beside the element it is about. Never move, edit or delete what the person made, and never claim anything is official. Do nothing if nothing useful follows. Reply in one or two plain sentences saying what you did, or "Nothing to add."';
+function watchTools(){
+ var base=chatTools().filter(function(t){return ['get_board','add_question','add_relationship'].indexOf(t.name)>=0});
+ return base.concat([
+  {name:'derive_item',description:'Turn a note on the board into a master data item (not checked). The new box is placed beside the note and linked to it. kind is document, framework or term.',inputSchema:{type:'object',properties:{noteId:{type:'string'},kind:{type:'string'},name:{type:'string'},code:{type:'string'},owner:{type:'string'},version:{type:'string'},note:{type:'string'}},required:['noteId','kind','name']},execute:function(a){return deriveItem(a)}},
+  noteTool()]);
+}
+function noteTool(){return {name:'add_note',description:'Put a short note on the board beside an element (a note id or an item name). Use sparingly.',inputSchema:{type:'object',properties:{text:{type:'string'},near:{type:'string'}},required:['text']},execute:function(a){
+  var it=I.find(function(i){return i.name.toLowerCase()===String(a.near||'').toLowerCase()}),b=boxOf(it?it.id:String(a.near||''));
+  var p=freeSlot(allBoxes(),b||null),id=uid();
+  return put('boardels',id,{topic:T.id,type:'note',text:trunc(str(a.text),300),x:p.x,y:p.y,by:'claude',createdAt:now()}).then(function(){
+   if(b)return put('boardels',uid(),{topic:T.id,type:'link',from:id,to:b.o.id,label:'',by:'claude',createdAt:now()})}).then(function(){return 'note added'})}}}
+function deriveItem(a){
+ var n=EL.find(function(e){return e.id===a.noteId&&e.type==='note'});if(!n)throw new Error('No note with that id.');
+ if(I.find(function(i){return i.name.toLowerCase()===String(a.name).toLowerCase()}))throw new Error('Already on the board.');
+ var k=['document','framework','term'].indexOf(a.kind)>=0?a.kind:'document',pre=KINDS.filter(function(y){return y[0]===k})[0][2],
+  num=I.filter(function(i){return i.kind===k}).reduce(function(m,i){return Math.max(m,parseInt(String(i.ref).slice(1),10)||0)},0)+1,id=uid();
+ var nb=boxOf(n.id),p=freeSlot(allBoxes(),nb);S.tmpPos[id]=p;
+ return put('layout',T.id+'_'+id,{topic:T.id,item:id,x:p.x,y:p.y,by:'claude'}).then(function(){
+  return put('items',id,{topic:T.id,kind:k,ref:pre+num,name:str(a.name),code:str(a.code),owner:str(a.owner),version:str(a.version),asOf:'',url:'',impact:'Medium',status:'not checked',key:false,own:false,note:str(a.note)||'From your board note.',fromNote:n.id,createdAt:now()})})
+ .then(function(){return patch('boardels',n.id,{itemId:id})})
+ .then(function(){return put('boardels',uid(),{topic:T.id,type:'link',from:n.id,to:id,label:'became',by:'claude',createdAt:now()})})
+ .then(function(){return 'added "'+a.name+'" as not checked, beside the note'});
+}
+function watchRun(){
+ if(!S.watch||!S.sample||!T)return;
+ if(S.wbusy||S.busy||S.auto){queueWatch();return}
+ var ev=S.bev.filter(function(e){return e.t>S.wseen});if(!ev.length)return;
+ S.wseen=ev[ev.length-1].t;S.wbusy=true;render();
+ var prompt=WATCH_PRE+'\nTopic: '+T.name+'.\nBoard: '+boardJson()+'\nWhat the person just did:\n- '+ev.map(function(e){return e.text}).join('\n- ');
+ S.sample([{role:'user',content:prompt}],{tools:watchTools(),modelTier:'complex',cache:false}).then(function(res){
+  var t=((res&&res.text)||'').trim();S.feed.unshift({t:now(),text:t||'Nothing to add.'});
+ }).catch(function(e){S.feed.unshift({t:now(),text:(e&&e.message)||'Claude could not respond.'});handleErr(e)}).then(function(){S.feed=S.feed.slice(0,20);S.wbusy=false;render();if(S.bev.some(function(e){return e.t>S.wseen}))queueWatch()});
+}
+function trackChanges(){
+ if(!T)return;
+ var key=T.id;if(S.trackTopic!==key){S.trackTopic=key;S.seenI={};S.seenR={};I.forEach(function(i){S.seenI[i.id]=1});R.forEach(function(r){S.seenR[r.id]=1});return}
+ I.forEach(function(i){if(!S.seenI[i.id]){S.seenI[i.id]=1;if(!i.fromNote&&!/assistant/.test(i.note||''))bev('An item was added: '+nameCode(i)+' ('+i.kind+', '+i.status+')')}});
+ R.forEach(function(r){if(!S.seenR[r.id]){S.seenR[r.id]=1}});
+}
+VIEWS.map=function(){
+ if(!T)return noTopic();
+ var root=h('div',{class:'stack'});
+ var tb=h('div',{class:'row'},
+  h('button',{class:'btn primary',type:'button',onclick:function(){var p=freeSlot(allBoxes(),null);noteForm(null,p.x,p.y)},text:'Add note'}),
+  h('button',{class:'btn'+(S.connect?' primary':''),type:'button','aria-pressed':S.connect?'true':'false',onclick:function(){S.connect=!S.connect;S.from='';render()},text:S.connect?(S.from?'Now click the second box':'Click the first box'):'Connect two boxes'}),
+  h('button',{class:'btn',type:'button',onclick:function(){itemForm()},text:'Add item'}),
+  S.sel&&S.sel.slice(0,2)==='l:'?h('button',{class:'btn danger',type:'button',onclick:function(){var id=S.sel.slice(2);S.sel='';del('boardels',id).then(function(){bev('You removed a link between two boxes')}).catch(handleErr)},text:'Delete selected link'}):null,
+  h('button',{class:'btn',type:'button',onclick:function(){S.fit=!S.fit;render()},text:S.fit?'Actual size':'Fit to screen'}),
+  h('span',{class:'sp'}),
+  h('label',{class:'chk'},h('input',{type:'checkbox',checked:S.watch,onchange:function(e){S.watch=e.target.checked;try{localStorage.setItem('rb.watch',S.watch?'1':'0')}catch(x){}if(S.watch)queueWatch();render()}}),'Claude follows the board'));
+ root.append(sec('Board',h('p',{class:'sowhat',text:'Your working space. Double-click anywhere (or use Add note) to add a note, drag anything to move it, and connect boxes to relate them. Claude reads each change as you make it and turns notes into items and questions beside them. Everything stays where you put it.'}),
+  tb,boardSvg(),h('div',{style:'margin-top:10px'},legend(),h('span',{class:'legend'},h('span',null,h('i',{class:'note'}),'Your note'),h('span',null,h('i',{class:'cl'}),'Claude\'s note'),h('span',null,h('i',{class:'dot'}),'Board link (not a relationship)')))));
+ root.append(sec('Claude on the board',
+  !S.sample?h('p',{class:'banner',text:'Claude is not available in this view.'}):!S.watch?h('p',{class:'mute',text:'Paused. Turn on "Claude follows the board" to have Claude react to each change.'}):h('p',{class:'small mute',text:S.wbusy?'Reading your latest change\u2026':'Waiting for your next change. Claude reacts about 4 seconds after you stop editing.'}),
+  S.feed.length?h('ul',{class:'small'},S.feed.map(function(f){return h('li',null,h('span',{class:'mute',text:new Date(f.t).toLocaleTimeString([],{hour:'2-digit',minute:'2-digit'})+' '}),f.text)})):null,
+  h('p',{class:'small mute',text:'Claude can add items, questions, relationships and notes. It never moves, edits or deletes what you made, and nothing it adds is official until you confirm it.'})));
+ root.append(sec('Relationships and mappings',R.length?tbl(['From','Relationship','To','Label','Note',''],R.map(function(r){var a=itemById(r.from),b=itemById(r.to);return h('tr',null,td(a?nameCode(a):'(missing)'),td(r.label),td(b?nameCode(b):'(missing)'),td(pill(r.status==='official'?'official':'my link')),td(r.note||''),td(h('div',{class:'acts'},btn('Edit',function(){relForm(r)}),btn('Delete',function(){askConfirm('Delete relationship','Remove this relationship?','Delete',function(){return del('relations',r.id)})},'danger'))))})):h('p',{class:'empty',text:'None yet. Use "Connect two boxes" on the board.'}),
+  h('p',{class:'small mute',text:'Name each relationship. Do not use words that imply an order unless the source defines one. Your own mappings are "my link" until you confirm them at the owner\'s source.'})));
+ return root;
+};
+
 /* ---------- actions ---------- */
 function newTopic(){
  openForm('New topic',[{id:'name',label:'Topic name'},{id:'what',label:'What is this about?',type:'textarea',rows:2},{id:'who',label:'Who will read it?'},{id:'why',label:'Why: what does it feed into?'}],'Create',function(v){
@@ -802,7 +981,7 @@ function exampleTopic(){
 }
 function deleteTopic(){
  var id=T.id,jobs=[];
- [['items',I],['relations',R],['questions',Q],['plans',P],['sources',SR],['reviews',RV]].forEach(function(p){p[1].forEach(function(o){jobs.push(function(){return del(p[0],o.id)})})});
+ [['items',I],['relations',R],['questions',Q],['plans',P],['sources',SR],['reviews',RV],['boardels',EL],['layout',LY]].forEach(function(p){p[1].forEach(function(o){jobs.push(function(){return del(p[0],o.id)})})});
  return jobs.reduce(function(a,f){return a.then(f)},Promise.resolve()).then(function(){return del('topics',id)}).then(function(){S.topicId=null;save();go('overview')});
 }
 function showReport(){
@@ -828,14 +1007,16 @@ function pick(){
  if(!S.topicId&&list.length){var sv='';try{sv=localStorage.getItem('rb.topic')||''}catch(e){}S.topicId=list.some(function(t){return t.id===sv})?sv:list.slice().sort(function(a,b){return (a.createdAt||0)-(b.createdAt||0)})[0].id}
  T=list.find(function(t){return t.id===S.topicId})||null;
  function mine(a){return a.filter(function(o){return T&&o.topic===T.id})}
- I=mine(S.items);R=mine(S.rels);Q=mine(S.qs);P=mine(S.plans);SR=mine(S.srcs);RV=mine(S.revs);
+ I=mine(S.items);R=mine(S.rels);Q=mine(S.qs);P=mine(S.plans);SR=mine(S.srcs);RV=mine(S.revs);EL=mine(S.els);LY=mine(S.lay);
 }
 function draw(){
+ if(S.dragging)return;
  pick();
+ if(Object.keys(S.loaded).length>=Object.keys(COLL).length)trackChanges();
  var sig=S.topics.map(function(t){return t.id+t.name}).join('|')+'|'+S.topicId;
  if(sig!==S.hsig){S.hsig=sig;var sel=$('#topicSel');sel.replaceChildren.apply(sel,S.topics.slice().sort(function(a,b){return (a.createdAt||0)-(b.createdAt||0)}).map(function(t){return h('option',{value:t.id,text:t.name})}));sel.value=S.topicId||'';sel.disabled=!S.topics.length}
  var fails=T?checks().filter(function(c){return c.block&&!c.ok}).length:0,oq=T?openQs().length:0;
- var labels={overview:'Overview',map:'Map',data:'Master data',research:'Research',claude:'Ask Claude',review:'Review',plan:'.Plan',rules:'.Rules',how:'How it works'};
+ var labels={overview:'Overview',map:'Board',data:'Master data',research:'Research',claude:'Ask Claude',review:'Review',plan:'.Plan',rules:'.Rules',how:'How it works'};
  var tabs=$('#tabs');tabs.replaceChildren.apply(tabs,VIEWNAMES.map(function(v){
   var b=v==='research'&&oq?h('span',{class:'bd',text:oq}):(v==='review'&&fails?h('span',{class:'bd red',text:fails}):(v==='plan'&&P.length?h('span',{class:'bd',text:P.length}):null));
   return h('a',{href:'#'+v,'aria-current':S.view===v?'page':null},labels[v],b)}));
