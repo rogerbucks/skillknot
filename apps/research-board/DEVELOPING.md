@@ -27,7 +27,8 @@ The app ships as one file, `app/index.html`, because a Claude artifact is one pa
 | 26 navigator, 32 sidebar | Navigator tab and the side bar. |
 | 27 rules tools | Rule order, contradiction check, one-click fix. |
 | 31 links | Links to other Claude artifacts, Docs and pages. |
-| 90 shell | Start-up, routing (hash), header wiring. |
+| 33 sharing | Private storage per person, the Share dialog, moving old shared data, and the shared copy for named people. |
+| 90 shell | Start-up, routing (hash: `view-t<topic>-p<page>-s<selected>`, so Back and Forward work), header wiring. |
 
 ## Working in parallel
 
@@ -36,3 +37,17 @@ The app ships as one file, `app/index.html`, because a Claude artifact is one pa
 3. `app/index.html` always conflicts between branches. Never merge it by hand: take either side, then run `python3 build.py` and commit.
 4. Before pushing: `python3 build.py`, `node tests/run.js`, `python3 rebuild.py --check`, then the private-word scan.
 5. Only one session publishes the live artifact, and only from `main` after a merge, so two threads never race on the artifact version.
+
+## Where the data lives
+
+| Store | Path | Who can read it |
+| --- | --- | --- |
+| Private | `data/users/<user id>/rb/<collection>` | That person only, the app owner included. Everything starts here. |
+| Shared | `shared_<collection>` | Everyone who can open this copy of the app. Only what someone shares. |
+| Old shared | `<collection>` (top level) | Everyone. Data saved before private storage; the owner moves it with one click. |
+
+`S.db` hides the split: `S.db.doc('items/x')` goes to the store that holds the item (or, for a new one, the store of its topic), so views keep using `put`, `patch` and `del`. Each loaded record carries `_home` (`p` or `s`), which is never saved. A topic shared in part keeps its full record private and a name-only stub (`stub: true`) in the shared store.
+
+For Claude reading or fixing data with the database tools: a person's records are under their own private path, which only their own tools can read.
+
+Named sharing: a copy of the app (same page and capabilities, empty database) that the owner shares from claude.ai. The Share dialog embeds the copy and sends it the workspace in batches (`{rb:'sync', seq, topic, docs, last, ids}`); the copy saves each batch into its shared store, acknowledges with `{rb:'ack', seq, ok}`, and on the last batch removes records the source no longer has. A copy accepts a sync only when its viewer is its owner.
