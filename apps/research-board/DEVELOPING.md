@@ -40,6 +40,7 @@ The app ships as one file, `app/index.html`, because a Claude artifact is one pa
 | 42-46 (planned) | 42 images (K), 43 comment views (L), 46 app docs (I, built). View-type modules take 50-69. |
 | 47 capture | Capture a thought by voice (the `dictation` capability) or typing, the Inbox view, the background breakdown queue and its Undo (stream V). |
 | 15 view plan, 45 plan anchors | The .Plan view and its filters; actions attached to places (`plans.at`), badges with open counts and adding an action from a place (stream N). 45 decorates other modules' views by wrapping functions they call by name (commentsUI, cmBadge, rowActs, pageTree, navResults, VIEWS.pages, chatTools), so those files stay untouched; keep those signatures stable. |
+| 48 integrity | Schema check and version number on every save (`guardWrite`), the change journal for multi-record changes (`journaled`, `recoverJournals`), and AI-marked tool writes (`aiSample`). See spec/12. |
 | 90 shell | Start-up, routing (hash: `view-t<topic>-p<page>-s<selected>`, so Back and Forward work), header wiring. |
 
 ## Working in parallel

@@ -75,10 +75,10 @@ function start(prev){
  if(!C||!C.use){S.dbNull=true;draw();return}
  C.use('db').then(function(db){
   if(!db){S.dbNull=true;draw();return}
-  return startStores(db).then(function(){startSettings();return startPeople()});
+  return startStores(db).then(function(){recoverJournals();startSettings();return startPeople()});
  }).catch(function(){S.dbNull=true;draw()});
  C.use('sample').then(function(sm){
-  S.sample=sm||null;
+  S.sample=sm?aiSample(sm):null;
   if(sm&&sm.limits){return Promise.resolve(sm.limits()).then(function(l){S.limits=l||{}},function(){S.limits={}})}
  }).then(render,render);
 }

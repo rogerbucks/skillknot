@@ -5,7 +5,8 @@ var COLL={topics:'topics',items:'items',rels:'relations',qs:'questions',plans:'p
 var toastT;
 function toast(m){var t=$('#toast');t.textContent=m;clearTimeout(toastT);toastT=setTimeout(function(){t.textContent=''},5000)}
 function now(){return Date.now()}
-function put(c,id,o){o.updatedAt=now();return S.db.doc(c+'/'+id).set(o)}
-function patch(c,id,f){f.updatedAt=now();return S.db.doc(c+'/'+id).update(f)}
+/* every save is checked and versioned first (48-integrity) */
+function put(c,id,o){o.updatedAt=now();return guardWrite(c,id,Object.assign({},o),false).then(function(d){return S.db.doc(c+'/'+id).set(d)})}
+function patch(c,id,f){f.updatedAt=now();return guardWrite(c,id,Object.assign({},f),true).then(function(d){return S.db.doc(c+'/'+id).update(d)})}
 function del(c,id){return S.db.doc(c+'/'+id).delete()}
 function guard(fn){return function(){var a=arguments;return Promise.resolve().then(function(){return fn.apply(null,a)}).catch(function(e){toast((e&&e.message)||'That did not save.')})}}

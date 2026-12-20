@@ -13,11 +13,11 @@
 
 ## Integrity rules
 
-1. **Must: no silent loss.** A write either completes or leaves the record as it was. Multi-record changes (move, split, merge, tidy, rebuild) write in batches and are undoable, or they stop and say what was and wasn't written.
-2. **Must: move before delete.** When data moves (old shared store to private storage, split, merge, shared copies), the copy is written and read back before the source is removed. A failed delete leaves a duplicate that the app reports, never a gap.
-3. **Must: no lost updates.** Concurrent edits by two people or by a person and the AI must not overwrite each other silently. Current build: `put()` replaces whole documents, so item layout goes through `saveItemLay`; a rebuild uses version checks (the runtime's `ifVersion` or equivalent).
-4. **Must: validate on write.** Every record is checked against [02](02-data-model.md) before it is saved: required fields, types, allowed values (trust labels, priorities, kinds), sizes, and `https://` for URLs. Typed fields and properties are checked by type.
-5. **Must: trust labels are protected.** Only a person's Confirm sets `official`; the AI and imports cannot. Editing an official item drops it to `not checked`. Imported data always starts `not checked`.
+1. **Must: no silent loss.** A write either completes or leaves the record as it was. Multi-record changes (move to private storage, share and unshare, split, merge) run as a **change journal**: the whole plan, with the undo of each step, is saved first (`data/users/<id>/rb_journal/<job>` plus `<job>_<n>` parts of 60 steps); on success the journal is removed; on failure every step is undone; a journal still marked `running` at start-up means the change was cut off, so it is rolled back in full and the person is told. Every undo is safe to repeat and safe for a step that never ran.
+2. **Must: move before delete.** When data moves (old shared store to private storage, share and unshare, split, merge), every copy is written and read back before any source is removed. A failure rolls the whole move back.
+3. **Must: no lost updates.** Every record carries a version number, `rev`, raised by one on each save. A save is refused when the stored `rev` is newer than the copy the page holds (another tab, person, Claude or a sync saved first): the page shows the newer copy and asks the person to make the change again. Current build: the check reads the stored record just before writing; a runtime with conditional writes (`ifVersion`) should use them to close the remaining race.
+4. **Must: validate on write.** Every record is checked before it is saved, whoever writes it (a person, Claude's tools, or a sync into a shared copy): it must be a plain object under 900 KB; no functions or non-finite numbers; text fields up to 20,000 characters (200,000 for long text such as notes and bodies); fields named `url`, `…Url` or `href` hold `https://` links (or an in-app `#` route); every record except a workspace names its workspace; trust labels are one of the three. A sync batch drops records that fail and reports how many it rejected. Typed fields and properties are checked by type.
+5. **Must: trust labels are protected.** Only a person's Confirm sets `official`. Writes made by Claude's tools are marked as AI writes and cannot set `official`; a sync may carry `official` only with the `verifiedAt` stamp of the person's Confirm at the source. Editing an official item drops it to `not checked`. Imported data always starts `not checked`.
 6. **Must: provenance.** Every item, claim, relationship and output records who or what made it (`by`), when (`createdAt`, `updatedAt`) and from what (`sourceUrl`, `builtFrom`).
 7. **Must: derived data is recomputed, never stored as truth.** Counts, as-of lines, navigation and stale flags are computed from records.
 8. **Must: the embedded standard and docs match the repo.** CI fails if `app/index.html` differs from what `src/`, `standard/SKILL.md` and the docs build.
@@ -39,8 +39,8 @@
 
 | Gap | Rule | Backlog |
 | --- | --- | --- |
-| `moveLegacy` can leave a duplicate if a delete fails, without telling the person | Integrity 2 | Stream C follow-up |
-| Version checks are not yet used on every write; most writes replace whole documents | Integrity 3 | Stream O storage work |
+| Board layout writes and a few direct store writes (settings, comments' read marks) bypass the version check | Integrity 3 | Integrity follow-up |
+| The version check is read-then-write, so two saves within milliseconds can still race | Integrity 3 | Needs conditional writes in the runtime |
 | Sharing inside one copy of the app is by role, not by named person | Security 1 | Stream P (shared copies cover named people) |
 | The page cannot set its own Content-Security-Policy header in the current host | CSP | Host limit |
 

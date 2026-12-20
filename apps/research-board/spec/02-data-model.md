@@ -54,3 +54,8 @@ Where a published standard covers a behaviour, it is cited here and only the exc
 - Items, relationships and vocabulary: W3C SKOS. An item is a `skos:Concept`; contains and is part of map to `skos:narrower` and `skos:broader`; maps to takes its `strength`: exact, close, broader, narrower and related map to `skos:exactMatch`, `skos:closeMatch`, `skos:broadMatch`, `skos:narrowMatch` and `skos:relatedMatch`; with no strength set it reads as `skos:closeMatch`. `definition` is `skos:definition`, `name` is `skos:prefLabel` and each `aka` is a `skos:altLabel`. Exceptions: relationship labels are free text beyond these; trust status and impact are this app's own properties.
 - Sources and confirmation: W3C PROV-O. A source is a `prov:Entity`; how it was found (search, manual, linked) is the generating `prov:Activity`; Confirm is a `prov:wasAttributedTo` to the person, with `verifiedAt` as the time. A relationship's `by` is its `prov:wasAttributedTo` (the person or the AI) and its `sourceUrl` is a `prov:wasDerivedFrom`. Exception: AI search activities are not yet recorded as their own records.
 - Dates: ISO 8601 (`YYYY-MM-DD`) for asOf and verifiedAt. Timestamps are epoch milliseconds.
+
+## Integrity fields and the change journal
+
+- Every record carries `rev` (a whole number, 1 on first save, raised by one on each save) and `updatedAt`. See [12](12-integrity-and-security.md).
+- `data/users/<id>/rb_journal/<job>`: `{label, parts, state: 'running', at}` while a multi-record change runs, with its steps in `<job>_<n>` documents (`{job, n, ops}`; each op is `set`, `upd` or `del` with its `undo`). Removed when the change finishes or is rolled back.
