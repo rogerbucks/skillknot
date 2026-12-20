@@ -7,13 +7,13 @@ description: "Use when starting or updating a research whiteboard: scope and con
 
 A format standard for research boards, taken from the NIST cybersecurity map build. Apply it to every new research whiteboard and to any update of an existing one. Reader preferences: plain English, short and scannable, executive level, diagrams over tables where relationships matter, who/what/when/where/why/how where they matter. Visual first: every page leads with a picture of the idea (section 12). Research runs as a loop driven by orange questions (section 13), fanned out to sub-agents where that is faster (section 17).
 
-Version 2026-12-20.4, reviewed 20 December 2026. Change this line on every edit, so a board can tell whether it is in step.
+Version 2026-12-20.5, reviewed 20 December 2026. Change this line on every edit, so a board can tell whether it is in step.
 
 ## 0. Scope, conformance and tailoring
 
 **Applies to** a research whiteboard: a board whose job is to hold findings about the outside world for a reader other than its author. It does not apply to a working board, a brainstorm, or a board that holds no external facts.
 
-**Normative** are sections 1 to 10 and 12 to 18, and the rules in section 8. **Informative** are section 11 (pitfalls) and every example: they explain, they do not bind.
+**Normative** are sections 1 to 10 and 12 to 19, and the rules in section 8. **Informative** are section 11 (pitfalls) and every example: they explain, they do not bind.
 
 **Conformance.** A board conforms when every rule that has an observable test passes. Rules 9 and 13 have no observable test and are guidance, not conformance criteria. State conformance on .Plan, not as a claim on the root page.
 
@@ -47,6 +47,7 @@ Companion board that represents this standard: "Research whiteboard standard: sk
 - Admin pages hang off the root: .Plan (the work queue) and .Rules.
 - Name pages by what the reader wants, not by the order they were written. Never keep names such as A, B, C from an old document.
 - Keep the page tree in `board/pages` as `{pages: {<id>: {name, at, parent}}}`. Order is the `at` number, not a field called `order`; `parent` is null for the root. Mark removed pages `gone: true`; do not delete user-created pages.
+- A page is a step in a thread of thought, not a storage place. What it shows lives in containers (section 19).
 
 ## 3. Navigation
 
@@ -133,7 +134,7 @@ A table of standing decisions: number, Priority, Rule, Why, Applies to. High is 
 21. Fan independent research out to sub-agents; never let two of them write to the board.
 22. Cheap model for sweeps, strong model for verification, review and synthesis.
 23. One idea per element. No long-form prose on a board.
-24. Visibility is set per page, not per element. A page is publishable or internal, and everything on it inherits that.
+24. Visibility is set per page, not per element. A page is publishable or internal, and everything on it inherits that. A container shown on several pages takes the visibility of the most public one.
 When a rule changes, edit .Rules first. Read the High rules before any update and run the Low rules after.
 
 ## 9. Visual check
@@ -257,8 +258,30 @@ Research fans out; writing does not.
 Visibility is a page-level decision. Every element on a page inherits it, so no one has to review a board item by item before sharing it.
 
 - Default: a page is publishable. Mark the exceptions.
+- A container shown on more than one page is as public as the most public of them. Warn before a container from an internal page is shown on a publishable one.
 - A page name starting with `.` is internal: `.Plan`, `.Rules`, `.Working`. No dot means publishable.
 - The root page lists which pages are internal, so a reader knows what a shared link does and does not cover.
 - Before sharing: every publishable page passes the verification gate (section 15) with no High item still `not checked`, and the As of line is current.
 
 **The limit to know.** A board shares as one artifact with one link. There is no per-page permission, so an internal page goes out with everything else. The dot prefix is a working discipline, not an access control. Anything that genuinely must not leave (client names, credentials, commercially sensitive figures, anything under NDA) does not go on the board at all: it belongs on a separate board that is never shared. Say this plainly when someone asks to make a page private.
+
+## 19. Pages, containers and elements
+
+Three levels, each with one job. Keep them apart and one fact can show in many places without being copied.
+
+- **Element:** the smallest thing that moves on its own: a row, a header, a note, an item box, an arrow. One idea per element (rule 23).
+- **Container:** groups elements and decides how they are shown: a table, a board, a list, a Kanban. A container can hold other containers.
+- **Page:** a step in a thread of thought. Pages nest to form the hierarchy the reader follows. A page either is a container (its own board) or shows containers by reference.
+
+**Two kinds of container.**
+
+- **Owning:** holds its own elements, such as the notes on a board. Delete the container and they go with it.
+- **View:** holds no data, only a filter over elements kept elsewhere, such as "every document not checked". Master data tables, a Kanban of .Plan and a relationship map are views.
+- A fact lives in exactly one owning container or master list. Every other place it appears is a view. Never copy an element into a second owning container: that is how facts drift.
+
+**Rules of thumb.**
+
+- A container can appear on several pages; a page can show several containers. The containers view lists every container and the pages that show it.
+- A container shown on more than one page is as public as the most public of them (rule 24). Warn before showing a container on a publishable page.
+- Moving an element between owning containers changes where it lives, not what it is: its id, comments and relationships go with it.
+- Positions belong to the element within its container. A rebuild of a generated view never moves an element a person placed.
