@@ -17,7 +17,7 @@ function normResult(d,res){
   .concat(arr(res&&res.sources).map(function(x){return {url:str(x&&x.url),title:str(x&&x.title),owner:''}}))
   .forEach(function(x){if(/^https:\/\//.test(x.url)&&!seen[x.url]){seen[x.url]=1;srcs.push(x)}});
  return {finding:str(d.finding)||trunc(str(res&&res.text),500),owner:str(d.owner),version:str(d.version),date:str(d.date),confidence:str(d.confidence),couldNot:str(d.couldNotConfirm),sources:srcs.slice(0,8),
-  items:arr(d.items).slice(0,8).map(function(x){var k=str(x&&x.kind);return {kind:['document','framework','term'].indexOf(k)>=0?k:'document',name:str(x&&x.name),code:str(x&&x.code),owner:str(x&&x.owner),version:str(x&&x.version),asOf:str(x&&x.asOf)}}).filter(function(x){return x.name}),
+  items:arr(d.items).slice(0,8).map(function(x){var k=str(x&&x.kind);return {kind:kindIds().indexOf(k)>=0?k:'document',name:str(x&&x.name),code:str(x&&x.code),owner:str(x&&x.owner),version:str(x&&x.version),asOf:str(x&&x.asOf)}}).filter(function(x){return x.name}),
   raised:arr(d.newQuestions).slice(0,6).map(function(x){return {text:str(x&&x.text),why:str(x&&x.why),added:false}}).filter(function(x){return x.text})};
 }
 var SCHEMA='{"finding":"plain English, at most 60 words","owner":"who publishes the source","version":"","date":"publication or revision date","confidence":"high|medium|low","couldNotConfirm":"what you could not confirm","sources":[{"url":"https://...","title":"","owner":""}],"items":[{"kind":"document|framework|term","name":"name first","code":"","owner":"","version":"","asOf":""}],"newQuestions":[{"text":"","why":""}]}';
