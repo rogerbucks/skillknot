@@ -35,7 +35,7 @@ const {chromium,out:OUT}=require('./pw');const fs=require('fs');
  console.log('relabelled',await p.evaluate(()=>__store.boardels.k1.label));
  await p.focus('g.bedge[data-id="l:k1"]');await p.keyboard.press('Enter');await p.waitForSelector('dialog[open] input');
  await p.check('dialog[open] input[type=checkbox]');await p.fill('dialog[open] textarea','Why it depends');await p.click('dialog[open] button:text-is("Save")');await p.waitForTimeout(600);
- console.log('split',await p.evaluate(()=>{const e=Object.values(__store.boardels);const n=e.find(x=>x.text==='Why it depends');return [!__store.boardels.k1,!!n,e.filter(x=>x.type==='link'&&x.label==='depends on').length].join(' ')}),'journal cleared',await p.evaluate(()=>Object.keys(__store['data/users/u1/rb_journal']||{}).length));
+ console.log('split',await p.evaluate(()=>{const e=Object.values(__store.boardels);const n=e.find(x=>x.text==='Why it depends');return [!__store.boardels.k1,!!n,e.filter(x=>x.type==='link'&&x.label==='depends on').length].join(' ')}),'journal cleared',await p.evaluate(()=>Object.keys(__store['journal']||{}).length));
  await p.click('.bbar button[aria-label="Minimise the toolbar"]');await p.waitForTimeout(600);
  console.log('minimised',await p.$$eval('.bbar button',x=>x.length),'remembered',await p.evaluate(()=>JSON.parse(localStorage.getItem('rb.user')).boardBar));
  // pages: collapse and hide for me

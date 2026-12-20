@@ -60,4 +60,4 @@ Where a published standard covers a behaviour, it is cited here and only the exc
 ## Integrity fields and the change journal
 
 - Every record carries `rev` (a whole number, 1 on first save, raised by one on each save) and `updatedAt`. See [12](12-integrity-and-security.md).
-- `data/users/<id>/rb_journal/<job>`: `{label, parts, state: 'running', at}` while a multi-record change runs, with its steps in `<job>_<n>` documents (`{job, n, ops}`; each op is `set`, `upd` or `del` with its `undo`). Removed when the change finishes or is rolled back.
+- `data/users/<id>/rb/journal/<job>`: `{label, parts, state: 'running', at}` while a multi-record change runs, with its steps in `<job>_<n>` documents (`{job, n, ops}`; each op is `set`, `upd` or `del` with its `undo`). Removed when the change finishes or is rolled back.
