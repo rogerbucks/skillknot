@@ -27,6 +27,7 @@ The app ships as one file, `app/index.html`, because a Claude artifact is one pa
 | 26 navigator, 32 sidebar | Navigator tab and the side bar. |
 | 27 rules tools | Rule order, contradiction check, one-click fix. |
 | 31 links | Links to other Claude artifacts, Docs and pages. |
+| 36 model | The data model as data: kinds, verbs with meanings and inverses, mapping strengths, the get_model tool and relationship warnings (stream O). |
 | 90 shell | Start-up, routing (hash), header wiring. |
 
 ## Working in parallel
