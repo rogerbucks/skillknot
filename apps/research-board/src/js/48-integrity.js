@@ -1,0 +1,92 @@
+/* ---------- data integrity (spec/12): record versions, schema checks, change journal ----------
+ Every save goes through guardWrite: it checks the record against the schema and stamps a
+ version number (rev). A save made from an old copy (someone else saved a newer rev since this
+ page loaded the record) is refused, and the page shows the newer copy.
+ Multi-step changes (split, merge, move, sync) run as a journal: the whole plan, with how to
+ undo each step, is saved first; on success the journal is removed. A journal still present at
+ start-up means the change was cut off, so it is rolled back in full (every undo is safe to repeat). */
+var TRUST=['not checked','my link','official'];
+var LONG_FIELDS={text:1,body:1,detail:1,note:1,definition:1,why:1,summary:1,content:1,md:1,result:1};
+function IntegrityError(msg,kind){var e=new Error(msg);e.integrity=kind||'schema';return e}
+/* the source of the write being made: 'you' (a person's click), 'ai' (a Claude tool) or 'sync' */
+function writeSrc(){return S.writeSrc||'you'}
+function asSrc(src,fn){var was=S.writeSrc;S.writeSrc=src;try{var r=fn();return Promise.resolve(r).then(function(x){S.writeSrc=was;return x},function(e){S.writeSrc=was;throw e})}catch(e){S.writeSrc=was;return Promise.reject(e)}}
+function checkVal(k,v,path){
+ if(v===undefined)return;
+ if(typeof v==='function'||typeof v==='symbol'||typeof v==='bigint')throw IntegrityError(path+k+' cannot be saved.');
+ if(typeof v==='number'&&!isFinite(v))throw IntegrityError(path+k+' must be a number.');
+ if(typeof v==='string'){
+  if(v.length>(LONG_FIELDS[k]?200000:20000))throw IntegrityError(path+k+' is too long.');
+  if(/(^url$|Url$|^href$)/.test(k)&&v&&!/^https:\/\//.test(v)&&!/^#[\w-]*$/.test(v))throw IntegrityError(path+k+' must be an https:// link.');
+ }
+ if(v&&typeof v==='object'){var keys=Object.keys(v);if(keys.length>2000)throw IntegrityError(path+k+' has too many entries.');keys.forEach(function(kk){checkVal(kk,v[kk],path+k+'.')})}
+}
+/* partial: a patch (only the fields given are checked) */
+function validateRec(c,o,partial){
+ if(!o||typeof o!=='object'||Array.isArray(o))throw IntegrityError('A '+c+' record must be an object.');
+ var size;try{size=JSON.stringify(o).length}catch(e){throw IntegrityError('A '+c+' record cannot be saved: '+e.message)}
+ if(size>900000)throw IntegrityError('That '+c+' record is too big to save.');
+ Object.keys(o).forEach(function(k){checkVal(k,o[k],'')});
+ if(c!=='topics'&&!partial&&KEYOF[c]&&typeof o.topic!=='string')throw IntegrityError('A '+c+' record must belong to a workspace.');
+ if('topic' in o&&o.topic!=null&&typeof o.topic!=='string')throw IntegrityError('Workspace id must be text.');
+ if('status' in o&&(c==='items'||c==='relations')&&o.status&&TRUST.indexOf(o.status)<0)throw IntegrityError('Unknown trust label: '+o.status);
+ /* only a person's Confirm makes something official (spec/01 principle 2) */
+ if(o.status==='official'&&(c==='items'||c==='relations')&&writeSrc()!=='you'&&!(writeSrc()==='sync'&&o.verifiedAt)){
+  var ex=recNow(c,o.id||'');if(!ex||ex.status!=='official')throw IntegrityError('Only a person can mark something official.','trust')}
+ if('name' in o&&o.name!=null&&typeof o.name!=='string')throw IntegrityError('Name must be text.');
+ return o;
+}
+function recNow(c,id){var k=KEYOF[c];return k?(S[k]||[]).find(function(x){return x.id===id}):null}
+/* version check: compare the copy this page holds with the stored one */
+function guardWrite(c,id,o,partial){
+ try{validateRec(c,Object.assign({id:id},o),partial)}catch(e){return Promise.reject(e)}
+ delete o.id;
+ if(!KEYOF[c])return Promise.resolve(o);
+ var ex=recNow(c,id),held=ex?(ex.rev||0):0;
+ var ref=S.db&&S.db.doc(c+'/'+id);
+ if(!ex||!ref||!ref.get){o.rev=held+1;return Promise.resolve(o)}
+ return ref.get().then(function(sn){
+  var cur=sn&&sn.exists?(sn.data()||{}):null;
+  if(cur&&(cur.rev||0)>held){render();throw IntegrityError('Someone else saved a newer version of this. You are now seeing their copy: make your change again.','stale')}
+  if(partial&&!cur)throw IntegrityError('That record was deleted elsewhere.','stale');
+  o.rev=held+1;return o;
+ },function(e){if(e&&e.integrity)throw e;o.rev=held+1;return o});
+}
+/* ---------- change journal ---------- */
+function jPath(id){return 'data/users/'+S.me+'/rb_journal/'+(id||'')}
+var JCHUNK=60;
+function journaled(label,ops,run){
+ /* ops: runOps-style list; run(ops) performs them and resolves to a log, or rejects with e.log */
+ if(!SH.raw||!S.me)return run(ops);
+ var jid='j'+now().toString(36)+Math.random().toString(36).slice(2,6),parts=[];
+ for(var i=0;i<ops.length;i+=JCHUNK)parts.push(ops.slice(i,i+JCHUNK));
+ var head=SH.raw.doc(jPath(jid));
+ return Promise.all(parts.map(function(p,n){return SH.raw.doc(jPath(jid+'_'+n)).set({job:jid,n:n,ops:p})}))
+  .then(function(){return head.set({label:label,parts:parts.length,state:'running',at:now()})})
+  .then(function(){return run(ops)})
+  .then(function(log){return clearJournal(jid,parts.length).then(function(){return log})},
+   function(e){return rollbackOps(e.log||[]).then(function(){return clearJournal(jid,parts.length)}).then(function(){throw e})});
+}
+function clearJournal(jid,n){var jobs=[SH.raw.doc(jPath(jid)).delete()];for(var i=0;i<n;i++)jobs.push(SH.raw.doc(jPath(jid+'_'+i)).delete());return Promise.all(jobs).catch(function(){})}
+/* undo of every op, in reverse; each undo is safe to repeat and safe for steps that never ran */
+function rollbackOps(ops){var back=ops.slice().reverse().map(function(op){return op.undo}).filter(Boolean);
+ return inChunks(back,function(u){return (u.del?SH.raw.doc(u.del).delete():SH.raw.doc(u.set).set(u.data)).catch(function(){})})}
+function recoverJournals(){
+ if(!SH.raw||!S.me)return Promise.resolve(0);
+ return SH.raw.collection('data/users/'+S.me+'/rb_journal').where('state','==','running').get().then(function(snap){
+  var heads=snap.docs||[];
+  return heads.reduce(function(pr,d){var x=d.data(),jid=d.id;return pr.then(function(){
+   var reads=[];for(var i=0;i<(x.parts||0);i++)reads.push(SH.raw.doc(jPath(jid+'_'+i)).get());
+   return Promise.all(reads).then(function(rs){var ops=[];rs.forEach(function(r){if(r&&r.exists)ops=ops.concat((r.data()||{}).ops||[])});
+    return rollbackOps(ops).then(function(){return clearJournal(jid,x.parts||0)}).then(function(){toast('A change that was cut off ('+(x.label||'change')+') was undone, so nothing is half-done.')})})})},Promise.resolve()).then(function(){return heads.length});
+ }).catch(function(){return 0});
+}
+
+/* Claude's tools write as 'ai', so they can never mark anything official (spec/12 security 7) */
+function aiSample(sm){
+ var f=function(msgs,o){if(o&&o.tools)o=Object.assign({},o,{tools:o.tools.map(function(t){if(!t||typeof t.execute!=='function')return t;var ex=t.execute;return Object.assign({},t,{execute:function(a){var args=arguments,self=this;return asSrc('ai',function(){return ex.apply(self,args)})}})})});return sm(msgs,o)};
+ Object.keys(sm).forEach(function(k){f[k]=typeof sm[k]==='function'?sm[k].bind(sm):sm[k]});
+ return f;
+}
+/* test hook: only when the test runtime (tests/mock.js) is loaded */
+if(window.__calls&&window.__store)window.__rb={put:put,patch:patch,asSrc:asSrc,recover:recoverJournals};

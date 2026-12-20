@@ -24,7 +24,7 @@ The app ships as one file, `app/index.html`, because a Claude artifact is one pa
 | 06 pictures, 10-17 views | Overview, Master data, Research, Review, .Plan, .Rules, How it works. |
 | 20 board, 22 minimap and tidy, 23 groups | The interactive Board. |
 | 21 pages and containers, 25 page views, 30 spatial | Pages, containers and their views. |
-| 24 comments, 28 people | Comments, mentions, presence. |
+| 24 comments, 43 comment views, 28 people | Comments, mentions, presence; how comments show (icon, title link, card), pinned comments on boards and pages, and the hover and long-press preview (stream L). |
 | 26 navigator, 32 sidebar | Navigator tab and the side bar. |
 | 27 rules tools | Rule order, contradiction check, one-click fix. |
 | 31 links | Links to other Claude artifacts, Docs and pages. |
@@ -37,9 +37,12 @@ The app ships as one file, `app/index.html`, because a Claude artifact is one pa
 | 40 actions | Claude actions. |
 | 41 sources | Data sources (Obsidian vault folders, web pages, connector tools) feeding the workspace, and the shared connector layer that Export's Send to an app uses (streams G and E). |
 | 44 search | The Search view: whole app, workspace, page, page and subpages, optional linked pages; Exact and Ask Claude modes (stream M). |
-| 42-46 (planned) | 42 images (K), 43 comment views (L), 46 app docs (I, built). View-type modules take 50-69. |
+| 42 images | Images and SVG pictures on boards: add (upload, link, drop, paste), Focus with crop, size, description and SVG text and colour editing, image thumbnails under non-board views (stream K). Wraps the board's entry points (`boxOf`, `boardSvg`, `clickBox`, `inlineEdit`, `resizeTo`, `fitBox`, `copyBox`, `boardState`); 21 and 25 hold one wrapper each at the end. |
+| 46 app docs | The App docs view (stream I). View-type modules take 50-69. |
 | 47 capture | Capture a thought by voice (the `dictation` capability) or typing, the Inbox view, the background breakdown queue and its Undo (stream V). |
 | 15 view plan, 45 plan anchors | The .Plan view and its filters; actions attached to places (`plans.at`), badges with open counts and adding an action from a place (stream N). 45 decorates other modules' views by wrapping functions they call by name (commentsUI, cmBadge, rowActs, pageTree, navResults, VIEWS.pages, chatTools), so those files stay untouched; keep those signatures stable. |
+| 48 integrity | Schema check and version number on every save (`guardWrite`), the change journal for multi-record changes (`journaled`, `recoverJournals`), and AI-marked tool writes (`aiSample`). See spec/12. |
+| 49 board tools | Board toolbar (select, lasso, pan, zoom, fit, minimise), hide and show per person, link label edit and split, page collapse and Hide for me (stream H). `freehand()` is the shared pointer capture for lasso and drawing. |
 | 90 shell | Start-up, routing (hash: `view-t<topic>-p<page>-s<selected>`, so Back and Forward work), header wiring. |
 
 ## Working in parallel
