@@ -110,3 +110,5 @@ function focusView(pg,c){
    btn('Export',function(){exportDialog({kind:'container',id:c.id})}),btn('Comments ('+cmFor(c.id).length+')',function(){modal(c.name,commentsUI(c.id,'container "'+c.name+'"'))}),c.builtin?null:btn('Edit',function(){cForm(c)})),
   h('section',{class:'card focused'},renderView(c,viewOf(pg,c))));
 }
+/* images (stream K, 42-images): a board container gets an Add image button next to Add note */
+var _imgCBody=cBody;cBody=function(c){var el=_imgCBody(c);if(c.kind==='board'){var row=el.querySelector('.row');if(row)row.insertBefore(imgAddBtn({cid:c.id,filter:{}}),row.children[1]||null)}return el};

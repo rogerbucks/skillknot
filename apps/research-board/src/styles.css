@@ -128,3 +128,18 @@ body.one-nav #tabs{display:none}
 .boardwrap.panning,.boardwrap.panning svg{cursor:grabbing}
 .bedge:focus-visible .edge{stroke-width:3}
 .hidnote{margin:0}
+/* images and SVG pictures (stream K) */
+svg .imgbox rect{fill:var(--panel);stroke:var(--line);stroke-width:1}
+svg .imgbox.sel rect{stroke:var(--accent);stroke-width:3}
+svg .imgbox .imgerr{display:none;fill:var(--mute)}
+svg .imgbox.broken .imgerr{display:block}
+svg .imgbox.dim{opacity:.22}
+.imgfocus .imgstage{display:flex;justify-content:center;background:var(--neu);border-radius:8px;padding:10px;margin-bottom:6px}
+.imgfocus .imgpv{max-width:100%;height:auto;touch-action:none;cursor:crosshair}
+.imgfocus .cropsh{fill:rgba(0,0,0,.45)}
+.imgfocus .cropr{fill:none;stroke:#fff;stroke-width:2;stroke-dasharray:6 4}
+.imgfocus input[type=number]{width:5.5em}
+.imgfocus h3{margin:14px 0 6px;font-size:15px}
+.imgfocus .swatches .sw{display:flex;flex-direction:column;align-items:center;gap:2px}
+.imgstrip{margin-top:10px}
+.imgthumb{display:flex;flex-direction:column;align-items:center;gap:4px;background:var(--panel);border:1px solid var(--line);border-radius:8px;padding:6px;cursor:pointer;color:inherit}

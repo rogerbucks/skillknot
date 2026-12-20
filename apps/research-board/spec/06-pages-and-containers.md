@@ -8,6 +8,8 @@
 - **Pages**: blocks (containers) reorder with up and down buttons. Remove from page takes a block off the page for everyone, with Undo; the container still exists and stays listed under Containers. Each block also has a caret to collapse or expand it and Hide for me, which hides it from your own view only; "N hidden from your view: Show" brings hidden blocks back. Collapse and hide are saved per person and per page in user settings (`pageView`); they never change the page.
 - **Spatial**: each item placed by two chosen fields, across and up. Fields: nothing, kind, trust status, key or not (categorical bands); number of relationships, as-of date, date added (scaled). Controls: swap axes (swaps the two chosen fields, so the Across and Up choices always name what is drawn), flip across, flip up, zoom 50 to 250%. Overlapping boxes are nudged apart. Items with no value for an axis are listed as not placed. Dragging pins a box (stored per container); clicking a pinned box offers Release pin; Release all pins clears them. The plot grows to cover every pinned box. Dragging snaps to other boxes (Ctrl or Cmd to place exactly).
 
+- A board container shown as a table, list, outline or graph lists its images below the view as thumbnails; each opens in Focus (see 05).
+
 ## Standards that apply
 
 Where a published standard covers a behaviour, it is cited here and only the exceptions are spelled out.
