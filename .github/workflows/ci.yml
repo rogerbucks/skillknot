@@ -49,7 +49,7 @@ jobs:
       - name: Python
         run: |
           pipx run ruff==0.17.3 check scripts plugins apps
-          pipx run ruff==0.17.3 format --check scripts plugins apps apps
+          pipx run ruff==0.17.3 format --check scripts plugins apps
       - name: Shell
         run: shellcheck .githooks/pre-push .githooks/pre-commit
       - name: Workflow syntax

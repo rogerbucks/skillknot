@@ -45,9 +45,10 @@ Follows the research whiteboard standard in `standard/SKILL.md` (version 2026-12
 
 | Path | What it is | Edit it? |
 | --- | --- | --- |
-| `standard/SKILL.md` | The research whiteboard standard, the normative text | Yes. Change its `Version` line on every edit |
+| `standard/SKILL.md` | The research whiteboard standard, the normative text. It sits outside `plugins/`, so the skill checks in `check.py` and CI do not cover it; `rebuild.py --check` and the leak scan do | Yes. Change its `Version` line on every edit |
 | `app/index.html` | The app. It states the standard version it follows | Yes, then update its stated version |
 | `rebuild.py` | Generates the whiteboard's pages from the standard | Yes |
+| `BACKLOG.md` | The app's to-do list | Yes |
 | `board.json` | The generated board: pages, elements, order | Never by hand. Run `rebuild.py` |
 
 ## Keep them in step
@@ -61,3 +62,10 @@ Follows the research whiteboard standard in `standard/SKILL.md` (version 2026-12
   needs its `ifVersion`
 - The board's own elements, `e901` to `e904` (.Plan, the change log, board rules 25 onwards and
   the named readers), are never written by a rebuild. It only moves them clear of what it draws
+
+## Sources
+
+The standard grew out of building a research board on the
+[NIST Cybersecurity Framework](https://www.nist.gov/cyberframework). Its trust rules draw on
+common practice: verify facts at the owner's source, label unofficial mappings, and review
+adversarially with a falsifiable test for each finding.
