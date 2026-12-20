@@ -89,3 +89,6 @@ body.more-contrast{--line:#6b6b6b;--mute:#333}
 body.no-minimap .mmwrap{display:none}
 @media (prefers-color-scheme:dark){body.more-contrast{--line:#8a94a6;--mute:#d0d6e0}}
 @media (prefers-color-scheme:dark) and (prefers-contrast:more){body{--line:#8a94a6;--mute:#d0d6e0}}
+/* outputs (stream O) */
+.outtext{white-space:pre-wrap;font:inherit;margin:8px 0;background:var(--panel);padding:10px;border-radius:8px}
+.card.out.stale{border-left:4px solid var(--todo)}

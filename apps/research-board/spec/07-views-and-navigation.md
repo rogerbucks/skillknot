@@ -11,6 +11,7 @@
 | Research | Question queue (orange, cap 12), run one or all (4 at a time), sources, linked artifacts. |
 | Ask Claude | Chat with tools (section 10), plus autopilot. |
 | Review | Gate checks, adversarial review with tests. |
+| Outputs | Audiences for this workspace (add your own or from executive, practitioner and auditor presets) and the writing made for each. Writing uses only Master data in the audience's scope and keeps trust labels. An output is out of date when an item or link in its scope changed, was added or removed since it was written, or its audience changed; it shows why. Rebuild rewrites only out-of-date outputs. |
 | .Plan | The work queue; table and Kanban. |
 | .Rules | Standard rules plus workspace rules, reading order, contradiction check, one-click fix. |
 | How it works | The full standard, searchable. |
