@@ -1,0 +1,8 @@
+{
+  "name": "research-board",
+  "description": "Run a research board where the records are the source of truth, every whiteboard is a generated view, and only a person's Confirm makes a finding official",
+  "author": {
+    "name": "rogerbucks"
+  },
+  "license": "MIT"
+}

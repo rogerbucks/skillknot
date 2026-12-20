@@ -92,6 +92,11 @@
       "description": "Research web questions and report sourced findings, without acting or sending anything"
     },
     {
+      "name": "research-board",
+      "source": "./plugins/research-board",
+      "description": "Run a research board where the records are the source of truth, every whiteboard is a generated view, and only a person's Confirm makes a finding official"
+    },
+    {
       "name": "slide-storyline",
       "source": "./plugins/slide-storyline",
       "description": "Turn a topic, notes or data into a deck storyline: one headline claim per slide, evidence under it, built to survive a skim"
