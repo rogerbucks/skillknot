@@ -36,7 +36,7 @@ function toggleSide(on){if(!on&&sidePinned()){pinSide(false,true);}try{localStor
 /* where you are now, as a list of names: workspace, then page path or view, then the selected element */
 function sideHere(){
  if(!T)return ['No workspace yet'];
- var out=[T.name],lab={overview:'Overview',nav:'Navigator',map:'Board',pages:'Pages',containers:'Containers',data:'Master data',research:'Research',claude:'Ask Claude',review:'Review',plan:'.Plan',rules:'.Rules',how:'How it works',settings:'Settings'};
+ var out=[T.name],lab={overview:'Overview',nav:'Navigator',map:'Board',pages:'Pages',containers:'Containers',data:'Master data',research:'Research',claude:'Ask Claude',review:'Review',plan:'.Plan',rules:'.Rules',how:'How it works',settings:'Settings',docs:'App docs'};
  if(S.view==='pages'&&S.page){var chain=[],p=PG.find(function(x){return x.id===S.page}),n=0;while(p&&n<8){chain.unshift(p.name);p=p.parent?PG.find(function(x){return x.id===p.parent}):null;n++}out=out.concat(chain.length?chain:['Pages'])}
  else out.push(lab[S.view]||S.view);
  if(S.sel&&(S.view==='map'||S.view==='pages')){var it=I.find(function(i){return i.id===S.sel})||EL.find(function(e){return e.id===S.sel});if(it)out.push(trunc(it.name||it.text||it.label||'',40))}

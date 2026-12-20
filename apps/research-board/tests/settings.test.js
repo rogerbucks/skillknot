@@ -16,11 +16,11 @@ const {chromium}=require('./pw');const fs=require('fs');
  // settings view
  p=await open({width:1366,height:900},'#settings');
  console.log('sections',await p.$$eval('#view h2',x=>x.map(y=>y.textContent)));
- const nums=await p.$$('#view input[type=number]');await nums[0].fill('5');await nums[0].press('Tab');await p.waitForTimeout(400);
+ const num=p.locator('#view input[type=number]').first();await num.fill('5');await num.press('Tab');await p.waitForTimeout(400);
  console.log('workspace cap saved',await p.evaluate(()=>__store.topics.t1.settings&&__store.topics.t1.settings.cap));
  await p.goto('file://'+OUT+'/index.html#research');await p.waitForFunction(()=>/\d+ of \d+ open/.test(document.querySelector('#view').textContent));console.log('queue says',(await p.textContent('#view')).match(/\d+ of \d+ open/)[0]);
  await p.goto('file://'+OUT+'/index.html#settings');await p.waitForSelector('#view select');
- const sels=await p.$$('#view select');await sels[1].selectOption('csv');await p.waitForTimeout(300);
+ await p.locator('#view select').nth(1).selectOption('csv');await p.waitForTimeout(300);
  await p.goto('file://'+OUT+'/index.html#overview');await p.waitForTimeout(400);await p.click('button:text-is("Export")');
  console.log('export primary',await p.$eval('dialog .btn.primary',x=>x.textContent));
  // display preset: one click sets several choices, each saved on its own

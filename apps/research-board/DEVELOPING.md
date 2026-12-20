@@ -10,6 +10,7 @@ The app ships as one file, `app/index.html`, because a Claude artifact is one pa
 | `src/styles.css` | All styles. |
 | `src/js/NN-name.js` | One concern per file, joined in name order inside one closure, so every file sees the others' functions. |
 | `standard/SKILL.md` | The standard. The build embeds it, so the app and the repo cannot disagree. |
+| `SPEC.md`, `spec/`, `BACKLOG.md`, `DEVELOPING.md` | Embedded too (App docs view, `46-docs`), so editing any of them changes `app/index.html`: run the build. |
 | `build.py` | `python3 build.py` writes `app/index.html`. `--check` fails if it is out of date. |
 | `tests/` | Browser tests against the built app with a mock Claude runtime (`mock.js`). `node tests/run.js` compares each test's output with `tests/expected/`. The tests need Playwright and a Chrome: install Playwright, or set `PLAYWRIGHT_PATH` to its folder, and set `CHROME` to the browser's path if Playwright has none of its own. `--update` accepts new output; review the diff before committing it. |
 
@@ -34,7 +35,7 @@ The app ships as one file, `app/index.html`, because a Claude artifact is one pa
 | 38 outputs | Audiences per workspace and the Outputs view: writing per audience, built-from tracking, stale badges, rebuild only what is stale (stream O). |
 | 39 settings | User, workspace and app settings, presets, the pinned navigator default. |
 | 40 actions | Claude actions. |
-| 41-46 (planned) | 41 sources (G), 42 images (K), 43 comment views (L), 44 search (M), 45 plan anchors (N), 46 app docs (I). View-type modules take 50-69. |
+| 41-46 (planned) | 41 sources (G), 42 images (K), 43 comment views (L), 44 search (M), 45 plan anchors (N), 46 app docs (I, built). View-type modules take 50-69. |
 | 90 shell | Start-up, routing (hash: `view-t<topic>-p<page>-s<selected>`, so Back and Forward work), header wiring. |
 
 ## Working in parallel
