@@ -6,9 +6,9 @@ const {chromium,out:OUT}=require('./pw');const fs=require('fs');
  await p.goto('file://'+OUT+'/index.html#data');await p.waitForTimeout(800);
  // a change that was cut off: its journal is still marked running, one step had run; the next start-up rolls it back
  await p.evaluate(()=>{const S=window.__store;
-  S['data/users/u1/rb_journal']={jcut:{label:'split',parts:1,state:'running',at:1},jcut_0:{job:'jcut',n:0,ops:[{set:'data/users/u1/rb/items/half',data:{topic:'t1',name:'Half moved'},undo:{del:'data/users/u1/rb/items/half'}},{del:'data/users/u1/rb/items/orig',undo:{set:'data/users/u1/rb/items/orig',data:{topic:'t1',kind:'term',name:'Original'}}}]}};
+  S.journal={jcut:{label:'split',parts:1,state:'running',at:1},jcut_0:{job:'jcut',n:0,ops:[{set:'data/users/u1/rb/items/half',data:{topic:'t1',name:'Half moved'},undo:{del:'data/users/u1/rb/items/half'}},{del:'data/users/u1/rb/items/orig',undo:{set:'data/users/u1/rb/items/orig',data:{topic:'t1',kind:'term',name:'Original'}}}]}};
   S.items.half={topic:'t1',name:'Half moved'};return __rb.recover()});await p.waitForTimeout(200);
- console.log('cut-off change rolled back',await p.evaluate(()=>[!__store.items.half,!!__store.items.orig,Object.keys(__store['data/users/u1/rb_journal']||{}).length].join(' ')));
+ console.log('cut-off change rolled back',await p.evaluate(()=>[!__store.items.half,!!__store.items.orig,Object.keys(__store['journal']||{}).length].join(' ')));
  const tryIt=fn=>p.evaluate(fn).then(()=>'saved',e=>'refused: '+e.message.split('\n')[0].replace(/^.*Error: /,''));
  console.log('bad link',await tryIt(()=>__rb.patch('items','i1',{url:'javascript:alert(1)'})));
  console.log('bad trust label',await tryIt(()=>__rb.patch('items','i1',{status:'approved'})));

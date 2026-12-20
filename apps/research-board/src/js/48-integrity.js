@@ -70,7 +70,8 @@ function mergeStale(c,base,cur,mine,partial){
  return out;
 }
 /* ---------- change journal ---------- */
-function jPath(id){return 'data/users/'+S.me+'/rb_journal/'+(id||'')}
+/* journal lives in the person's private store as an extra collection (a collection path has an odd number of parts) */
+function jPath(id){return pPath('journal')+'/'+(id||'')}
 var JCHUNK=60;
 function journaled(label,ops,run){
  /* ops: runOps-style list; run(ops) performs them and resolves to a log, or rejects with e.log */
@@ -90,7 +91,8 @@ function rollbackOps(ops){var back=ops.slice().reverse().map(function(op){return
  return inChunks(back,function(u){return (u.del?SH.raw.doc(u.del).delete():SH.raw.doc(u.set).set(u.data)).catch(function(){})})}
 function recoverJournals(){
  if(!SH.raw||!S.me)return Promise.resolve(0);
- return SH.raw.collection('data/users/'+S.me+'/rb_journal').where('state','==','running').get().then(function(snap){
+ var q;try{q=SH.raw.collection(pPath('journal')).where('state','==','running').get()}catch(e){return Promise.resolve(0)}
+ return q.then(function(snap){
   var heads=snap.docs||[];
   return heads.reduce(function(pr,d){var x=d.data(),jid=d.id;return pr.then(function(){
    var reads=[];for(var i=0;i<(x.parts||0);i++)reads.push(SH.raw.doc(jPath(jid+'_'+i)).get());
