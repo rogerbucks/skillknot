@@ -88,6 +88,24 @@ Build order:
 
 Standard: section 4 gains the registry, definitions, mapping strength and claim sources, and a rule check flags a verb used between kinds it does not allow.
 
+### Research items (stream O)
+
+Both need deep research before they are built. A first-pass design is in place so the research can test it.
+
+**Note types and how to set them up.** The app has most types already, but in separate places. Proposal: one shared set of types (like the W3C Web Annotation "motivation"), a lifecycle for each, and one-click promote from one type to the next.
+
+| Type | Purpose | Lifetime | Today | Next |
+| --- | --- | --- | --- | --- |
+| Ephemeral note | Quick capture | Days: process or drop | Board notes | Nudge after 7 days: promote to item, question, term or action, or archive |
+| Working comment | Ongoing thoughts on an element | Until resolved | Comments | Open and resolved state |
+| Review comment | Finding against a version | Until addressed | Review findings | Tie to version and reviewer |
+| Question | Research to do | Until answered | Research queue | Already a loop |
+| Action item | Work with an owner | Until done | .Plan | Owner and due date |
+| Decision | Why a choice was made | Permanent | None | Decision records |
+| Core output | Published, per audience | Versioned | Pages, Copy report | Output records |
+
+**Defined terms system.** A glossary of key terms for standards, frameworks and processes that every research run uses. Options: terms per workspace (today; they drift), one app-wide glossary (one meaning cannot fit every context), a core glossary with workspace overrides, or concept-based entries (ISO 704 and ISO 1087). Proposal: a core glossary built the concept way. Each concept has a preferred name, synonyms, and definitions credited to their source (owner, version, clause) with trust labels. A workspace inherits the core, adds its own terms, and overrides by choosing which definition it prefers, never by copying text. Claude reads the glossary before research, links terms in findings, and proposes new terms as not checked. The core glossary is private unless shared.
+
 ## Export and integrations (stream E)
 
 What an artifact can and cannot do:
