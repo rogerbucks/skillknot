@@ -6,7 +6,7 @@ Usage: python3 scripts/check.py [--history] [--require-terms] [--terms-file PATH
 Writes: nothing (read-only)
 
 The private word list is never kept here, because the list would itself be a leak. It comes from
-the LEAK_TERMS environment variable, one word a line, or from the bullets of the Markdown note at
+the LEAK_TERMS environment variable, one word a line or separated by semicolons, or from the bullets of the Markdown note at
 ~/.config/skillknot/blocked-terms.md. Findings name the file and line and never print the word, because CI logs are public.
 """
 
@@ -52,8 +52,9 @@ SECRET = re.compile(
 
 
 def parse_terms(text):
-    lines = (line.strip() for line in text.splitlines())
-    return [line for line in lines if line and not line.startswith("#")]
+    """One word a line, or several on a line separated by semicolons, as a settings field allows."""
+    words = (word.strip() for line in text.splitlines() for word in line.split(";"))
+    return [word for word in words if word and not word.startswith("#")]
 
 
 def parse_markdown_terms(text):
