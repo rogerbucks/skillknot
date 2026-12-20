@@ -1,8 +1,9 @@
 name: Auto-merge
 
-# Turns on GitHub auto-merge (merge commit) for the owner's own, non-draft pull requests from this repo.
-# GitHub then merges only once every required check in the main ruleset has passed. Fork and
-# draft pull requests are left for a person.
+# Turns on GitHub auto-merge (merge commit) for non-draft pull requests from this repo that the owner
+# or Dependabot opened. GitHub then merges only once every required check in the main ruleset has
+# passed, so the leak scan stays the gate, and the merge commit carries the bot, not a person's name.
+# Fork and draft pull requests are left for a person.
 on:
   pull_request:
     types: [opened, reopened, ready_for_review, synchronize]
@@ -13,7 +14,8 @@ jobs:
   enable:
     if: >-
       github.event.pull_request.head.repo.full_name == github.repository &&
-      github.event.pull_request.user.login == github.repository_owner &&
+      (github.event.pull_request.user.login == github.repository_owner ||
+       github.event.pull_request.user.login == 'dependabot[bot]') &&
       !github.event.pull_request.draft
     runs-on: ubuntu-24.04
     timeout-minutes: 5
