@@ -25,16 +25,16 @@ function tidy(c){
  var anyRel=R.some(function(r){return sid[r.from]&&sid[r.to]});
  if(Object.keys(par).length){shape='hierarchy';var lvl={},depth=function(id,k){return par[id]&&k<20?1+depth(par[id],k+1):0};items.forEach(function(b){lvl[b.o.id]=depth(b.o.id,0)});var rowx={},nx=x0;
   notes.forEach(function(n,j){pos[n.o.id]={x:nx,y:y0+j*(n.h+GY)}});var ix=notes.length?x0+TW+GX*1.5:x0;
-  items.slice().sort(function(a,b){return lvl[a.o.id]-lvl[b.o.id]||a.x-b.x}).forEach(function(b){var L=lvl[b.o.id];rowx[L]=rowx[L]==null?ix:rowx[L];pos[b.o.id]={x:rowx[L],y:y0+L*(NH+70)};rowx[L]+=NW+40})}
+  items.slice().sort(function(a,b){return lvl[a.o.id]-lvl[b.o.id]||a.x-b.x}).forEach(function(b){var L=lvl[b.o.id];rowx[L]=rowx[L]==null?ix:rowx[L];pos[b.o.id]={x:rowx[L],y:y0+L*(NH+70)};rowx[L]+=b.w+40})}
  else if(!anyRel&&items.length>3){shape='comparison';var all2=items.concat(notes),cols=Math.ceil(Math.sqrt(all2.length));all2.forEach(function(b,j){pos[b.o.id]={x:x0+(j%cols)*(NW+40),y:y0+Math.floor(j/cols)*(Math.max(NH,90)+GY)}})}
  if(shape==='relationships'){
  // free notes (not tied to a selected item) form the first column: the person's thinking reads first
  var free=notes.filter(function(n){return !linkOf(n.o.id)});
  if(free.length){var y=y0;free.forEach(function(n){pos[n.o.id]={x:cx,y:y};y+=n.h+GY});cx+=TW+GX*1.5}
  KINDS.forEach(function(k){var its=items.filter(function(b){return b.o.kind===k[0]}).sort(function(a,b){var na=notes.some(function(n){return linkOf(n.o.id)===a.o.id})?1:0,nb=notes.some(function(n){return linkOf(n.o.id)===b.o.id})?1:0;return na-nb||a.y-b.y||a.x-b.x});if(!its.length)return;
-  var y=y0;its.forEach(function(b){pos[b.o.id]={x:cx,y:y};y+=NH+30;
+  var y=y0,cw=Math.max.apply(null,its.map(function(b){return b.w}));its.forEach(function(b){pos[b.o.id]={x:cx,y:y};y+=b.h+30;
    notes.filter(function(n){return linkOf(n.o.id)===b.o.id}).forEach(function(n){pos[n.o.id]={x:cx,y:y};y+=n.h+10});y+=GY-10});
-  cx+=NW+GX;
+  cx+=Math.max(NW,cw)+GX;
  });
  }
  // keep the tidied block clear of boxes that were not selected
@@ -43,8 +43,8 @@ function tidy(c){
  if(hit){var dy=Math.max.apply(null,others.map(function(o){return o.y+o.h}))+40-y0;Object.keys(pos).forEach(function(id){pos[id].y+=dy})}
  S.undo={c:c,prev:sel.map(function(b){return [b.o.id,b.kind,b.x,b.y]})};
  var jobs=sel.map(function(b){var p=pos[b.o.id];return moveBox(b.o.id,b.kind,p.x,p.y,c)});
- return Promise.all(jobs).then(function(){S.multi=[];toast('Tidied '+sel.length+' boxes as a '+shape+' picture.'+(sel.length>9?' That is more than 9 for one picture: consider splitting it onto another page.':''));bev('You tidied '+sel.length+' boxes on the board')});
+ return Promise.all(jobs).then(function(){S.multi=[];toastUndo('Tidied '+sel.length+' boxes as a '+shape+' picture.'+(sel.length>9?' That is more than 9 for one picture: consider splitting it onto another page.':''),undoTidy);bev('You tidied '+sel.length+' boxes on the board')});
 }
-function moveBox(id,kind,x,y,c){x=Math.round(x);y=Math.round(y);if(kind==='item'){var k=lkey(id,c);S.tmpPos[k]={x:x,y:y};return put('layout',k,{topic:T.id,item:id,container:c.cid,x:x,y:y,by:'you'})}return patch('boardels',id,{x:x,y:y})}
+function moveBox(id,kind,x,y,c){x=Math.round(x);y=Math.round(y);if(kind==='item')return saveItemLay(id,c,{x:x,y:y});return patch('boardels',id,{x:x,y:y})}
 function undoTidy(){var u=S.undo;if(!u)return;S.undo=null;return Promise.all(u.prev.map(function(p){return moveBox(p[0],p[1],p[2],p[3],u.c)})).then(function(){toast('Tidy undone.')})}
-function tidyBar(c){return [S.multi.length>1?h('button',{class:'btn',type:'button',onclick:function(){groupSel(c)},text:'Group '+S.multi.length+' selected'}):null,h('button',{class:'btn',type:'button',onclick:guard(function(){return tidy(c)}),text:S.multi.length>1?'Tidy '+S.multi.length+' selected':'Tidy up'}),S.undo&&S.undo.c.cid===c.cid?h('button',{class:'btn',type:'button',onclick:guard(undoTidy),text:'Undo tidy'}):null]}
+function tidyBar(c){var m=S.multi.length>1;return [h('button',{class:'btn',type:'button',disabled:!m,title:m?'':'Shift-click two or more boxes first',onclick:function(){groupSel(c)},text:'Group'+(m?' ('+S.multi.length+')':'')}),h('button',{class:'btn',type:'button',onclick:guard(function(){return tidy(c)}),text:m?'Tidy ('+S.multi.length+')':'Tidy up'}),]}
