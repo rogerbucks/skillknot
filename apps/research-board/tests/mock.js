@@ -1,4 +1,6 @@
 window.__calls=[];
+// Predictable ids for stable test output: a seeded generator below 10/36, so every id the app makes starts with a digit and run.js can mask it.
+(function(){var x=12345;Math.random=function(){x=(x*16807)%2147483647;return (x/2147483647)*0.27}})();
 (function(){
  var store={},subs={};
  function emit(c){(subs[c]||[]).forEach(function(cb){cb({docs:Object.keys(store[c]||{}).map(function(id){return {id:id,data:function(){return JSON.parse(JSON.stringify(store[c][id]))}}})})})}
