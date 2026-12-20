@@ -41,5 +41,7 @@ const {chromium}=require('./pw');const fs=require('fs');
  const p2=await b.newPage();await p2.addInitScript(()=>{window.__noDict=true});await p2.goto('file://'+OUT+'/index.html#inbox');await p2.waitForTimeout(600);
  await p2.keyboard.press('Alt+n');await p2.waitForTimeout(200);
  console.log('no dictation: mic',await p2.isVisible('#capMic'),'hint',await p2.textContent('#dlg p.small.mute:not(#capLive)'));
+ // no store-only field (_home) is ever saved into a record, Undo restores included
+ console.log('saved _home',await p.evaluate(()=>Object.keys(__store).reduce((n,c)=>n+Object.values(__store[c]).filter(o=>o&&typeof o==='object'&&'_home' in o).length,0)));
  console.log('errors',JSON.stringify(errs));await b.close();
 })();
