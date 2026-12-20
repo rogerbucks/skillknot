@@ -28,6 +28,7 @@ The app ships as one file, `app/index.html`, because a Claude artifact is one pa
 | 27 rules tools | Rule order, contradiction check, one-click fix. |
 | 31 links | Links to other Claude artifacts, Docs and pages. |
 | 33 sharing | Private storage per person, the Share dialog, moving old shared data, and the shared copy for named people. |
+| 36 model | The data model as data: kinds, verbs with meanings and inverses, mapping strengths, the get_model tool and relationship warnings (stream O). |
 | 90 shell | Start-up, routing (hash: `view-t<topic>-p<page>-s<selected>`, so Back and Forward work), header wiring. |
 
 ## Working in parallel
@@ -36,7 +37,8 @@ The app ships as one file, `app/index.html`, because a Claude artifact is one pa
 2. Shared files (`00`-`04`, `90`, `styles.css`): add new code at the end of the file rather than editing in the middle, so merges stay clean.
 3. `app/index.html` always conflicts between branches. Never merge it by hand: take either side, then run `python3 build.py` and commit.
 4. Before pushing: `python3 build.py`, `node tests/run.js`, `python3 rebuild.py --check`, then the private-word scan.
-5. Only one session publishes the live artifact, and only from `main` after a merge, so two threads never race on the artifact version.
+5. Update the spec in the same PR: `SPEC.md` is the index, `spec/NN-area.md` holds each area. CI (`check_spec.py`) fails a PR that changes `src/` without touching the spec, unless a commit message says `[spec: no change]`. Cite a published standard where one applies and spell out only the exceptions.
+6. Only one session publishes the live artifact, and only from `main` after a merge, so two threads never race on the artifact version.
 
 ## Where the data lives
 

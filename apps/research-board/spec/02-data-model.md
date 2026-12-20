@@ -1,0 +1,41 @@
+# Data model
+
+All records carry `topic` (workspace id), `createdAt` and `updatedAt` (epoch ms). Ids are random, short and opaque.
+
+| Collection | Fields |
+| --- | --- |
+| topics | name, w5 {who, what, when, where, why, how}, asOf, reviewedOn, rules [{pri, text, why}], ruleOrder [rule keys], reviewers |
+| items | kind, ref (D1, F2...), name, code, owner, version, asOf, url, impact (High, Medium, Low), status, key (star), own (own suggestion), note, fromNote, verifiedAt |
+| relations | from, to (item ids), label, status, note |
+| questions | text, why, state (open, answered, dropped), result {finding, owner, version, date, confidence, couldNot, sources, items, newQuestions}, fstatus |
+| plans | pri, action, why, where, when, status (Open, Proposed), stage (Backlog, Next, Doing, Blocked, Done), note |
+| sources | url, title, owner, how (search, confirmed, manual, linked), kind (Claude artifact, Claude Doc, GitHub, Web page), why |
+| reviews | ts, summary, findings [{severity, text, test, where, kind}] |
+| boardels | type: note {text, x, y, by (you or claude), uid, itemId or itemIds, url, container}; link {from, to, label, container}; group {label, members [ids, may include group ids], container} |
+| layout | key `<topic>_<item>` or `<topic>_<container>_<item>`; item, container, x, y, by (you, auto, claude) |
+| pages | name (leading `.` means internal), parent, at (order), containers [ids], views {containerId: view kind} |
+| containers | name, kind (board, table, list, kanban, spatial), filter {kind, status}; spatial: sp {x, y, swap, flipX, flipY, zoom}, pins {itemId: {x, y}} |
+| comments | target (element id), text, by, uid, mentions [user ids or `claude`], resolved, resolvedBy, resolvedAt |
+| presence | per user: topic, view, at |
+
+Sharing fields: `sharedBy` (user id) and `sharedAt` on records in the shared store; a topic shared in part has a name-only stub there (`stub: true`). A topic may hold `instance {url, at, sentAt}`, the link to its shared copy for named people. Records in a shared copy carry `syncedAt`.
+
+Where records live (one place at a time; sharing moves, never copies):
+
+| Store | Path | Readable by |
+| --- | --- | --- |
+| Private | `data/users/<user id>/rb/<collection>` | that person only, the app owner included |
+| Shared | `shared_<collection>` | everyone who can open this copy of the app |
+| Old (before private storage) | `<collection>` at the top level | everyone; the owner moves it to private with one click |
+
+`presence` stays in the shared top level.
+
+Current build: one document store with live snapshots (`claude.use('db')`), single-file HTML artifact, user identity via `claude.use('user')`.
+
+## Standards that apply
+
+Where a published standard covers a behaviour, it is cited here and only the exceptions are spelled out.
+
+- Items, relationships and vocabulary: W3C SKOS. An item is a `skos:Concept`; contains and is part of map to `skos:narrower` and `skos:broader`; maps to maps to `skos:closeMatch` for `my link` and `skos:exactMatch` only for `official`. Exceptions: relationship labels are free text beyond these; trust status and impact are this app's own properties.
+- Sources and confirmation: W3C PROV-O. A source is a `prov:Entity`; how it was found (search, manual, linked) is the generating `prov:Activity`; Confirm is a `prov:wasAttributedTo` to the person, with `verifiedAt` as the time. Exception: AI search activities are not yet recorded as their own records.
+- Dates: ISO 8601 (`YYYY-MM-DD`) for asOf and verifiedAt. Timestamps are epoch milliseconds.

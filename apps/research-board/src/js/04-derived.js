@@ -30,3 +30,5 @@ function checks(){
  return out;
 }
 function gate(){var c=checks().filter(function(x){return x.block&&!x.ok});return {ready:!c.length,fails:c}}
+/* version label: never doubles a leading v ("v4" stays "v4") */
+function ver(v){v=String(v==null?'':v).trim();return v?(/^v/i.test(v)?v:'v'+v):''}

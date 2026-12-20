@@ -1,0 +1,13 @@
+const OUT=require('./pw').out;
+const {chromium}=require('./pw');const fs=require('fs');
+(async()=>{fs.writeFileSync(OUT+'/index.html',fs.readFileSync(require('path').join(__dirname,'..','app','index.html'),'utf8').replace('<script>','<script src="mock.js"></script><script>'));
+ const b=await chromium.launch({executablePath:process.env.CHROME||undefined});const p=await b.newPage({viewport:{width:1280,height:900}});const errs=[];p.on('pageerror',e=>errs.push(e.message));p.on('console',m=>{if(m.type()==='error')errs.push(m.text())});
+ await p.goto('file://'+OUT+'/index.html#claude');
+ await p.evaluate(()=>{const S=__store;S.items.i3={topic:'t1',kind:'document',ref:'D1',name:'Fluff policy',status:'not checked'};__emit('items')});
+ await p.waitForTimeout(600);
+ await p.fill('#chatIn','model check');await p.click('#chatSend');await p.waitForTimeout(1200);
+ console.log('tools offered',JSON.stringify(await p.evaluate(()=>__calls[__calls.length-1].tools.filter(t=>/model|standard/.test(t)))));
+ console.log('reply',await p.evaluate(()=>{const x=document.querySelectorAll('.bub.a');return x[x.length-1].textContent}));
+ console.log('relations',JSON.stringify(await p.evaluate(()=>Object.values(__store.relations||{}).map(r=>r.label+':'+r.status))));
+ console.log('errors',JSON.stringify(errs));await b.close();
+})();

@@ -49,6 +49,45 @@ Review questions (answer in stream D before building):
 - What happens when a row is added to a table view? Proposed: it creates a Master data record with the view's filter filled in (kind, status), so it also shows in every other view that matches.
 - Do headers show automatically? Proposed: yes. A table view always shows its column headers, taken from the fields of the kind it shows, even with no rows ("No rows yet" plus Add row).
 
+## Data model layers (stream O)
+
+Agreed by the owner on 2026-12-20. Records, trust labels and views are solid. The gaps are in the middle layers.
+
+| Layer | Today | Gap |
+| --- | --- | --- |
+| Identity | id and ref (D1, F2, T3) | No aliases or external ids as fields |
+| Kinds and fields | Three fixed kinds, same fields for all | Kinds are code, not data; no per-kind required fields |
+| Vocabulary | Term kind with name, code, note | No definition or synonyms, so duplicates under other names go unseen |
+| Taxonomy | "contains" and "is part of" verbs | "Is a kind of" and "is part of" are mixed; no category tree |
+| Ontology | Seven fixed verbs | No definitions, inverses, or limits on which kinds a verb joins; "maps to" has no strength |
+| Provenance | Official, my link, not checked; Sources list | A source is not tied to the claim it backs; no record of who made it (person, Claude, sub-agent) |
+| Time | asOf and a version string | No change history or valid dates |
+| AI layer | get_standard tool | No data dictionary for Claude; no fixed test questions |
+
+Decisions: kinds are editable per topic, starting with document, framework and term. "Maps to" takes one of the five SKOS strengths: exact, close, broader, narrower, related.
+
+Outputs (a page, a summary, a report, an export) become records. Each knows who it is for, what it was built from, the feedback it got, and why it says what it says:
+
+- Audiences: an audience profile per topic picks kinds, fields, detail, preferred names and tone, and says whether it can be published. Facts never fork; only the lens changes.
+- Feedback: a reviewer panel per topic. Feedback is a record on a fact or output (agree, disagree, unclear, missing, wrong), tied to the version it was given against. Disagreement flags a fact as disputed. Feedback never makes anything official; only the owner's Confirm does.
+- Rationale: a "why" field on relationships, status changes and audience choices, and decision records (question, options, arguments for and against, choice, effects) for larger choices. Claude gives a why for anything it adds.
+- Update only what changed: every record has a version that goes up on each edit. Each output stores the facts and versions it was built from. A change marks only dependent outputs stale, and Rebuild runs only on those.
+
+Build order:
+
+1. Kinds and verbs as data (definitions, inverses, allowed kinds), with today's lists as defaults
+2. Definition and synonyms on every item, used by search and duplicate checks
+3. Mapping strength on "maps to", shown on the arrow
+4. Claim-level sources and who made each claim
+5. A get_model tool for Claude, plus 5 to 10 test questions per topic in the tests
+6. Built-from tracking and stale badges
+7. Rationale fields, then decision records
+8. Audience profiles and audience-aware summaries
+9. Reviewer panel and feedback (needs P's sharing)
+10. Later: change history, valid dates, JSON-LD export with SKOS and PROV terms
+
+Standard: section 4 gains the registry, definitions, mapping strength and claim sources, and a rule check flags a verb used between kinds it does not allow.
+
 ## Export and integrations (stream E)
 
 What an artifact can and cannot do:
@@ -71,6 +110,7 @@ Build order once planned: spike the share sheet and clipboard in the live frame,
 | A. Routing | Back and forward through views, pages, containers, selection | `90-shell`, `26-navigator` (open helpers) | B, C; after P |
 | B. Navigation layout | Done: always-on tree, auto-minimise, orientation-aware side bar and dialogs. Next: follow-ups from the live check | `32-sidebar`, `03-dialogs`, `styles.css` | A, C |
 | D. Box editing and sizing | Snap magnets (Ctrl to override), resizable boxes, inline editing that grows then restores the size, double-click an edge to fit content | `20-board`, `22-minimap-tidy`, `30-spatial` | P, A, B, C |
+| O. Data model layers | Plan in the stream O section: kinds and verbs as data, vocabulary, mapping strength, claim sources, model for Claude, built-from tracking, rationale, audiences, feedback. Work that does not touch saving can start now; the rest waits for P | `01-standard-data`, `12-view-data`, relationship form in `11-view-overview`, tools in `18-view-claude` and `20-board`, a new `36-model`; saving in `02-state` after P | B, C, D; after P for storage |
 | E. Export and integrations | Share sheet, downloads, local Apple Notes server, connectors (plan above) | new `34-export`, buttons in `21-pages-containers` | All. Exports respect P's sharing rules, so the final step follows P |
 | F. Split and merge workspaces | Move or combine workspace data safely, with a preview and Undo | storage helpers from P, a new `35-workspaces` | After P |
 | C. Live check and test data | Chrome check of this release, rule-fix test, live test topic findings | `tests/`, app data only | A, B |

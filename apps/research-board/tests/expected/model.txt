@@ -1,0 +1,4 @@
+tools offered ["get_standard","get_model"]
+reply kinds 3; verbs 7; strengths exact,close,broader,narrower,related | added as my link. Model warning: "supersedes" joins things of the same kind, but this joins a framework to a document. | added as my link
+relations ["supersedes:my link","maps to:my link"]
+errors []
