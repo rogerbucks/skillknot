@@ -5,20 +5,22 @@ All records carry `topic` (workspace id), `createdAt` and `updatedAt` (epoch ms)
 | Collection | Fields |
 | --- | --- |
 | topics | name, w5 {who, what, when, where, why, how}, asOf, reviewedOn, rules [{pri, text, why}], ruleOrder [rule keys], reviewers |
-| items | kind, ref (D1, F2...), name, code, owner, version, asOf, url, impact (High, Medium, Low), status, key (star), own (own suggestion), note, fromNote, verifiedAt |
+| items | kind, ref (D1, F2...), name, code, owner, version, asOf, url, impact (High, Medium, Low), status, key (star), own (own suggestion), note, fromNote, verifiedAt, copyOf (when made by copying) |
 | relations | from, to (item ids), label, status, note |
 | questions | text, why, state (open, answered, dropped), result {finding, owner, version, date, confidence, couldNot, sources, items, newQuestions}, fstatus |
 | plans | pri, action, why, where, when, status (Open, Proposed), stage (Backlog, Next, Doing, Blocked, Done), note |
 | sources | url, title, owner, how (search, confirmed, manual, linked), kind (Claude artifact, Claude Doc, GitHub, Web page), why |
 | reviews | ts, summary, findings [{severity, text, test, where, kind}] |
-| boardels | type: note {text, x, y, by (you or claude), uid, itemId or itemIds, url, container}; link {from, to, label, container}; group {label, members [ids, may include group ids], container} |
-| layout | key `<topic>_<item>` or `<topic>_<container>_<item>`; item, container, x, y, by (you, auto, claude) |
+| boardels | type: note {text, x, y, w, h (optional size), by (you or claude), uid, itemId or itemIds, url, container, copyOf}; link {from, to, label, container}; group {label, members [ids, may include group ids], container, minW, minH (minimum frame size set by hand)} |
+| layout | key `<topic>_<item>` or `<topic>_<container>_<item>`; item, container, x, y, w, h (optional size), by (you, auto, claude) |
 | pages | name (leading `.` means internal), parent, at (order), containers [ids], views {containerId: view kind} |
-| containers | name, kind (board, table, list, kanban, spatial), filter {kind, status}; spatial: sp {x, y, swap, flipX, flipY, zoom}, pins {itemId: {x, y}} |
+| containers | name, kind (board, table, list, kanban, spatial), filter {kind, status}; order [row ids], hidden [row ids], tsize {w, h}; spatial: sp {x, y, flipX, flipY, zoom} (an old `swap: true` is read as the two fields swapped), pins {itemId: {x, y}} |
 | comments | target (element id), text, by, uid, mentions [user ids or `claude`], resolved, resolvedBy, resolvedAt |
 | presence | per user: topic, view, at |
 
 Sharing fields: `sharedBy` (user id) and `sharedAt` on records in the shared store; a topic shared in part has a name-only stub there (`stub: true`). A topic may hold `instance {url, at, sentAt}`, the link to its shared copy for named people. Records in a shared copy carry `syncedAt`.
+
+Split and merge fields: a split-off topic has `splitFrom` (topic id); a topic that absorbed others has `mergedFrom` [topic ids]; an item flagged as a possible duplicate after a merge has `dupOf` (item id).
 
 Where records live (one place at a time; sharing moves, never copies):
 

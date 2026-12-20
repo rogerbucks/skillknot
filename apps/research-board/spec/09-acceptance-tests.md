@@ -7,9 +7,11 @@ Automated (`tests/`, run with `node tests/run.js`; outputs compared with `tests/
 | layout | Board notes become items through the board-follower; drag persists; no horizontal overflow at phone, tablet, desktop; no page errors. |
 | board-tools | Presence label; group create and drag; tidy as hierarchy; comments and badge; Navigator filter; rule reordering; page, container and per-page views. |
 | features | Nested groups and drag into a group; side bar filter and Focus; For you and Other workspaces in the Navigator; spatial placement, swap and pin; resolving a comment thread; linking a Claude artifact; phone layout and drawer. |
+| box-edit | Snap to a neighbour's edge and Ctrl to place freely; edge resize keeps the other side automatic; double-click an edge fits; inline edit grows the box and restores the set size; Option+Shift copy with link back; item size survives a move; table headers with no rows, Add row, reorder, Hide and Undo, Option-drag a row out to the Board; Kanban drag between columns. |
 | navlayout | Always-on tree and orientation-aware layout (stream B). |
 | routing | Back and Forward through views, pages, the selected element and workspace changes; a deep link opens the named page. |
 | sharing | Old data moves to private storage; sharing one element makes a stub and moves it; unsharing removes both; sharing and unsharing a whole workspace; a shared copy saves a sync from its owner, acknowledges it and drops what the source removed. |
+| workspaces | Split a page (with its container, note, placed item and comment) into a new workspace, with a crossing relationship brought along and one dropped; merge another workspace in, flagging a look-alike item and adding a .Plan row; Undo restores every record exactly after each. |
 | rulefix | Rule check finding, Fix adds the workspace rule after the first rule involved and a Proposed `.Plan` row, and shows Fixed. |
 
 Manual, in the real runtime (at each release): AI calls (search, verify, review, rule check, @Claude), live embeds, presence with a second person, private storage and the shared copy (checked once on 20 December 2026 with test pages: private write and read work, listing other people's storage is refused, an embedded copy saves what it is sent and acknowledges it), Back and Forward inside the Claude frame.

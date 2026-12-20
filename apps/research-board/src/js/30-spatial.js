@@ -8,12 +8,13 @@ function spNorm(its,f){var out={};if(SPCAT[f]){var cats=SPCAT[f]();its.forEach(f
  its.forEach(function(i){var v=spVal(i,f);out[i.id]=v==null?null:0.06+0.88*(v-lo)/(hi-lo)});
  var fmt=function(v){return f==='links'?String(Math.round(v)):new Date(v).toLocaleDateString([],{year:'numeric',month:'short',day:'numeric'})};
  return {pos:out,ticks:[0,0.5,1].map(function(t){return {at:0.06+0.88*t,label:vs.length?fmt(lo+t*(hi-lo)):''}}),cat:false}}
-function spOpts(c){return Object.assign({x:'kind',y:'status',swap:false,flipX:false,flipY:false,zoom:1},c.sp||{})}
+function spOpts(c){var o=Object.assign({x:'kind',y:'status',swap:false,flipX:false,flipY:false,zoom:1},c.sp||{});if(o.swap){var x=o.x;o.x=o.y;o.y=x;o.swap=false}return o}
 function spSet(c,o){var sp=Object.assign(spOpts(c),o);return patch('containers',c.id,{sp:sp})}
 function spatialBody(c){
  var o=spOpts(c),its=itemsIn({cid:c.id,filter:c.filter||{},view:true}),pins=c.pins||{};
  var fx=o.swap?o.y:o.x,fy=o.swap?o.x:o.y,ax=spNorm(its,fx),ay=spNorm(its,fy);
  var W=Math.round(Math.max(760,its.length*60)*o.zoom),H=Math.round(Math.max(480,its.length*30)*o.zoom),PL=110,PB=44,BW=150,BH=40;
+ Object.keys(pins).forEach(function(k){var q=pins[k];if(its.some(function(i){return i.id===k})){W=Math.max(W,Math.round(q.x*o.zoom)+BW+20);H=Math.max(H,Math.round(q.y*o.zoom)+BH+PB+10)}});
  var px=function(v){v=o.flipX?1-v:v;return PL+v*(W-PL-BW-10)},py=function(v){v=o.flipY?v:1-v;return 10+v*(H-PB-BH-20)};
  var svg=s('svg',{class:'board spatial',width:W,height:H,viewBox:'0 0 '+W+' '+H,role:'img','aria-label':'Spatial view: '+SPF[fx]+' across, '+SPF[fy]+' up. Drag a box to pin it.'});
  var gl=s('g',{class:'axes'});
@@ -31,16 +32,16 @@ function spatialBody(c){
   g._p={x:x,y:y,i:i};ng.append(g)});
  svg.append(ng);
  var drag=null;
- svg.addEventListener('pointerdown',function(e){var g=e.target.closest('.drag');if(!g)return;var p=svgPt(svg,e);drag={g:g,dx:p.x-g._p.x,dy:p.y-g._p.y,moved:false};S.dragging=true;svg.setPointerCapture(e.pointerId)});
- svg.addEventListener('pointermove',function(e){if(!drag)return;var p=svgPt(svg,e);drag.x=Math.max(0,p.x-drag.dx);drag.y=Math.max(0,p.y-drag.dy);if(Math.abs(drag.x-drag.g._p.x)+Math.abs(drag.y-drag.g._p.y)>3)drag.moved=true;drag.g.setAttribute('transform','translate('+drag.x+' '+drag.y+')')});
- svg.addEventListener('pointerup',function(){if(!drag)return;var d=drag;drag=null;S.dragging=false;var it=d.g._p.i;
+ svg.addEventListener('pointerdown',function(e){var g=e.target.closest('.drag');if(!g)return;var p=svgPt(svg,e);drag={g:g,dx:p.x-g._p.x,dy:p.y-g._p.y,moved:false,tol:SNAP*svgScale(svg),oth:[].slice.call(ng.children).filter(function(x){return x!==g}).map(function(x){return {x:x._p.x,y:x._p.y,w:BW,h:BH}})};S.dragging=true;svg.setPointerCapture(e.pointerId)});
+ svg.addEventListener('pointermove',function(e){if(!drag)return;var p=svgPt(svg,e);var md=dragMode(e),res=snapRect({x:p.x-drag.dx,y:p.y-drag.dy,w:BW,h:BH},md==='free'?[]:drag.oth,'all',drag.tol);drag.x=Math.max(0,res.r.x);drag.y=Math.max(0,res.r.y);drawGuides(svg,res.guides);dragHint(e,md==='free'?'free':'Pin here',md==='free'?'':'snaps to neighbours \u00b7 '+KEYN.free+' place exactly');if(Math.abs(drag.x-drag.g._p.x)+Math.abs(drag.y-drag.g._p.y)>3)drag.moved=true;drag.g.setAttribute('transform','translate('+drag.x+' '+drag.y+')')});
+ svg.addEventListener('pointerup',function(){if(!drag)return;var d=drag;drag=null;S.dragging=false;clearGuides(svg);dragHint(null);var it=d.g._p.i;
   if(!d.moved){spPinForm(c,it);return}
   var np=Object.assign({},pins);np[it.id]={x:Math.round(d.x/o.zoom),y:Math.round(d.y/o.zoom)};patch('containers',c.id,{pins:np}).then(function(){bev('You pinned "'+it.name+'" by hand in spatial container "'+c.name+'"')}).catch(handleErr)});
  var sel=function(lbl,val,fn){var x=h('select',{'aria-label':lbl},Object.keys(SPF).map(function(k){return h('option',{value:k,text:SPF[k],selected:k===val})}));x.addEventListener('change',function(){fn(x.value)});return h('label',{class:'small'},lbl+' ',x)};
  var npins=Object.keys(pins).filter(function(k){return its.some(function(i){return i.id===k})}).length;
  return h('div',null,
   h('div',{class:'row'},sel('Across',o.x,function(v){spSet(c,{x:v}).catch(handleErr)}),sel('Up',o.y,function(v){spSet(c,{y:v}).catch(handleErr)}),
-   btn('\u21c4 Swap axes',guard(function(){return spSet(c,{swap:!o.swap})})),btn('\u2194 Flip across',guard(function(){return spSet(c,{flipX:!o.flipX})})),btn('\u2195 Flip up',guard(function(){return spSet(c,{flipY:!o.flipY})})),
+   btn('\u21c4 Swap axes',guard(function(){return spSet(c,{x:o.y,y:o.x,swap:false})})),btn('\u2194 Flip across',guard(function(){return spSet(c,{flipX:!o.flipX})})),btn('\u2195 Flip up',guard(function(){return spSet(c,{flipY:!o.flipY})})),
    btn('\u2212',guard(function(){return spSet(c,{zoom:Math.max(0.5,+(o.zoom-0.25).toFixed(2))})})),h('span',{class:'small mute',text:Math.round(o.zoom*100)+'%'}),btn('+',guard(function(){return spSet(c,{zoom:Math.min(2.5,+(o.zoom+0.25).toFixed(2))})})),
    npins?btn('Release all pins ('+npins+')',guard(function(){return patch('containers',c.id,{pins:{}})})):null),
   h('p',{class:'small mute',text:'Boxes sit where the rules put them. Drag one to pin it by hand (fixed); click it to release the pin (adjustable again).'}),

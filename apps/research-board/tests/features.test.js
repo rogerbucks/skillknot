@@ -31,7 +31,7 @@ const {chromium}=require('./pw');const fs=require('fs');
  await p.screenshot({path:OUT+'/spatial.png'});
  // comments resolve + mention
  await p.goto('file://'+OUT+'/index.html#map');await p.waitForTimeout(400);await p.fill('#sideq','');await p.uncheck('#sidefocus');
- await p.waitForSelector('g.nd[data-id="i3"]');await p.waitForTimeout(300);const n=await (await p.$('g.nd[data-id="i3"]')).boundingBox();await p.mouse.click(n.x+30,n.y+20);await p.waitForTimeout(300);
+ await p.waitForSelector('g.nd[data-id="i3"]');await p.waitForTimeout(300);await p.evaluate(()=>document.querySelector('g.nd[data-id="i3"]').scrollIntoView({block:'center'}));const n=await (await p.$('g.nd[data-id="i3"]')).boundingBox();await p.mouse.click(n.x+30,n.y+20);await p.waitForTimeout(600);
  const hasCm=await p.$('dialog .cmbox');console.log('item dialog has comments',!!hasCm);
  if(hasCm){await p.click('dialog button:text-is("Resolve thread")');await p.waitForTimeout(500);console.log('resolved',await p.evaluate(()=>__store.comments.c1.resolved));}
  await p.keyboard.press('Escape');
