@@ -7,11 +7,11 @@
 | Board | Interactive canvas (section 6). |
 | Pages | Page tree, page form, each page's containers with a per-page "Show as" view choice. |
 | Containers | Every container, its kind, what it holds, the pages that show it, and its visibility. |
-| Master data | One table per item kind; edit, verify, confirm. Each row shows the definition and other names. The Data model panel lists kinds, verbs and match strengths; a workspace adds its own kinds (plural name, unique reference letter, meaning) and verbs (reverse, meaning, same-kind rule; order words refused), and removes its own when nothing uses them. Defaults cannot be removed. |
+| Master data | One table per item kind; edit, verify, confirm. Each row shows the definition and other names. The Data model panel lists kinds, verbs and match strengths; a workspace adds its own kinds (plural name, unique reference letter, meaning) and verbs (reverse, meaning, same-kind rule; order words refused), and removes its own when nothing uses them. A custom verb's reverse is listed too, marked as its reverse. Defaults cannot be removed. Singular and plural names of a kind count as the same kind. |
 | Research | Question queue (orange, cap 12), run one or all (4 at a time), sources, linked artifacts. |
 | Ask Claude | Chat with tools (section 10), plus autopilot. |
 | Review | Gate checks, adversarial review with tests. |
-| Outputs | Audiences for this workspace (add your own or from executive, practitioner and auditor presets) and the writing made for each. Writing uses only Master data in the audience's scope and keeps trust labels. An output is out of date when an item or link in its scope changed, was added or removed since it was written, or its audience changed; it shows why. Rebuild rewrites only out-of-date outputs. |
+| Outputs | Audiences for this workspace (add your own or from executive, practitioner and auditor presets) and the writing made for each. Writing uses only Master data in the audience's scope and keeps trust labels. An output is out of date when an item or link in its scope changed, was added or removed since it was written, or its audience changed (name, detail, tone, scope or publishable); it shows why. Publishable is a label on the audience and its outputs; Copy works for every output. Rebuild rewrites only out-of-date outputs. |
 | .Plan | The work queue; table and Kanban. |
 | .Rules | Standard rules plus workspace rules, reading order, contradiction check, one-click fix. |
 | How it works | The full standard, searchable. |

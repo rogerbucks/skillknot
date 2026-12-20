@@ -5,7 +5,7 @@ const {chromium}=require('./pw');const fs=require('fs');
  await p.goto('file://'+OUT+'/index.html#claude');
  await p.evaluate(()=>{const S=__store;S.items.i3={topic:'t1',kind:'document',ref:'D1',name:'Fluff policy',status:'not checked'};__emit('items')});
  await p.waitForTimeout(600);
- await p.fill('#chatIn','model check');await p.click('#chatSend');await p.waitForTimeout(1200);
+ await p.fill('#chatIn','model check');await p.click('#chatSend');await p.waitForFunction(()=>window.__lastReply,null,{timeout:8000}).catch(()=>{});
  console.log('tools offered',JSON.stringify(await p.evaluate(()=>__calls[__calls.length-1].tools.filter(t=>/model|standard/.test(t)))));
  console.log('reply',await p.evaluate(()=>window.__lastReply));
  console.log('relations',JSON.stringify(await p.evaluate(()=>Object.values(__store.relations||{}).map(r=>[r.label,r.status,r.strength||'',r.by||'',r.why||'',r.sourceUrl||''].join(':')))));

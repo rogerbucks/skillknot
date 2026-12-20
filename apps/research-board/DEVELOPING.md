@@ -30,8 +30,8 @@ The app ships as one file, `app/index.html`, because a Claude artifact is one pa
 | 33 sharing | Private storage per person, the Share dialog, moving old shared data, and the shared copy for named people. |
 | 35 workspaces | Split part of a workspace into a new one, merge workspaces, with preview and Undo (stream F). |
 | 36 model | The data model as data: kinds, verbs with meanings and inverses, mapping strengths, the get_model tool and relationship warnings (stream O). |
-| 38 outputs | Audiences per workspace and the Outputs view: writing per audience, built-from tracking, stale badges, rebuild only what is stale (stream O). |
 | 37 box edit | Box sizes, snap magnets, resize, fit to content, inline editing, drag modifier keys, Undo toasts, table, list and Kanban editing (stream D). |
+| 38 outputs | Audiences per workspace and the Outputs view: writing per audience, built-from tracking, stale badges, rebuild only what is stale (stream O). |
 | 90 shell | Start-up, routing (hash: `view-t<topic>-p<page>-s<selected>`, so Back and Forward work), header wiring. |
 
 ## Working in parallel
