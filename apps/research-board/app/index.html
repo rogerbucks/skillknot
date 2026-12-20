@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
-<title>Research board app</title>
+<title>ThoughtKnot</title>
 <meta name="claude:search" content="A working research app that follows a research whiteboard standard. You keep master data with trust labels (official, my link, not checked), draw relationship maps, run a capped queue of research questions with web search, check facts, run a review, and track a plan. Also called a research tracker, evidence register or knowledge map builder.">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
@@ -255,7 +255,7 @@ dialog.wide{width:min(1000px,94vw)}.embedbox{min-height:60vh}
 </style>
 
 <header class="top">
- <button class="btn small" id="sideToggle" type="button" aria-label="Show or hide the navigator">☰</button> <span class="brand">Research board</span>
+ <button class="btn small" id="sideToggle" type="button" aria-label="Show or hide the navigator">☰</button> <span class="brand">ThoughtKnot</span>
  <select id="topicSel" aria-label="Topic"></select>
  <button class="btn" id="newTopic" type="button">New topic</button>
  <span class="sp"></span>
@@ -1681,7 +1681,7 @@ function shareDialog(){
  box.append(h('h3',{text:'Share with named people'}));
  box.append(h('p',{class:'small',text:'Inside one app everyone it is shared with sees the shared area. To share with chosen people only, use a separate copy of this app: ask Claude to create one for this workspace, share that copy from claude.ai with the people you choose, then paste its link here. This app sends the workspace to the copy whenever you press Send.'}));
  var inst=(T.instance&&T.instance.url)||'',inp=h('input',{id:'f_inst',type:'url',placeholder:'https://claude.ai/artifact/…'});inp.value=inst;
- var req='Please create a shared instance of my research board app for the workspace "'+T.name+'": a copy of the app with the same code and capabilities, an empty database, titled "Research board - '+T.name+' (shared)". Send me its link.';
+ var req='Please create a shared instance of my ThoughtKnot app for the workspace "'+T.name+'": a copy of the app with the same code and capabilities, an empty database, titled "ThoughtKnot - '+T.name+' (shared)". Send me its link.';
  box.append(h('div',{class:'fld'},h('label',{for:'f_inst',text:'Link to the shared copy'}),inp),
   h('div',{class:'frow'},h('button',{class:'btn',type:'button',onclick:function(){try{navigator.clipboard.writeText(req).then(function(){toast('Request copied: paste it to Claude.')},function(){toast(req)})}catch(e){toast(req)}},text:'Copy the request for Claude'}),
    h('button',{class:'btn',type:'button',onclick:guard(function(){var u=inp.value.trim();if(u&&!/^https:\/\/claude\.ai\//.test(u))throw new Error('Paste a claude.ai artifact link.');return patch('topics',T.id,{instance:u?{url:u,at:now()}:null}).then(function(){toast(u?'Shared copy linked.':'Link removed.')})}),text:'Save link'}),
@@ -2223,7 +2223,7 @@ function draw(){
  if(S.view==='nav'&&ae&&ae.id==='navq')return;
  if(ae&&ae.id==='sideq'&&S.view!=='map'&&S.view!=='pages'){drawSide();return}
  var y=window.scrollY,root=$('#view');root.replaceChildren(VIEWS[S.view]());window.scrollTo(0,y);
- document.title='Research board app';drawSide();
+ document.title='ThoughtKnot';drawSide();
  if(S.loaded.topics)syncHash();S.fromHash=false;
 }
 $('#topicSel').addEventListener('change',function(e){S.topicId=e.target.value;S.focus='';S.sel='';S.page='';save();render()});

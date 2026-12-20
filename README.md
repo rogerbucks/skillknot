@@ -80,7 +80,7 @@ so you can install only the ones you want.
 
 ### Apps
 
-- **Research board app** ([apps/research-board](apps/research-board/README.md)): a working app
+- **ThoughtKnot, the research board app** ([apps/research-board](apps/research-board/README.md)): a working app
   for the research whiteboard standard, with the standard itself and the generator that draws the
   whiteboard from it. A CI check fails when the app or the board falls out of step with the
   standard. **Built for Claude artifacts**

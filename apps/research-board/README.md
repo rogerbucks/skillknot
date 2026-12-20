@@ -1,4 +1,6 @@
-# Research board app
+# ThoughtKnot (research board app)
+
+ThoughtKnot is this app's product name. What the earlier ThoughtKnot taught it is in [THOUGHTKNOT-LESSONS.md](THOUGHTKNOT-LESSONS.md).
 
 A single-file Claude artifact that runs the research whiteboard standard as a working app, instead of a canvas that has to be hand-built and hand-checked.
 
