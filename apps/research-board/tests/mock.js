@@ -19,5 +19,6 @@ window.__calls=[];
   if(tools.get_model&&/model check/.test(txt))return Promise.all([tools.get_model.execute({}),tools.add_relationship.execute({from:'NIST CSF',label:'supersedes',to:'Fluff policy'}),tools.add_relationship.execute({from:'NIST CSF',label:'maps to',to:'Fluff policy'})]).then(function(r){var m=JSON.parse(r[0]);return {text:'kinds '+m.kinds.length+'; verbs '+m.verbs.length+'; strengths '+m.mappingStrengths.map(function(x){return x.id}).join(',')+' | '+r[1]+' | '+r[2]}});
   return Promise.resolve({text:'Nothing to add.'})};
  var user={id:function(){return Promise.resolve('u1')},profiles:function(ids){var o={};ids.forEach(function(i){o[i]={name:i==='u2'?'Sam':'Alex'}});return Promise.resolve(o)}};
- window.claude={use:function(n){return Promise.resolve(n==='db'?db:(n==='user'?user:sample))}};
+ window.__saved=[];var downloads={save:function(r){window.__saved.push({filename:r.filename,data:String(r.data)});return Promise.resolve({status:'saved'})}};
+ window.claude={use:function(n){return Promise.resolve(n==='db'?db:(n==='user'?user:(n==='downloads'?downloads:sample)))}};
 })();

@@ -6,7 +6,7 @@ VIEWS.overview=function(){
  var st=stats(),g=gate(),w=T.w5||{},rl=lastReview();
  var root=h('div',{class:'stack'});
  root.append(h('section',{class:'card'},
-  h('div',{class:'hero'},h('h1',{text:T.name}),h('span',{class:'pill '+(g.ready?'ok':'bad'),text:g.ready?'Ready to share':'Not ready to share'}),h('span',{class:'sp'}),btn('Edit topic',editTopic),btn('Copy report',showReport)),
+  h('div',{class:'hero'},h('h1',{text:T.name}),h('span',{class:'pill '+(g.ready?'ok':'bad'),text:g.ready?'Ready to share':'Not ready to share'}),h('span',{class:'sp'}),btn('Edit topic',editTopic),btn('Copy report',showReport),btn('Export',function(){exportDialog()})),
   h('p',{class:'sowhat',text:countLine()+(g.ready?'. Every gate check passes.':'. '+g.fails.length+' gate check'+(g.fails.length>1?'s':'')+' to fix before sharing.')}),
   h('div',{style:'margin:12px 0 6px'},statusBar(st)),legend()));
  root.append(sec('Research loop',loopSvg({open:openQs().length,found:Q.filter(function(q){return q.state==='answered'&&q.fstatus!=='official'}).length,off:st.off})));

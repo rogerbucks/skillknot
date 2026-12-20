@@ -8,6 +8,7 @@ Automated (`tests/`, run with `node tests/run.js`; outputs compared with `tests/
 | board-tools | Presence label; group create and drag; tidy as hierarchy; comments and badge; Navigator filter; rule reordering; page, container and per-page views. |
 | features | Nested groups and drag into a group; side bar filter and Focus; For you and Other workspaces in the Navigator; spatial placement, swap and pin; resolving a comment thread; linking a Claude artifact; phone layout and drawer. |
 | navlayout | Always-on tree and orientation-aware layout (stream B). |
+| export | Workspace export to Markdown, HTML and CSV leaves out .Plan and internal pages, escapes Markdown pipes and HTML, quotes CSV per RFC 4180, shows versions once; page export; copy box. |
 | rulefix | Rule check finding, Fix adds the workspace rule after the first rule involved and a Proposed `.Plan` row, and shows Fixed. |
 
 Manual, in the real runtime (at each release): AI calls (search, verify, review, rule check, @Claude), live embeds, presence with a second person.
