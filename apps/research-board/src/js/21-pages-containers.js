@@ -67,7 +67,7 @@ VIEWS.pages=function(){
  var root=h('div',{class:'stack'});
  root.append(sec('Pages',h('p',{class:'sowhat',text:'Pages are your threads of thought. Each page shows containers (boards, tables, lists, a Kanban), and a container can appear on several pages without copying anything.'}),
   PG.length?h('ul',{class:'tree'},pageTree('',0)):h('p',{class:'empty',text:'No pages yet. Start a thread of thought.'}),
-  h('div',{class:'row'},h('button',{class:'btn primary',type:'button',onclick:function(){pageForm()},text:'New page'}),pg?h('button',{class:'btn',type:'button',onclick:function(){pageForm(pg)},text:'Rename or move this page'}):null,pg?h('button',{class:'btn',type:'button',onclick:function(){exportDialog({kind:'page',id:pg.id})},text:'Export page'}):null)));
+  h('div',{class:'row'},h('button',{class:'btn primary',type:'button',onclick:function(){pageForm()},text:'New page'}),pg?h('button',{class:'btn',type:'button',onclick:function(){pageForm(pg)},text:'Rename or move this page'}):null,pg?h('button',{class:'btn',type:'button',onclick:function(){exportDialog({kind:'page',id:pg.id})},text:'Export page'}):null,pg?h('button',{class:'btn',type:'button',onclick:function(){searchFrom('tree',pg.id)},text:'Search this page'}):null)));
  if(pg){
   var ids=pg.containers||[],avail=allCs().filter(function(c){return ids.indexOf(c.id)<0});
   var addSel=h('select',{'aria-label':'Show a container on this page'},h('option',{value:'',text:'Show an existing container\u2026'}),avail.map(function(c){return h('option',{value:c.id,text:c.name})}));

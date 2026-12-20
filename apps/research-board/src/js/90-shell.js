@@ -42,7 +42,7 @@ function draw(){
  var sig=S.topics.map(function(t){return t.id+t.name}).join('|')+'|'+S.topicId;
  if(sig!==S.hsig){S.hsig=sig;var sel=$('#topicSel');sel.replaceChildren.apply(sel,S.topics.slice().sort(function(a,b){return (a.createdAt||0)-(b.createdAt||0)}).map(function(t){return h('option',{value:t.id,text:t.name})}));sel.value=S.topicId||'';sel.disabled=!S.topics.length}
  var fails=T?checks().filter(function(c){return c.block&&!c.ok}).length:0,oq=T?openQs().length:0;
- var labels={overview:'Overview',nav:'Navigator',map:'Board',pages:'Pages',containers:'Containers',data:'Master data',feeds:'Data sources',research:'Research',claude:'Ask Claude',review:'Review',outputs:'Outputs',plan:'.Plan',decisions:'Decisions',rules:'.Rules',how:'How it works',settings:'Settings',docs:'App docs'};
+ var labels={overview:'Overview',nav:'Navigator',map:'Board',pages:'Pages',containers:'Containers',data:'Master data',feeds:'Data sources',research:'Research',claude:'Ask Claude',review:'Review',outputs:'Outputs',plan:'.Plan',decisions:'Decisions',rules:'.Rules',how:'How it works',settings:'Settings',docs:'App docs',search:'Search'};
  var tabs=$('#tabs');tabs.replaceChildren.apply(tabs,VIEWNAMES.map(function(v){
   var b=v==='research'&&oq?h('span',{class:'bd',text:oq}):(v==='review'&&fails?h('span',{class:'bd red',text:fails}):(v==='plan'&&P.length?h('span',{class:'bd',text:P.length}):null));
   return h('a',{href:'#'+v,'aria-current':S.view===v?'page':null},labels[v],b)}));
@@ -55,6 +55,7 @@ function draw(){
  beat();var hn=$('#hereNow');if(hn){var hp=hereNow();hn.textContent=hp.length?'Here now: '+hp.map(function(p){return S.names[p.id]||'Someone'}).join(', '):''}
  if(S.view==='claude'&&ae&&ae.id==='chatIn')return;
  if(S.view==='nav'&&ae&&ae.id==='navq')return;
+ if(S.view==='search'&&ae&&ae.id==='srchq')return;
  if(ae&&ae.id==='sideq'&&S.view!=='map'&&S.view!=='pages'){drawSide();return}
  var y=window.scrollY,root=$('#view');root.replaceChildren(VIEWS[S.view]());window.scrollTo(0,y);
  document.title='ThoughtKnot';drawSide();
