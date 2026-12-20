@@ -190,6 +190,16 @@ svg .bedge{cursor:pointer}
 .mm .mmvp{fill:none;stroke:var(--accent);stroke-width:12}
 svg .msel rect{stroke-width:3;stroke:var(--accent);stroke-dasharray:6 3}
 @media (max-width:700px){.mmwrap{display:none}}
+svg .grp rect{fill:var(--neu);fill-opacity:.45;stroke:var(--mute);stroke-width:1.4;stroke-dasharray:8 4}
+svg .grp.sel rect{stroke:var(--accent);stroke-width:2.4}
+svg .cmb rect{fill:var(--accent)}svg .cmb text{fill:var(--bg)}
+.cmbox{margin-top:12px;border-top:1px solid var(--line);padding-top:8px}.cmbox h3{font-size:14px;margin:0 0 6px}
+.cms{display:flex;flex-direction:column;gap:6px;max-height:220px;overflow:auto;margin-bottom:6px}.cm{background:var(--neu);border-radius:8px;padding:6px 8px;font-size:13.5px}
+.linkbtn{background:none;border:0;color:var(--link);cursor:pointer;padding:0}
+.outline{padding-left:18px}.outline ul{padding-left:18px}
+.navl{list-style:none;padding:0;margin:0}.navl li{padding:3px 0}
+#navq{width:100%;padding:8px 10px;font-size:15px}
+.gview .svgwrap svg{min-width:0}
 </style>
 
 <header class="top">
@@ -197,7 +207,7 @@ svg .msel rect{stroke-width:3;stroke:var(--accent);stroke-dasharray:6 3}
  <select id="topicSel" aria-label="Topic"></select>
  <button class="btn" id="newTopic" type="button">New topic</button>
  <span class="sp"></span>
- <span class="mute small" id="saveState"></span>
+ <span class="mute small" id="hereNow"></span> <span class="mute small" id="saveState"></span>
 </header>
 <nav class="tabs" id="tabs" aria-label="Views"></nav>
 <main>
@@ -220,7 +230,7 @@ function h(tag,attrs){
  for(var i=2;i<arguments.length;i++){var c=arguments[i];if(Array.isArray(c))c.forEach(function(x){add(e,x)});else add(e,c);}
  return e;
 }
-function add(e,c){if(c==null||c===false)return;e.append(c.nodeType?c:document.createTextNode(String(c)))}
+function add(e,c){if(c==null||c===false)return;if(Array.isArray(c)){c.forEach(function(x){add(e,x)});return}e.append(c.nodeType?c:document.createTextNode(String(c)))}
 var NS='http://www.w3.org/2000/svg';
 function s(tag,attrs){
  var e=document.createElementNS(NS,tag);
@@ -247,7 +257,7 @@ var RULES=[
  [7,'Medium','Use the subject\'s own vocabulary.','\u00a78','manual','The review prompt asks the reviewer to look for it.'],
  [8,'Medium','No arrows or numbers implying order unless the source defines one.','\u00a74','enforced','A check flags order words on relationship labels. The map has no numbering.'],
  [9,'Medium','Keep the top-down structure.','\u00a72','built','Overview first, then map, data and research.'],
- [10,'Medium','Add every new page to all top bars and the drill-down cards.','\u00a73','notneeded','Navigation is generated.'],
+ [10,'Medium','Add every new page to the navigation and drill-down cards of every page that may show it: an internal page appears only in internal navigation and on the root\'s list of internal pages.','\u00a73','notneeded','Navigation is generated.'],
  [11,'Medium','Page links only.','\u00a73','notneeded','Views route by hash. There are no element anchors.'],
  [12,'Medium','Keep the colour meanings.','\u00a75','built','Green official, blue my link, orange not checked or to do, purple governance. One legend.'],
  [13,'Medium','Plain English, scannable, executive level.','\u00a70','manual','The review prompt asks for it, and research answers are capped at 60 words.'],
@@ -261,17 +271,17 @@ var RULES=[
  [21,'High','Fan independent research out to sub-agents; never let two of them write to the board.','\u00a717','built','Questions search in parallel, four at a time. Only the page writes to the database.'],
  [22,'Medium','Cheap model for sweeps, strong model for verification, review and synthesis.','\u00a717','built','Sweeps run on the default tier. Verification and review run on the complex tier. The quick tier is too weak for research, so it is unused.'],
  [23,'Medium','One idea per element. No long-form prose on a board.','\u00a712','built','Data lives in fields, one record per idea.'],
- [24,'High','Visibility is set per page, not per element. A page is publishable or internal, and everything on it inherits that. A container shown on several pages takes the visibility of the most public one.','\u00a718','partial','Everything is private to you. Copy report leaves out Plan, Rules and Review. There is no per-page access control.']
+ [24,'High','Visibility is set per page, not per element. A page is publishable or internal. Anything shown on a publishable page is publishable, even if it is also shown on an internal page; only what appears on internal pages alone is internal.','\u00a718','partial','Everything is private to you. Copy report leaves out Plan, Rules and Review. There is no per-page access control.']
 ];
 var KINDS=[['document','Documents and standards','D'],['framework','Frameworks and sources','F'],['term','Terms','T']];
 var VERBS=['contains','maps to','implements','supersedes','depends on','references','is part of'];
 var ORDER_WORDS=/\b(then|next|before|after|step|first|second|third|phase|precedes|followed)\b/i;
-var VIEWNAMES=['overview','map','pages','containers','data','research','claude','review','plan','rules','how'];
+var VIEWNAMES=['overview','nav','map','pages','containers','data','research','claude','review','plan','rules','how'];
 
 /* ---------- state ---------- */
-var S={db:null,sample:null,limits:null,topics:[],items:[],rels:[],qs:[],plans:[],srcs:[],revs:[],els:[],lay:[],pgs:[],cns:[],page:'',bev:[],feed:[],wseen:0,watch:(function(){try{return localStorage.getItem('rb.watch')!=='0'}catch(e){return true}})(),tmpPos:{},resv:{},multi:[],undo:null,fit:(window.innerWidth<700),sel:'',from:'',connect:false,topicId:null,view:'overview',running:{},loaded:{},hsig:'',raf:0,focus:'',dbNull:false,slow:false};
-var T,I,R,Q,P,SR,RV,EL,LY,PG,CN;
-var COLL={topics:'topics',items:'items',rels:'relations',qs:'questions',plans:'plans',srcs:'sources',revs:'reviews',els:'boardels',lay:'layout',pgs:'pages',cns:'containers'};
+var S={db:null,sample:null,limits:null,topics:[],items:[],rels:[],qs:[],plans:[],srcs:[],revs:[],els:[],lay:[],pgs:[],cns:[],cms:[],page:'',me:'',names:{},pres:[],navq:'',bev:[],feed:[],wseen:0,watch:(function(){try{return localStorage.getItem('rb.watch')!=='0'}catch(e){return true}})(),tmpPos:{},resv:{},multi:[],undo:null,fit:(window.innerWidth<700),sel:'',from:'',connect:false,topicId:null,view:'overview',running:{},loaded:{},hsig:'',raf:0,focus:'',dbNull:false,slow:false};
+var T,I,R,Q,P,SR,RV,EL,LY,PG,CN,CM;
+var COLL={topics:'topics',items:'items',rels:'relations',qs:'questions',plans:'plans',srcs:'sources',revs:'reviews',els:'boardels',lay:'layout',pgs:'pages',cns:'containers',cms:'comments'};
 var toastT;
 function toast(m){var t=$('#toast');t.textContent=m;clearTimeout(toastT);toastT=setTimeout(function(){t.textContent=''},5000)}
 function now(){return Date.now()}
@@ -445,7 +455,7 @@ function mapSvg(items,rels){
  var W=190,H=56,GY=22,GX=150,M=24,pos={};
  cols.forEach(function(k,ci){items.filter(function(i){return i.kind===k}).forEach(function(it,ri){pos[it.id]={x:M+ci*(W+GX),y:M+ri*(H+GY),ci:ci}})});
  var maxRows=Math.max.apply(null,cols.map(function(k){return items.filter(function(i){return i.kind===k}).length}).concat([1]));
- var width=Math.max(480,M*2+cols.length*W+(cols.length-1)*GX),height=M*2+maxRows*H+(maxRows-1)*GY;
+ var width=Math.max(480,M*2+cols.length*W+(cols.length-1)*GX+130),height=M*2+maxRows*H+(maxRows-1)*GY;
  var edges=[],labs=[];
  rels.forEach(function(r){
   var a=pos[r.from],b=pos[r.to];if(!a||!b)return;
@@ -458,7 +468,7 @@ function mapSvg(items,rels){
  });
  var nodes=items.map(function(it){var p=pos[it.id],st={'official':'ok','my link':'link'}[it.status]||'todo';
   return s('g',{class:'nd '+st},s('rect',{x:p.x,y:p.y,width:W,height:H,rx:10}),s('text',{x:p.x+12,y:p.y+24,'font-size':13,'font-weight':600},trunc(it.name,24)),s('text',{class:'code',x:p.x+12,y:p.y+43,'font-size':11.5},trunc((it.code||it.kind)+(it.version?'  v'+it.version:''),28)),it.key?s('text',{x:p.x+W-18,y:p.y+22,'font-size':14},'\u2605'):null)});
- return h('div',{class:'svgwrap'},s('svg',{viewBox:'0 0 '+width+' '+height,role:'img','aria-label':'Relationship map'},
+ return h('div',{class:'svgwrap'},s('svg',{viewBox:'0 0 '+width+' '+height,style:'max-width:'+width+'px',role:'img','aria-label':'Relationship map'},
   s('defs',null,s('marker',{id:'ah2',viewBox:'0 0 10 10',refX:9,refY:5,markerWidth:7,markerHeight:7,orient:'auto-start-reverse'},s('path',{class:'ah',d:'M0 0 L10 5 L0 10 z'}))),
   edges.map(function(e){e.setAttribute('marker-end','url(#ah2)');return e}),nodes,labs));
 }
@@ -475,7 +485,7 @@ VIEWS.overview=function(){
  if(!T){return h('div',{class:'stack'},
   sec('Start a research topic',h('p',{text:'One app for the whole research whiteboard standard: facts with trust labels, a relationship map, a capped research queue, a review and a plan.'}),loopSvg(null),
    h('div',{class:'row'},h('button',{class:'btn primary',type:'button',onclick:newTopic,text:'Start a topic'}),h('button',{class:'btn',type:'button',onclick:guard(exampleTopic),text:'Try an example topic'}))),
-  sec('Read first',h('p',{text:'This app follows research whiteboard standard version 2026-12-20.5. Open "How it works" for the standard laid out, and ".Rules" for the 24 rules and how this app enforces each.'})))}
+  sec('Read first',h('p',{text:'This app follows research whiteboard standard version 2026-12-20.6. Open "How it works" for the standard laid out, and ".Rules" for the 24 rules and how this app enforces each.'})))}
  var st=stats(),g=gate(),w=T.w5||{},rl=lastReview();
  var root=h('div',{class:'stack'});
  root.append(h('section',{class:'card'},
@@ -637,7 +647,7 @@ function boardJson(){
   items:I.map(function(i){return {ref:i.ref,kind:i.kind,name:i.name,code:i.code,owner:i.owner,version:i.version,asOf:i.asOf,status:i.status,impact:i.impact,mySuggestion:!!i.own,key:!!i.key,sourceLink:i.url||'',note:i.note||''}}),
   relationships:R.map(function(r){var a=itemById(r.from),b=itemById(r.to);return {from:a?a.name:'?',label:r.label,to:b?b.name:'?',status:r.status}}),
   openQuestions:openQs().map(function(q){return q.text}),
-  findings:Q.filter(function(q){return q.state==='answered'}).map(function(q){return {question:q.text,finding:(q.result||{}).finding,status:q.fstatus}}),board:boardState()});
+  findings:Q.filter(function(q){return q.state==='answered'}).map(function(q){return {question:q.text,finding:(q.result||{}).finding,status:q.fstatus}}),board:boardState(),comments:CM.map(function(x){var it=itemById(x.target),n=EL.find(function(e){return e.id===x.target}),c=cById(x.target);return {on:it?it.name:(n?(n.type==='group'?'group '+n.label:'note '+n.id):(c?'container '+c.name:'?')),by:x.by==='claude'?'Claude':whoName(x.uid),text:x.text}})});
 }
 function runReview(){
  var body=h('div',null,h('p',{class:'mute',text:'The reviewer is reading the board. This can take a minute.'}));modal('Review running',body);
@@ -681,6 +691,7 @@ VIEWS.rules=function(){
  var cnt={};RULES.forEach(function(r){cnt[r[4]]=(cnt[r[4]]||0)+1});
  root.append(sec('.Rules',h('div',{class:'row'},Object.keys(ENF).map(function(k){return cnt[k]?h('span',{class:'pill '+ENF[k][0],text:ENF[k][1]+' '+cnt[k]}):null})),
   h('p',{class:'sowhat',text:'The 24 standing rules from the standard, with what the app does about each. "Enforced" means the app blocks or flags it.'})));
+ var rtool=rulesTools();if(rtool)root.append(rtool);
  root.append(sec('Standard rules',tbl(['#','Priority','Rule','Standard','In this app'],RULES.map(function(r){return h('tr',null,td(h('span',{class:'mono',text:r[0]})),td(h('span',{class:'pill '+(r[1]==='High'?'bad':(r[1]==='Medium'?'todo':'link')),text:r[1]})),td(r[2]),td(h('span',{class:'mono',text:r[3]})),td(h('span',{class:'pill '+ENF[r[4]][0],text:ENF[r[4]][1]}),h('div',{class:'small mute',text:r[5]})))}))));
  if(T){
   var own=T.rules||[],rev=T.reviewers||[];
@@ -706,8 +717,8 @@ VIEWS.how=function(){
   d('Cheap and strong models',h('p',{text:'Sweeps run on the default tier. Verifying a fact and the adversarial review run on the complex tier. The quick tier is too weak for research and is not used. Nothing a model returns reaches Official without your click.'})),
   d('Review and the gate',h('p',{text:'Local checks run instantly: unchecked High-impact items, incomplete official items, stale as-of date, queue cap, order words, broken relationships, and whether a review is newer than your last change. The review itself is a hostile pass whose findings must carry a test. Findings without a test are labelled opinion.'})),
   d('Visibility',h('p',{text:'Everything is private to you. Copy report includes the Overview, Master data, relationships, findings and sources. It leaves out .Plan, .Rules and Review. There is no per-page access control, so anything that must not leave should not be put in the app.'}))));
- root.append(sec('What changed from the whiteboard version (standard 2026-12-20.5)',tbl(['Whiteboard rule','In the app'],[
-  ['Claims, ifVersion, 50-op limit, order array','Gone. The database handles writes.'],['Top bars, minimap, drill-down cards, page links (\u00a73)','Gone. Tabs are generated from the page list, so they cannot fall out of step.'],['Count line, as-of line, source list','Computed from the data, so they cannot go stale.'],['Visual check, geometry check, measuring text, no truncation (\u00a76, \u00a79)','Mostly gone. Layout is automatic and text wraps instead of being cut. Look at the Map after renaming many items.'],['Sub-agent fan-out','Parallel searches, four at a time, written by one page.'],['Whiteboard diagrams','The Board draws items and relationships from the data. Your notes, links and positions are kept exactly where you put them.'],['Pages, containers and elements (\u00a719)','Pages are threads of thought. Containers (boards, tables, lists, a Kanban) can sit on several pages. Views hold no data, so a fact is never copied.'],['Hand edits not reaching Claude','Claude follows the Board: each change you make is sent to it, and it turns notes into items and questions beside them.']].map(function(r){return h('tr',null,td(r[0]),td(r[1]))}))));
+ root.append(sec('What changed from the whiteboard version (standard 2026-12-20.6)',tbl(['Whiteboard rule','In the app'],[
+  ['Claims, ifVersion, 50-op limit, order array','Gone. The database handles writes.'],['Top bars, minimap, drill-down cards, page links (\u00a73)','Gone. Tabs are generated from the page list, so they cannot fall out of step.'],['Count line, as-of line, source list','Computed from the data, so they cannot go stale.'],['Visual check, geometry check, measuring text, no truncation (\u00a76, \u00a79)','Mostly gone. Layout is automatic and text wraps instead of being cut. Look at the Map after renaming many items.'],['Sub-agent fan-out','Parallel searches, four at a time, written by one page.'],['Whiteboard diagrams','The Board draws items and relationships from the data. Your notes, links and positions are kept exactly where you put them.'],['Pages, containers and elements (\u00a719)','Pages are threads of thought. Containers (boards, tables, lists, a Kanban) can sit on several pages. Views hold no data, so a fact is never copied.'],['Working together','Share the app with colleagues: Contributors can edit, everyone sees who else is here, and notes and comments show who wrote them.'],['Hand edits not reaching Claude','Claude follows the Board: each change you make is sent to it, and it turns notes into items and questions beside them.']].map(function(r){return h('tr',null,td(r[0]),td(r[1]))}))));
  root.append(sec('Assumptions and limits',h('ul',null,
   h('li',{text:'Search finds pages. It cannot open a link you give it. So the app proposes the owner\'s source and you confirm it. A chat session that can fetch pages is still the stronger check for legal or compliance use.'}),
   h('li',{text:'The as-of date is stale after '+FRESH_DAYS+' days. That is this app\'s default; the standard only says current.'}),
@@ -815,6 +826,7 @@ var MAIN={cid:'main',filter:{}};
 function boxOf(id,c){
  c=c||MAIN;var it=itemById(id);if(it){var l=layOf(id,c)||S.tmpPos[lkey(id,c)]||{x:24,y:24};return {x:l.x,y:l.y,w:NW,h:NH,kind:'item',o:it}}
  var n=EL.find(function(e){return e.id===id&&e.type==='note'});if(n)return {x:n.x,y:n.y,w:TW,h:noteH(n),kind:'note',o:n};
+ var gr=EL.find(function(e){return e.id===id&&e.type==='group'});if(gr)return groupBox(gr,c);
  return null;
 }
 function freeSlot(taken,near){
@@ -848,11 +860,14 @@ function boardSvg(c){
  c=c||MAIN;placeItems(c);
  var boxes=[],maxX=900,maxY=520,inb={};
  itemsIn(c).forEach(function(it){inb[it.id]=1;boxes.push(boxOf(it.id,c))});EL.forEach(function(e){if(e.type==='note'&&inC(e,c)){inb[e.id]=1;boxes.push(boxOf(e.id,c))}});
+ if(!boxes.length)maxY=240;
  boxes.forEach(function(b){maxX=Math.max(maxX,b.x+b.w+320);maxY=Math.max(maxY,b.y+b.h+220)});
  var vb='0 0 '+maxX+' '+maxY;
  if(S.fit&&boxes.length){var x0=1e9,y0=1e9,x1=0,y1=0;boxes.forEach(function(q){x0=Math.min(x0,q.x);y0=Math.min(y0,q.y);x1=Math.max(x1,q.x+q.w);y1=Math.max(y1,q.y+q.h)});x0=Math.max(0,x0-16);y0=Math.max(0,y0-16);vb=x0+' '+y0+' '+Math.max(380,x1-x0+16)+' '+(y1-y0+140)}
  var svg=s('svg',{class:'board',width:maxX,height:maxY,viewBox:vb,role:'img','aria-label':'Research board. Double-click to add a note. Drag anything to move it.'});
  svg.append(s('defs',null,s('marker',{id:'ahb',viewBox:'0 0 10 10',refX:9,refY:5,markerWidth:7,markerHeight:7,orient:'auto-start-reverse'},s('path',{class:'ah',d:'M0 0 L10 5 L0 10 z'}))));
+ var gl=s('g',null);svg.append(gl);
+ groupsIn(c).forEach(function(gr){var gb=groupBox(gr,c);if(!gb)return;gl.append(s('g',{class:'grp drag'+(S.sel===gr.id?' sel':''),'data-id':gr.id,transform:'translate('+gb.x+' '+gb.y+')'},s('rect',{x:0,y:0,width:gb.w,height:gb.h,rx:12}),s('text',{x:12,y:20,'font-size':12.5,'font-weight':600},trunc(gr.label,40)),cmBadge(gr.id,gb.w)))});
  var eg=s('g',null);svg.append(eg);
  R.forEach(function(r){if(!inb[r.from]||!inb[r.to])return;var a=boxOf(r.from,c),b=boxOf(r.to,c);if(a&&b&&a.kind==='item'&&b.kind==='item')eg.append(edgeEl(a,b,r.label,r.status==='official'?'':'dash','r:'+r.id))});
  EL.forEach(function(e){if(e.type!=='link'||!inb[e.from]||!inb[e.to])return;var a=boxOf(e.from,c),b=boxOf(e.to,c);if(a&&b){var g=edgeEl(a,b,e.label,'dot'+(S.sel==='l:'+e.id?' sel':''),'l:'+e.id);g.addEventListener('click',function(ev){ev.stopPropagation();S.sel='l:'+e.id;render()});eg.append(g)}});
@@ -861,24 +876,25 @@ function boardSvg(c){
   if(b.kind==='item'){var it=b.o,st={'official':'ok','my link':'link'}[it.status]||'todo';
    g=s('g',{class:'nd drag '+st+selc,'data-id':id,transform:'translate('+b.x+' '+b.y+')'},s('rect',{x:0,y:0,width:NW,height:NH,rx:10}),
     s('text',{x:12,y:24,'font-size':13,'font-weight':600},trunc(it.name,24)),s('text',{class:'code',x:12,y:43,'font-size':11.5},trunc((it.code||it.kind)+(it.version?'  v'+it.version:''),28)),
-    it.key?s('text',{x:NW-18,y:22,'font-size':14},'\u2605'):null,s('title',null,nameCode(it)+' \u00b7 '+(it.status||'not checked')));
+    it.key?s('text',{x:NW-18,y:22,'font-size':14},'\u2605'):null,cmBadge(id,NW),s('title',null,nameCode(it)+' \u00b7 '+(it.status||'not checked')));
   }else{var n=b.o,L=wrapText(n.text,26,8);
    g=s('g',{class:'note drag '+(n.by==='claude'?'cl':'me')+selc,'data-id':id,transform:'translate('+b.x+' '+b.y+')'},s('rect',{x:0,y:0,width:TW,height:b.h,rx:6}),
-    s('text',{class:'code',x:10,y:16,'font-size':10.5},n.by==='claude'?'Claude':(n.itemId?'You \u2192 item':'You')),
-    L.map(function(l,k){return s('text',{x:10,y:34+k*17,'font-size':13},l)}));
+    s('text',{class:'code',x:10,y:16,'font-size':10.5},(n.by==='claude'?'Claude':whoName(n.uid))+(n.itemId?' \u2192 item':'')),
+    L.map(function(l,k){return s('text',{x:10,y:34+k*17,'font-size':13},l)}),cmBadge(id,TW));
   }
   svg.append(g);
  });
  var drag=null;
  svg.addEventListener('pointerdown',function(e){
   var g=e.target.closest('.drag');if(!g)return;var id=g.getAttribute('data-id'),b=boxOf(id,c),p=svgPt(svg,e);
-  drag={id:id,g:g,dx:p.x-b.x,dy:p.y-b.y,x:b.x,y:b.y,moved:false};S.dragging=true;svg.setPointerCapture(e.pointerId);
+  drag={id:id,g:g,dx:p.x-b.x,dy:p.y-b.y,x:b.x,y:b.y,moved:false};if(b.kind==='group')drag.mem=(b.o.members||[]).map(function(m){var mb=boxOf(m,c),mg=svg.querySelector('.drag[data-id="'+m+'"]');return mb&&mg?{id:m,kind:mb.kind,x:mb.x,y:mb.y,g:mg}:null}).filter(Boolean);S.dragging=true;svg.setPointerCapture(e.pointerId);
  });
- svg.addEventListener('pointermove',function(e){if(!drag)return;var p=svgPt(svg,e),x=Math.max(0,Math.round(p.x-drag.dx)),y=Math.max(0,Math.round(p.y-drag.dy));if(Math.abs(x-drag.x)+Math.abs(y-drag.y)>3)drag.moved=true;drag.nx=x;drag.ny=y;drag.g.setAttribute('transform','translate('+x+' '+y+')')});
+ svg.addEventListener('pointermove',function(e){if(!drag)return;var p=svgPt(svg,e),x=Math.max(0,Math.round(p.x-drag.dx)),y=Math.max(0,Math.round(p.y-drag.dy));if(Math.abs(x-drag.x)+Math.abs(y-drag.y)>3)drag.moved=true;drag.nx=x;drag.ny=y;drag.g.setAttribute('transform','translate('+x+' '+y+')');if(drag.mem)drag.mem.forEach(function(m){m.g.setAttribute('transform','translate('+(m.x+x-drag.x)+' '+(m.y+y-drag.y)+')')})});
  svg.addEventListener('pointerup',function(e){
   if(!drag)return;var d=drag;drag=null;S.dragging=false;if(d.moved)S.skipClick=true;
   if(!d.moved){S.skipClick=true;if(e.shiftKey||e.metaKey||e.ctrlKey){var mi=S.multi.indexOf(d.id);if(mi>=0)S.multi.splice(mi,1);else S.multi.push(d.id);render();return}clickBox(d.id,c);return}
   var b=boxOf(d.id,c);
+  if(b.kind==='group'){Promise.all((d.mem||[]).map(function(m){return moveBox(m.id,m.kind,Math.max(0,m.x+d.nx-d.x),Math.max(0,m.y+d.ny-d.y),c)})).catch(handleErr);render();return}
   if(b.kind==='item'){var k=lkey(d.id,c);S.tmpPos[k]={x:d.nx,y:d.ny};put('layout',k,{topic:T.id,item:d.id,container:c.cid,x:d.nx,y:d.ny,by:'you'}).catch(handleErr)}
   else patch('boardels',d.id,{x:d.nx,y:d.ny}).catch(handleErr);
   render();
@@ -886,9 +902,10 @@ function boardSvg(c){
  svg.addEventListener('pointercancel',function(){drag=null;S.dragging=false;render()});
  svg.addEventListener('click',function(e){if(S.skipClick){S.skipClick=false;return}if(!e.target.closest('.drag')&&!e.target.closest('.bedge')&&(S.sel||S.from||S.multi.length)){S.sel='';S.from='';S.multi=[];render()}});
  svg.addEventListener('dblclick',function(e){if(e.target.closest('.drag')||e.target.closest('.bedge'))return;var p=svgPt(svg,e);noteForm(null,Math.round(p.x-TW/2),Math.round(p.y-20),c)});
- var wrap=h('div',{class:'boardwrap'+(S.fit?' fit':'')},svg);return h('div',{class:'bstage'},wrap,S.fit?null:miniMap(wrap,svg,c));
+ var wrap=h('div',{class:'boardwrap'+(S.fit?' fit':'')},svg);return h('div',{class:'bstage'},wrap,S.fit||!boxes.length?null:miniMap(wrap,svg,c));
 }
 function clickBox(id,c){
+ var gb=EL.find(function(e){return e.id===id&&e.type==='group'});if(gb){if(!S.connect){S.sel=id;render();groupForm(gb)}return}
  if(S.connect){
   if(!S.from){S.from=id;render();return}
   if(S.from===id){S.from='';render();return}
@@ -896,16 +913,16 @@ function clickBox(id,c){
  }
  S.sel=id;render();
  var b=boxOf(id,c);if(!b)return;
- if(b.kind==='note')noteForm(b.o,0,0,c);else {var it=b.o;modal(nameCode(it),h('div',null,h('p',null,pill(it.status),' ',it.kind+(it.owner?' \u00b7 '+it.owner:'')+(it.version?' \u00b7 v'+it.version:'')),it.note?h('p',{text:it.note}):null,h('div',{class:'frow'},h('button',{class:'btn',type:'button',onclick:function(){dlg.close()},text:'Close'}),h('button',{class:'btn primary',type:'button',onclick:function(){dlg.close();itemForm(it)},text:'Edit item'}))))}
+ if(b.kind==='note')noteForm(b.o,0,0,c);else {var it=b.o;modal(nameCode(it),h('div',null,h('p',null,pill(it.status),' ',it.kind+(it.owner?' \u00b7 '+it.owner:'')+(it.version?' \u00b7 v'+it.version:'')),it.note?h('p',{text:it.note}):null,commentsUI(it.id,it.name),h('div',{class:'frow'},h('button',{class:'btn',type:'button',onclick:function(){dlg.close()},text:'Close'}),h('button',{class:'btn primary',type:'button',onclick:function(){dlg.close();itemForm(it)},text:'Edit item'}))))}
 }
 function noteForm(n,x,y,c){
  c=c||MAIN;
  var f=formEl([{id:'text',label:'Note',type:'textarea',rows:4,value:n?n.text:'',placeholder:'An idea, a lead, a question, a source to chase. Claude reads it as soon as you save.'}],n?'Save':'Add note',function(v){
   if(!v.text)throw new Error('Write something first.');
   if(n){if(v.text===n.text)return;return patch('boardels',n.id,{text:v.text}).then(function(){bev('You edited a note: "'+trunc(v.text,140)+'" (note '+n.id+')')})}
-  var id=uid();return put('boardels',id,{topic:T.id,type:'note',container:c.cid,text:v.text,x:Math.max(0,x||40),y:Math.max(0,y||40),by:'you',createdAt:now()}).then(function(){bev('You added a note'+(c.cid!=='main'?' on board "'+cName(c.cid)+'"':'')+': "'+trunc(v.text,140)+'" (note '+id+')')});
+  var id=uid();return put('boardels',id,{topic:T.id,type:'note',container:c.cid,uid:S.me||'',text:v.text,x:Math.max(0,x||40),y:Math.max(0,y||40),by:'you',createdAt:now()}).then(function(){bev('You added a note'+(c.cid!=='main'?' on board "'+cName(c.cid)+'"':'')+': "'+trunc(v.text,140)+'" (note '+id+')')});
  });
- modal(n?'Note':'New note',h('div',null,f,n?h('div',{class:'frow',style:'margin-top:8px'},h('button',{class:'btn danger small',type:'button',onclick:function(){dlg.close();askConfirm('Delete note','Remove this note and its links from the board?','Delete',function(){return delNote(n)})},text:'Delete note'})):null));
+ modal(n?'Note':'New note',h('div',null,f,n?commentsUI(n.id,'note'):null,n?h('div',{class:'frow',style:'margin-top:8px'},h('button',{class:'btn danger small',type:'button',onclick:function(){dlg.close();askConfirm('Delete note','Remove this note and its links from the board?','Delete',function(){return delNote(n)})},text:'Delete note'})):null));
  var t=dlg.querySelector('textarea');if(t)t.focus();
 }
 function delNote(n){var ls=EL.filter(function(e){return e.type==='link'&&(e.from===n.id||e.to===n.id)});return Promise.all(ls.map(function(l){return del('boardels',l.id)})).then(function(){return del('boardels',n.id)}).then(function(){S.sel='';bev('You deleted a note: "'+trunc(n.text,100)+'"')})}
@@ -918,9 +935,9 @@ function linkForm(a,b,c){
   return put('boardels',uid(),{topic:T.id,type:'link',container:c.cid,from:a,to:b,label:v.label,by:'you',createdAt:now()}).then(function(){bev('You linked '+nm(A)+' to '+nm(B)+(v.label?' ('+v.label+')':''))});
  });
 }
-function boardState(){return {notes:EL.filter(function(e){return e.type==='note'}).map(function(n){return {id:n.id,board:cName(n.container||'main'),by:n.by,text:n.text,becameItem:n.itemId?(itemById(n.itemId)||{}).name||null:null}}),
+function boardState(){return {notes:EL.filter(function(e){return e.type==='note'}).map(function(n){return {id:n.id,board:cName(n.container||'main'),by:n.by,text:n.text,becameItems:(n.itemIds||(n.itemId?[n.itemId]:[])).map(function(x){return (itemById(x)||{}).name}).filter(Boolean)}}),
  links:EL.filter(function(e){return e.type==='link'}).map(function(l){var f=function(id){var it=itemById(id);if(it)return it.name;var b=boxOf(id,{cid:(EL.find(function(e){return e.id===id})||{}).container||'main',filter:{}});return b?(b.kind==='item'?b.o.name:'note '+id):'?'};return {from:f(l.from),to:f(l.to),label:l.label||''}})}}
-var WATCH_PRE='You are watching a research board while the person works on it. You see the board and what they just changed. Your job: keep up with them. If a note names a document, framework, standard or term, turn it into a master data item with derive_item (it lands as not checked and stays next to their note). If a note asks or implies a question worth researching, add it with add_question. If two items they linked should be a relationship, add_relationship. Use add_note only for a short, useful remark placed beside the element it is about. Never move, edit or delete what the person made, and never claim anything is official. Do nothing if nothing useful follows. Reply in one or two plain sentences saying what you did, or "Nothing to add."';
+var WATCH_PRE='You are watching a research board while the person works on it. You see the board and what they just changed. Your job: keep up with them. If a note names a document, framework, standard or term, turn it into a master data item with derive_item (it lands as not checked and stays next to their note). Fill version, code and owner only with what the note itself says; leave them blank rather than guess, because a guessed version reads as fact. If a note asks or implies a question worth researching, add it with add_question. If two items they linked should be a relationship, add_relationship. Use add_note only for a short, useful remark placed beside the element it is about. Never move, edit or delete what the person made, and never claim anything is official. Do nothing if nothing useful follows. Reply in one or two plain sentences saying what you did, or "Nothing to add."';
 function watchTools(){
  var base=chatTools().filter(function(t){return ['get_board','add_question','add_relationship'].indexOf(t.name)>=0});
  return base.concat([
@@ -940,7 +957,7 @@ function deriveItem(a){
  var c={cid:n.container||'main',filter:{}},nb=boxOf(n.id,c),p=freeSlot(allBoxes(null,c),nb),lk=lkey(id,c);S.tmpPos[lk]=p;reserve(c,p,NW,NH);
  return put('layout',lk,{topic:T.id,item:id,container:c.cid,x:p.x,y:p.y,by:'claude'}).then(function(){
   return put('items',id,{topic:T.id,kind:k,ref:pre+num,name:str(a.name),code:str(a.code),owner:str(a.owner),version:str(a.version),asOf:'',url:'',impact:'Medium',status:'not checked',key:false,own:false,note:str(a.note)||'From your board note.',fromNote:n.id,createdAt:now()})})
- .then(function(){return patch('boardels',n.id,{itemId:id})})
+ .then(function(){return patch('boardels',n.id,{itemId:n.itemId||id,itemIds:(n.itemIds||(n.itemId?[n.itemId]:[])).concat([id])})})
  .then(function(){return put('boardels',uid(),{topic:T.id,type:'link',container:c.cid,from:n.id,to:id,label:'became',by:'claude',createdAt:now()})})
  .then(function(){return 'added "'+a.name+'" as not checked, beside the note'});
 }
@@ -957,7 +974,7 @@ function watchRun(){
 function trackChanges(){
  if(!T)return;
  var key=T.id;if(S.trackTopic!==key){S.trackTopic=key;S.seenI={};S.seenR={};I.forEach(function(i){S.seenI[i.id]=1});R.forEach(function(r){S.seenR[r.id]=1});return}
- I.forEach(function(i){if(!S.seenI[i.id]){S.seenI[i.id]=1;if(!i.fromNote&&!/assistant/.test(i.note||''))bev('An item was added: '+nameCode(i)+' ('+i.kind+', '+i.status+')')}});
+ I.forEach(function(i){if(!S.seenI[i.id]){S.seenI[i.id]=1;if(!hereNow().length&&!i.fromNote&&!/assistant/.test(i.note||''))bev('An item was added: '+nameCode(i)+' ('+i.kind+', '+i.status+')')}});
  R.forEach(function(r){if(!S.seenR[r.id]){S.seenR[r.id]=1}});
 }
 VIEWS.map=function(){
@@ -1058,8 +1075,9 @@ VIEWS.pages=function(){
   addSel.addEventListener('change',function(){if(addSel.value)guard(showOn)(pg,addSel.value)});
   root.append(h('div',{class:'row'},h('h2',{text:pg.name,style:'margin:0'}),/^\./.test(pg.name)?pill('my link'):null,h('span',{class:'sp'}),addSel,h('button',{class:'btn',type:'button',onclick:function(){cForm(null,pg)},text:'New container'})));
   ids.forEach(function(cid){var c=cById(cid);if(!c)return;
+   var vsel=h('select',{'aria-label':'Show as','class':'small'},viewsFor(c).map(function(v){return h('option',{value:v,text:'Show as: '+VIEWKINDS[v]})}));vsel.value=viewOf(pg,c);vsel.addEventListener('change',function(){var vs=Object.assign({},pg.views||{});vs[cid]=vsel.value;patch('pages',pg.id,{views:vs}).catch(handleErr)});
    root.append(sec(c.name,h('div',{class:'row small mute',style:'margin-bottom:8px'},(c.kind==='board'?'Board, owns its notes':CKINDS.filter(function(k){return k[0]===c.kind})[0][1])+(pagesShowing(cid).length>1?' \u00b7 also on '+pagesShowing(cid).filter(function(p){return p.id!==pg.id}).map(function(p){return p.name}).join(', '):''),h('span',{class:'sp'}),
-     c.builtin?null:btn('Edit',function(){cForm(c)}),btn('Hide from page',function(){patch('pages',pg.id,{containers:ids.filter(function(x){return x!==cid})}).catch(handleErr)})),cBody(c)));
+     vsel,btn('Comments ('+cmFor(c.id).length+')',function(){modal(c.name,commentsUI(c.id,'container "'+c.name+'"'))}),c.builtin?null:btn('Edit',function(){cForm(c)}),btn('Hide from page',function(){patch('pages',pg.id,{containers:ids.filter(function(x){return x!==cid})}).catch(handleErr)})),renderView(c,viewOf(pg,c))));
   });
   if(!ids.length)root.append(h('p',{class:'empty',text:'This page shows no containers yet.'}));
  }
@@ -1086,7 +1104,7 @@ function miniMap(wrap,svg,c){
  var vp=s('rect',{class:'mmvp',x:0,y:0,width:10,height:10,rx:2});
  var m=s('svg',{class:'mm',width:MW,height:MH,viewBox:'0 0 '+W+' '+H,role:'img','aria-label':'Minimap. Click to jump.'},s('rect',{x:0,y:0,width:W,height:H,class:'mmbg'}),
   boardBoxes(c).map(function(b){var st=b.kind==='note'?'note':({'official':'ok','my link':'link'}[b.o.status]||'todo');return s('rect',{class:'mmb '+st,x:b.x,y:b.y,width:b.w,height:b.h,rx:6})}),vp);
- function upd(){vp.setAttribute('x',wrap.scrollLeft);vp.setAttribute('y',wrap.scrollTop);vp.setAttribute('width',Math.min(W,wrap.clientWidth));vp.setAttribute('height',Math.min(H,wrap.clientHeight))}
+ var tries=0;function upd(){if(!wrap.clientWidth||!wrap.clientHeight){if(tries++<20)requestAnimationFrame(upd);return}vp.setAttribute('x',wrap.scrollLeft);vp.setAttribute('y',wrap.scrollTop);vp.setAttribute('width',Math.min(W,wrap.clientWidth));vp.setAttribute('height',Math.min(H,wrap.clientHeight))}
  wrap.addEventListener('scroll',upd);requestAnimationFrame(upd);
  m.addEventListener('click',function(e){var p=svgPt(m,e);wrap.scrollTo({left:Math.max(0,p.x-wrap.clientWidth/2),top:Math.max(0,p.y-wrap.clientHeight/2)})});
  return h('div',{class:'mmwrap',title:'Minimap: the whole board. The box shows where you are. Click to jump.'},m);
@@ -1101,7 +1119,14 @@ function tidy(c){
  var x0=Math.min.apply(null,sel.map(function(b){return b.x})),y0=Math.min.apply(null,sel.map(function(b){return b.y}));
  var items=sel.filter(function(b){return b.kind==='item'}),notes=sel.filter(function(b){return b.kind==='note'});
  var linkOf=function(nid){var l=EL.find(function(e){return e.type==='link'&&((e.from===nid&&ids[e.to]&&itemById(e.to))||(e.to===nid&&ids[e.from]&&itemById(e.from)))});return l?(l.from===nid?l.to:l.from):(itemById((notes.find(function(n){return n.o.id===nid})||{o:{}}).o.itemId)&&ids[(notes.find(function(n){return n.o.id===nid})).o.itemId]?(notes.find(function(n){return n.o.id===nid})).o.itemId:null)};
- var pos={},col=0,cx=x0;
+ var pos={},col=0,cx=x0,shape='relationships';
+ var par={},sid={};items.forEach(function(b){sid[b.o.id]=1});R.forEach(function(r){if(!sid[r.from]||!sid[r.to])return;var l=(r.label||'').toLowerCase();if(l==='contains')par[r.to]=r.from;else if(l==='is part of')par[r.from]=r.to});
+ var anyRel=R.some(function(r){return sid[r.from]&&sid[r.to]});
+ if(Object.keys(par).length){shape='hierarchy';var lvl={},depth=function(id,k){return par[id]&&k<20?1+depth(par[id],k+1):0};items.forEach(function(b){lvl[b.o.id]=depth(b.o.id,0)});var rowx={},nx=x0;
+  notes.forEach(function(n,j){pos[n.o.id]={x:nx,y:y0+j*(n.h+GY)}});var ix=notes.length?x0+TW+GX*1.5:x0;
+  items.slice().sort(function(a,b){return lvl[a.o.id]-lvl[b.o.id]||a.x-b.x}).forEach(function(b){var L=lvl[b.o.id];rowx[L]=rowx[L]==null?ix:rowx[L];pos[b.o.id]={x:rowx[L],y:y0+L*(NH+70)};rowx[L]+=NW+40})}
+ else if(!anyRel&&items.length>3){shape='comparison';var all2=items.concat(notes),cols=Math.ceil(Math.sqrt(all2.length));all2.forEach(function(b,j){pos[b.o.id]={x:x0+(j%cols)*(NW+40),y:y0+Math.floor(j/cols)*(Math.max(NH,90)+GY)}})}
+ if(shape==='relationships'){
  // free notes (not tied to a selected item) form the first column: the person's thinking reads first
  var free=notes.filter(function(n){return !linkOf(n.o.id)});
  if(free.length){var y=y0;free.forEach(function(n){pos[n.o.id]={x:cx,y:y};y+=n.h+GY});cx+=TW+GX*1.5}
@@ -1110,17 +1135,118 @@ function tidy(c){
    notes.filter(function(n){return linkOf(n.o.id)===b.o.id}).forEach(function(n){pos[n.o.id]={x:cx,y:y};y+=n.h+10});y+=GY-10});
   cx+=NW+GX;
  });
+ }
  // keep the tidied block clear of boxes that were not selected
  var others=all.filter(function(b){return !ids[b.o.id]}),bw=0,bh=0;sel.forEach(function(b){var p=pos[b.o.id];bw=Math.max(bw,p.x+b.w-x0);bh=Math.max(bh,p.y+b.h-y0)});
  var hit=others.some(function(o){return o.x<x0+bw+16&&o.x+o.w+16>x0&&o.y<y0+bh+16&&o.y+o.h+16>y0});
  if(hit){var dy=Math.max.apply(null,others.map(function(o){return o.y+o.h}))+40-y0;Object.keys(pos).forEach(function(id){pos[id].y+=dy})}
  S.undo={c:c,prev:sel.map(function(b){return [b.o.id,b.kind,b.x,b.y]})};
  var jobs=sel.map(function(b){var p=pos[b.o.id];return moveBox(b.o.id,b.kind,p.x,p.y,c)});
- return Promise.all(jobs).then(function(){S.multi=[];toast('Tidied '+sel.length+' boxes.'+(sel.length>9?' That is more than 9 for one picture: consider splitting it onto another page.':''));bev('You tidied '+sel.length+' boxes on the board')});
+ return Promise.all(jobs).then(function(){S.multi=[];toast('Tidied '+sel.length+' boxes as a '+shape+' picture.'+(sel.length>9?' That is more than 9 for one picture: consider splitting it onto another page.':''));bev('You tidied '+sel.length+' boxes on the board')});
 }
 function moveBox(id,kind,x,y,c){x=Math.round(x);y=Math.round(y);if(kind==='item'){var k=lkey(id,c);S.tmpPos[k]={x:x,y:y};return put('layout',k,{topic:T.id,item:id,container:c.cid,x:x,y:y,by:'you'})}return patch('boardels',id,{x:x,y:y})}
 function undoTidy(){var u=S.undo;if(!u)return;S.undo=null;return Promise.all(u.prev.map(function(p){return moveBox(p[0],p[1],p[2],p[3],u.c)})).then(function(){toast('Tidy undone.')})}
-function tidyBar(c){return [h('button',{class:'btn',type:'button',onclick:guard(function(){return tidy(c)}),text:S.multi.length>1?'Tidy '+S.multi.length+' selected':'Tidy up'}),S.undo&&S.undo.c.cid===c.cid?h('button',{class:'btn',type:'button',onclick:guard(undoTidy),text:'Undo tidy'}):null]}
+function tidyBar(c){return [S.multi.length>1?h('button',{class:'btn',type:'button',onclick:function(){groupSel(c)},text:'Group '+S.multi.length+' selected'}):null,h('button',{class:'btn',type:'button',onclick:guard(function(){return tidy(c)}),text:S.multi.length>1?'Tidy '+S.multi.length+' selected':'Tidy up'}),S.undo&&S.undo.c.cid===c.cid?h('button',{class:'btn',type:'button',onclick:guard(undoTidy),text:'Undo tidy'}):null]}
+
+/* ---------- groups ---------- */
+function groupsIn(c){return EL.filter(function(e){return e.type==='group'&&inC(e,c)})}
+function groupBox(g,c){var bs=(g.members||[]).map(function(id){return boxOf(id,c)}).filter(Boolean);if(!bs.length)return null;
+ var x0=Math.min.apply(null,bs.map(function(b){return b.x})),y0=Math.min.apply(null,bs.map(function(b){return b.y})),x1=Math.max.apply(null,bs.map(function(b){return b.x+b.w})),y1=Math.max.apply(null,bs.map(function(b){return b.y+b.h}));
+ return {x:x0-16,y:y0-34,w:x1-x0+32,h:y1-y0+50,kind:'group',o:g}}
+function groupSel(c){openForm('Group '+S.multi.length+' boxes',[{id:'label',label:'Group name',placeholder:'What do these have in common?'}],'Group',function(v){
+ if(!v.label)throw new Error('Name the group.');var m=S.multi.slice();S.multi=[];
+ return put('boardels',uid(),{topic:T.id,type:'group',container:c.cid,label:v.label,members:m,uid:S.me||'',createdAt:now()}).then(function(){bev('You grouped '+m.length+' boxes as "'+v.label+'"')})})}
+function groupForm(g){
+ var f=formEl([{id:'label',label:'Group name',value:g.label}],'Save',function(v){if(!v.label)throw new Error('Name the group.');if(v.label!==g.label)return patch('boardels',g.id,{label:v.label}).then(function(){bev('You renamed a group to "'+v.label+'"')})});
+ modal('Group',h('div',null,f,commentsUI(g.id,'group "'+g.label+'"'),h('div',{class:'frow',style:'margin-top:8px'},h('button',{class:'btn small',type:'button',onclick:function(){dlg.close();del('boardels',g.id).then(function(){bev('You ungrouped "'+g.label+'"')}).catch(handleErr)},text:'Ungroup (keeps the boxes)'}))));
+}
+/* ---------- comments ---------- */
+function cmFor(id){return CM.filter(function(x){return x.target===id}).sort(function(a,b){return (a.createdAt||0)-(b.createdAt||0)})}
+function whoName(id){if(!id||id===S.me)return 'You';return (S.names[id]||'Someone')}
+function commentsUI(target,label){
+ var list=h('div',{class:'cms'}),ta=h('textarea',{rows:2,placeholder:'Add a comment. It stays attached to this '+(label||'element')+' wherever it moves.','aria-label':'Comment'});
+ function fill(){list.replaceChildren.apply(list,cmFor(target).map(function(x){return h('div',{class:'cm'},h('b',{text:(x.by==='claude'?'Claude':whoName(x.uid))+' '}),h('span',{class:'mute small',text:new Date(x.createdAt||0).toLocaleString([],{month:'short',day:'numeric',hour:'2-digit',minute:'2-digit'})}),h('div',{text:x.text}),(x.uid===S.me||!x.uid)&&x.by!=='claude'?h('button',{class:'linkbtn small',type:'button',onclick:function(){del('comments',x.id).then(fill).catch(handleErr)},text:'Delete'}):null)}));if(!list.childNodes.length)list.append(h('p',{class:'mute small',text:'No comments yet.'}))}
+ fill();
+ return h('div',{class:'cmbox'},h('h3',{text:'Comments'}),list,ta,h('div',{class:'frow'},h('button',{class:'btn small primary',type:'button',onclick:function(){var t=ta.value.trim();if(!t)return;ta.value='';put('comments',uid(),{topic:T.id,target:target,text:t,uid:S.me||'',by:'you',createdAt:now()}).then(function(){setTimeout(fill,300);bev('You commented on '+(label||'an element')+': "'+trunc(t,140)+'"')}).catch(handleErr)},text:'Comment'})));
+}
+function cmBadge(id,w){var n=cmFor(id).length;return n?s('g',{class:'cmb'},s('rect',{x:w-34,y:-9,width:30,height:18,rx:9}),s('text',{x:w-19,y:4,'text-anchor':'middle','font-size':11},'\u{1F4AC}'+n)):null}
+/* ---------- per-page views ---------- */
+var VIEWKINDS={board:'Board',table:'Table',list:'List',outline:'Indented list',graph:'Graph',kanban:'Kanban'};
+function viewsFor(c){return c.kind==='kanban'?['kanban','table','list']:['board','table','list','outline','graph']}
+function viewOf(pg,c){var v=(pg&&pg.views||{})[c.id];return viewsFor(c).indexOf(v)>=0?v:(c.kind==='kanban'?'kanban':c.kind)}
+function elemsOf(c){var ctx={cid:c.id,filter:c.filter||{},view:c.kind!=='board'};return {ctx:ctx,items:itemsIn(ctx),notes:c.kind==='board'?EL.filter(function(e){return e.type==='note'&&inC(e,ctx)}):[]}}
+function renderView(c,view){
+ var E=elemsOf(c),ctx=E.ctx;
+ if(c.kind==='kanban'){if(view==='kanban')return cBody(c);
+  var rows=P.slice().sort(function(a,b){return STAGES.indexOf(a.stage||'Backlog')-STAGES.indexOf(b.stage||'Backlog')});
+  if(view==='list')return h('ul',null,rows.map(function(p){return h('li',null,h('b',{text:(p.stage||'Backlog')+': '}),p.action)}));
+  return tbl(['Stage','Priority','Action'],rows.map(function(p){return h('tr',null,td(p.stage||'Backlog'),td(p.pri),td(p.action))}))}
+ if(view==='board')return cBody(Object.assign({},c,{kind:'board'}));
+ var its=E.items,ns=E.notes;
+ if(!its.length&&!ns.length)return h('p',{class:'empty',text:'Nothing here yet.'});
+ if(view==='graph'){var ids={};its.forEach(function(i){ids[i.id]=1});var rs=R.filter(function(r){return ids[r.from]&&ids[r.to]});return its.length?h('div',{class:'gview'},mapSvg(its,rs)):h('p',{class:'empty',text:'No items to draw.'})}
+ if(view==='outline'){
+  return h('ul',{class:'outline'},KINDS.map(function(k){var ki=its.filter(function(i){return i.kind===k[0]});if(!ki.length)return null;
+   return h('li',null,h('b',{text:k[1]}),h('ul',null,ki.map(function(i){var out=R.filter(function(r){return r.from===i.id&&itemById(r.to)}),nn=ns.filter(function(n){return n.itemId===i.id});
+    return h('li',null,nameCode(i),' ',pill(i.status),out.length||nn.length?h('ul',null,out.map(function(r){return h('li',{text:r.label+' \u2192 '+itemById(r.to).name})}),nn.map(function(n){return h('li',{class:'mute',text:'Note: '+n.text})})):null)})))}),
+   ns.filter(function(n){return !n.itemId}).length?h('li',null,h('b',{text:'Notes'}),h('ul',null,ns.filter(function(n){return !n.itemId}).map(function(n){return h('li',{text:n.text})}))):null)}
+ if(view==='list')return h('ul',null,its.map(function(i){return h('li',null,nameCode(i),' ',pill(i.status))}),ns.map(function(n){return h('li',{class:'mute',text:'Note: '+n.text})}));
+ return tbl(['Name','Kind','Status'],its.map(function(i){return h('tr',null,td(nameCode(i)),td(i.kind),td(pill(i.status)))}).concat(ns.map(function(n){return h('tr',null,td(n.text),td('note'),td(''))})));
+}
+/* ---------- navigator ---------- */
+function navMatch(q,t){return !q||String(t||'').toLowerCase().indexOf(q)>=0}
+function pageText(p){return [p.name].concat((p.containers||[]).map(function(cid){var c=cById(cid);if(!c)return '';var E=elemsOf(c);return c.name+' '+E.items.map(function(i){return i.name+' '+(i.code||'')}).join(' ')+' '+E.notes.map(function(n){return n.text}).join(' ')})).join(' ')}
+function openPage(id){S.page=id;go('pages')}
+function openEl(id){var n=EL.find(function(e){return e.id===id});var cid=n?(n.container||'main'):'main';S.sel=id;if(cid==='main'){go('map');return}var ps=pagesShowing(cid);if(ps.length)openPage(ps[0].id);else go('containers')}
+function navResults(q){
+ q=(q||'').trim().toLowerCase();var out=h('div',{class:'stack'});
+ var pgs=PG.filter(function(p){return navMatch(q,pageText(p))});
+ var pub=pgs.filter(function(p){return !/^\./.test(p.name)});
+ var cs=allCs().filter(function(c){return navMatch(q,c.name)||(q&&elemsOf(c).notes.some(function(n){return navMatch(q,n.text)}))});
+ var els=I.filter(function(i){return navMatch(q,i.name+' '+(i.code||'')+' '+(i.note||''))}).map(function(i){return {id:i.id,label:nameCode(i),kind:'item',st:i.status}}).concat(EL.filter(function(e){return e.type==='note'&&navMatch(q,e.text)}).map(function(n){return {id:n.id,label:trunc(n.text,80),kind:'note in '+cName(n.container||'main')}}));
+ var link=function(text,fn){return h('a',{href:'#',onclick:function(e){e.preventDefault();fn()},text:text})};
+ out.append(
+  sec('Workspaces ('+S.topics.length+')',h('ul',{class:'navl'},S.topics.filter(function(t){return navMatch(q,t.name)||!q||t.id===S.topicId}).map(function(t){return h('li',null,t.id===S.topicId?h('b',{text:'\u25cf '+t.name}):link(t.name,function(){S.topicId=t.id;save();render()}))}))),
+  sec('Pages ('+pgs.length+')',pgs.length?h('ul',{class:'navl'},pgs.map(function(p){var depth=0,x=p;while(x&&x.parent&&depth<6){x=PG.find(function(y){return y.id===x.parent});depth++}return h('li',{style:'padding-left:'+depth*14+'px'},link(p.name,function(){openPage(p.id)}),/^\./.test(p.name)?h('span',{class:'mute small',text:'  internal'}):null)})):h('p',{class:'empty',text:'No pages match.'})),
+  sec('Publishable pages ('+pub.length+')',pub.length?h('ul',{class:'navl'},pub.map(function(p){return h('li',null,link(p.name,function(){openPage(p.id)}))})):h('p',{class:'empty',text:'None.'})),
+  sec('Containers ('+cs.length+')',cs.length?h('ul',{class:'navl'},cs.map(function(c){var ps=pagesShowing(c.id);return h('li',null,link(c.name,function(){if(c.id==='main')go('map');else if(ps.length)openPage(ps[0].id);else go('containers')}),h('span',{class:'mute small',text:'  '+(VIEWKINDS[c.kind]||c.kind)+(ps.length?' \u00b7 on '+ps.map(function(p){return p.name}).join(', '):'')}))})):h('p',{class:'empty',text:'None match.'})),
+  sec('Elements ('+els.length+')',els.length?h('ul',{class:'navl'},els.slice(0,200).map(function(e){return h('li',null,link(e.label,function(){openEl(e.id)}),' ',e.st?pill(e.st):h('span',{class:'mute small',text:e.kind}))})):h('p',{class:'empty',text:'None match.'})));
+ return out;
+}
+VIEWS.nav=function(){
+ if(!T)return noTopic();
+ var res=h('div',null,navResults(S.navq));
+ var inp=h('input',{id:'navq',type:'search',placeholder:'Filter: type a word to focus on matching pages, containers and elements',value:S.navq||'','aria-label':'Filter'});
+ inp.addEventListener('input',function(){S.navq=inp.value;res.replaceChildren(navResults(S.navq))});
+ return h('div',{class:'stack'},sec('Navigator',h('p',{class:'sowhat',text:'Everything in one place: workspaces, pages, publishable pages, containers and elements. Type to focus on a set, for example every page that mentions a word.'}),inp),res);
+};
+/* ---------- rules: order and contradiction check ---------- */
+function allRules(){var std=RULES.map(function(r){return {key:'s'+r[0],num:String(r[0]),pri:r[1],text:r[2],src:'Standard'}});var own=(T.rules||[]).map(function(x,i){return {key:'t'+i+':'+x.text.slice(0,20),num:'T'+(i+1),pri:x.pri,text:x.text,src:'This topic'}});
+ var all=std.concat(own),order=(T.ruleOrder||[]).filter(function(k){return all.some(function(r){return r.key===k})});
+ all.forEach(function(r){if(order.indexOf(r.key)<0)order.push(r.key)});return order.map(function(k){return all.find(function(r){return r.key===k})})}
+function moveRule(i,d){var keys=allRules().map(function(r){return r.key}),j=i+d;if(j<0||j>=keys.length)return;var t=keys[i];keys[i]=keys[j];keys[j]=t;return patch('topics',T.id,{ruleOrder:keys})}
+function checkRules(){
+ var rs=allRules(),body=h('div',null,h('p',{class:'mute',text:'Claude is reading every rule, in your order. This takes about a minute.'}));modal('Checking the rules',body);
+ var p='You check a rule set for a research board. Find contradictions (two rules that cannot both be followed), paradoxes, rules that undercut each other, gaps, and order problems (a rule that depends on one listed after it). Every finding must quote the rules involved by number as a test. Without a test, mark kind "opinion". Do not invent problems.\nRules in reading order:\n'+rs.map(function(r){return r.num+' ['+r.pri+', '+r.src+'] '+r.text}).join('\n')+'\nReturn ONLY JSON: {"summary":"one sentence","findings":[{"severity":"High|Medium|Low","rules":["n","n"],"issue":"","test":"","suggestion":"","kind":"finding|opinion"}]}';
+ ask(p,{modelTier:'complex',cache:false}).then(function(r){var d=r.data||{};S.ruleCheck={ts:now(),summary:str(d.summary),findings:arr(d.findings).slice(0,15).map(function(f){return {severity:str(f&&f.severity)||'Medium',rules:arr(f&&f.rules).map(String).join(', '),issue:str(f&&f.issue),test:str(f&&f.test),suggestion:str(f&&f.suggestion),kind:f&&f.kind==='opinion'||!str(f&&f.test)?'opinion':'finding'}}).filter(function(f){return f.issue})};dlg.close();render()})
+ .catch(function(e){body.replaceChildren(h('p',{text:(e&&e.message)||'The check failed.'}));handleErr(e)});
+}
+function rulesTools(){
+ if(!T)return null;var rs=allRules(),rc=S.ruleCheck;
+ return sec('Rule order and checks',h('p',{class:'sowhat',text:'Put the rules in the order you want them read, then have Claude check the whole set for contradictions. Standard rules keep their numbers.'}),
+  h('div',{class:'row'},h('button',{class:'btn primary',type:'button',disabled:!S.sample,onclick:checkRules,text:'Check rules for contradictions'}),T.ruleOrder?btn('Reset to standard order',guard(function(){return patch('topics',T.id,{ruleOrder:null})})):null),
+  rc?h('div',{style:'margin-top:10px'},h('p',{text:rc.summary||''}),rc.findings.length?tbl(['Severity','Rules','Issue','Test','Suggestion',''],rc.findings.map(function(f){return h('tr',null,td(h('span',{class:'pill '+(f.severity==='High'?'bad':'todo'),text:f.severity})),td(f.rules),td(f.issue,f.kind==='opinion'?h('div',{class:'small mute',text:'Opinion: no test given'}):null),td(h('span',{class:'small',text:f.test})),td(f.suggestion),td(btn('Add to .Plan',guard(function(){return put('plans',uid(),{topic:T.id,pri:f.severity==='High'?'High':'Medium',action:'Rules '+f.rules+': '+f.issue,why:f.suggestion,where:'.Rules',when:'',status:'Open',note:'',createdAt:now()}).then(function(){toast('Added to .Plan.')})}))))})):h('p',{class:'mute',text:'No contradictions found.'})):null,
+  h('details',null,h('summary',{text:'Reading order ('+rs.length+' rules)'}),tbl(['','#','Priority','Rule','From'],rs.map(function(r,i){return h('tr',null,td(h('div',{class:'acts'},btn('\u2191',guard(function(){return moveRule(i,-1)})),btn('\u2193',guard(function(){return moveRule(i,1)})))),td(h('span',{class:'mono',text:r.num})),td(r.pri),td(r.text),td(h('span',{class:'small mute',text:r.src})))}))));
+}
+/* ---------- people: presence and names ---------- */
+function startPeople(){
+ var C=window.claude;if(!C||!C.use)return;
+ C.use('user').then(function(u){if(!u)return;S.user=u;return Promise.resolve(u.id()).then(function(id){S.me=id||'';beat();setInterval(beat,60000);if(S.db)S.db.collection('presence').onSnapshot(function(snap){S.pres=snap.docs.map(function(d){return Object.assign({},d.data()||{},{id:d.id})});names();render()},function(){})})}).catch(function(){});
+}
+function beat(){if(!S.db||!S.me)return;var t=now();if(t-(S.lastBeat||0)<20000&&S.lastView===S.view)return;S.lastBeat=t;S.lastView=S.view;S.db.doc('presence/'+S.me).set({topic:S.topicId||'',view:S.view,at:t}).catch(function(){})}
+function names(){if(!S.user||!S.user.profiles)return;var ids={};(S.pres||[]).forEach(function(p){ids[p.id]=1});CM.concat(EL).forEach(function(x){if(x.uid)ids[x.uid]=1});var list=Object.keys(ids).filter(function(i){return !(i in S.names)});if(!list.length)return;
+ Promise.resolve(S.user.profiles(list)).then(function(ps){list.forEach(function(i){S.names[i]=(ps&&ps[i]&&ps[i].name)||''});render()}).catch(function(){})}
+function hereNow(){var t=now();return (S.pres||[]).filter(function(p){return p.id!==S.me&&p.topic===S.topicId&&t-(p.at||0)<150000})}
 
 /* ---------- actions ---------- */
 function newTopic(){
@@ -1142,7 +1268,7 @@ function exampleTopic(){
 }
 function deleteTopic(){
  var id=T.id,jobs=[];
- [['items',I],['relations',R],['questions',Q],['plans',P],['sources',SR],['reviews',RV],['boardels',EL],['layout',LY],['pages',PG],['containers',CN]].forEach(function(p){p[1].forEach(function(o){jobs.push(function(){return del(p[0],o.id)})})});
+ [['items',I],['relations',R],['questions',Q],['plans',P],['sources',SR],['reviews',RV],['boardels',EL],['layout',LY],['pages',PG],['containers',CN],['comments',CM]].forEach(function(p){p[1].forEach(function(o){jobs.push(function(){return del(p[0],o.id)})})});
  return jobs.reduce(function(a,f){return a.then(f)},Promise.resolve()).then(function(){return del('topics',id)}).then(function(){S.topicId=null;save();go('overview')});
 }
 function showReport(){
@@ -1168,7 +1294,7 @@ function pick(){
  if(!S.topicId&&list.length){var sv='';try{sv=localStorage.getItem('rb.topic')||''}catch(e){}S.topicId=list.some(function(t){return t.id===sv})?sv:list.slice().sort(function(a,b){return (a.createdAt||0)-(b.createdAt||0)})[0].id}
  T=list.find(function(t){return t.id===S.topicId})||null;
  function mine(a){return a.filter(function(o){return T&&o.topic===T.id})}
- I=mine(S.items);R=mine(S.rels);Q=mine(S.qs);P=mine(S.plans);SR=mine(S.srcs);RV=mine(S.revs);EL=mine(S.els);LY=mine(S.lay);PG=mine(S.pgs);CN=mine(S.cns);
+ I=mine(S.items);R=mine(S.rels);Q=mine(S.qs);P=mine(S.plans);SR=mine(S.srcs);RV=mine(S.revs);EL=mine(S.els);LY=mine(S.lay);PG=mine(S.pgs);CN=mine(S.cns);CM=mine(S.cms);
 }
 function draw(){
  if(S.dragging)return;
@@ -1177,7 +1303,7 @@ function draw(){
  var sig=S.topics.map(function(t){return t.id+t.name}).join('|')+'|'+S.topicId;
  if(sig!==S.hsig){S.hsig=sig;var sel=$('#topicSel');sel.replaceChildren.apply(sel,S.topics.slice().sort(function(a,b){return (a.createdAt||0)-(b.createdAt||0)}).map(function(t){return h('option',{value:t.id,text:t.name})}));sel.value=S.topicId||'';sel.disabled=!S.topics.length}
  var fails=T?checks().filter(function(c){return c.block&&!c.ok}).length:0,oq=T?openQs().length:0;
- var labels={overview:'Overview',map:'Board',pages:'Pages',containers:'Containers',data:'Master data',research:'Research',claude:'Ask Claude',review:'Review',plan:'.Plan',rules:'.Rules',how:'How it works'};
+ var labels={overview:'Overview',nav:'Navigator',map:'Board',pages:'Pages',containers:'Containers',data:'Master data',research:'Research',claude:'Ask Claude',review:'Review',plan:'.Plan',rules:'.Rules',how:'How it works'};
  var tabs=$('#tabs');tabs.replaceChildren.apply(tabs,VIEWNAMES.map(function(v){
   var b=v==='research'&&oq?h('span',{class:'bd',text:oq}):(v==='review'&&fails?h('span',{class:'bd red',text:fails}):(v==='plan'&&P.length?h('span',{class:'bd',text:P.length}):null));
   return h('a',{href:'#'+v,'aria-current':S.view===v?'page':null},labels[v],b)}));
@@ -1186,7 +1312,9 @@ function draw(){
  else if(S.slow)notes.push('Your data may be out of date: the store has not answered yet.');
  ban.replaceChildren.apply(ban,notes.map(function(n){return h('div',{class:'banner',text:n,style:'margin-bottom:12px'})}));
  var ae=document.activeElement;
+ beat();var hn=$('#hereNow');if(hn){var hp=hereNow();hn.textContent=hp.length?'Here now: '+hp.map(function(p){return S.names[p.id]||'Someone'}).join(', '):''}
  if(S.view==='claude'&&ae&&ae.id==='chatIn')return;
+ if(S.view==='nav'&&ae&&ae.id==='navq')return;
  var y=window.scrollY,root=$('#view');root.replaceChildren(VIEWS[S.view]());window.scrollTo(0,y);
  document.title='Research board app';
 }
@@ -1213,6 +1341,7 @@ function start(prev){
    },function(e){toast('Could not read '+COLL[k]+'.');});
   });
  }).catch(function(){S.dbNull=true;draw()});
+ startPeople();
  C.use('sample').then(function(sm){
   S.sample=sm||null;
   if(sm&&sm.limits){return Promise.resolve(sm.limits()).then(function(l){S.limits=l||{}},function(){S.limits={}})}

@@ -7,7 +7,7 @@ description: "Use when starting or updating a research whiteboard: scope and con
 
 A format standard for research boards, taken from the NIST cybersecurity map build. Apply it to every new research whiteboard and to any update of an existing one. Reader preferences: plain English, short and scannable, executive level, diagrams over tables where relationships matter, who/what/when/where/why/how where they matter. Visual first: every page leads with a picture of the idea (section 12). Research runs as a loop driven by orange questions (section 13), fanned out to sub-agents where that is faster (section 17).
 
-Version 2026-12-20.5, reviewed 20 December 2026. Change this line on every edit, so a board can tell whether it is in step.
+Version 2026-12-20.6, reviewed 20 December 2026. Change this line on every edit, so a board can tell whether it is in step.
 
 ## 0. Scope, conformance and tailoring
 
@@ -120,7 +120,7 @@ A table of standing decisions: number, Priority, Rule, Why, Applies to. High is 
 7. Use the subject's own vocabulary.
 8. No arrows or numbers implying order unless the source defines one.
 9. Keep the top-down structure.
-10. Add every new page to all top bars and the drill-down cards.
+10. Add every new page to the navigation and drill-down cards of every page that may show it: an internal page appears only in internal navigation and on the root's list of internal pages.
 11. Page links only.
 12. Keep the colour meanings.
 13. Plain English, scannable, executive level.
@@ -134,7 +134,7 @@ A table of standing decisions: number, Priority, Rule, Why, Applies to. High is 
 21. Fan independent research out to sub-agents; never let two of them write to the board.
 22. Cheap model for sweeps, strong model for verification, review and synthesis.
 23. One idea per element. No long-form prose on a board.
-24. Visibility is set per page, not per element. A page is publishable or internal, and everything on it inherits that. A container shown on several pages takes the visibility of the most public one.
+24. Visibility is set per page, not per element. A page is publishable or internal. Anything shown on a publishable page is publishable, even if it is also shown on an internal page; only what appears on internal pages alone is internal.
 When a rule changes, edit .Rules first. Read the High rules before any update and run the Low rules after.
 
 ## 9. Visual check

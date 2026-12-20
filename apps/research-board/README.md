@@ -31,11 +31,11 @@ Overview, Map, Master data, Research, Ask Claude, Review, .Plan, .Rules, How it 
 
 - Search finds pages. It cannot open a link you give it, so you confirm the owner's page yourself.
 - Uses the viewer's own Claude limits.
-- Single user. No per-page access control.
+- Several people can work on one topic: the app shows who is here and puts author names on notes and comments. There is no per-page access control.
 
 ## Run it
 
-Publish `app/index.html` as a Claude artifact with capabilities `{"db": {}, "sample": {"webSearch": true}}`.
+Publish `app/index.html` as a Claude artifact with capabilities `{"db": {}, "sample": {"webSearch": true}, "user": {"scopes": ["profile"]}}`.
 
 ## Origin
 

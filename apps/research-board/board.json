@@ -1,5 +1,5 @@
 {
-  "skill_version": "2026-12-20.5",
+  "skill_version": "2026-12-20.6",
   "pages": {
     "p1": {
       "at": 1,
@@ -75,7 +75,7 @@
       "wrap": 900,
       "x": 0,
       "y": 230,
-      "text": "This board represents the skill. Every page except .Plan is rebuilt from the skill's text and never hand-edited, so it cannot drift. .Plan is the board's own and is the priority queue the work runs from.\nRepresents skill version 2026-12-20.5."
+      "text": "This board represents the skill. Every page except .Plan is rebuilt from the skill's text and never hand-edited, so it cannot drift. .Plan is the board's own and is the priority queue the work runs from.\nRepresents skill version 2026-12-20.6."
     },
     "e5": {
       "type": "shape",
@@ -2397,7 +2397,7 @@
           "at": 11,
           "c1": "10",
           "c2": "Medium",
-          "c3": "Add every new page to all top bars and the drill-down cards"
+          "c3": "Add every new page to the navigation and drill-down cards of every page that may show it: an internal page appears only in internal navigation and on the root's list of internal pages"
         },
         "r12": {
           "at": 12,
@@ -2481,7 +2481,7 @@
           "at": 25,
           "c1": "24",
           "c2": "High",
-          "c3": "Visibility is set per page, not per element. A page is publishable or internal, and everything on it inherits that. A container shown on several pages takes the visibility of the most public one"
+          "c3": "Visibility is set per page, not per element. A page is publishable or internal. Anything shown on a publishable page is publishable, even if it is also shown on an internal page; only what appears on internal pages alone is internal"
         }
       },
       "x": 0,
@@ -2718,12 +2718,12 @@
     "e903": {
       "page": "p9",
       "x": 0,
-      "y": 1350
+      "y": 1430
     },
     "e904": {
       "page": "p9",
       "x": 0,
-      "y": 1670
+      "y": 1750
     }
   }
 }
