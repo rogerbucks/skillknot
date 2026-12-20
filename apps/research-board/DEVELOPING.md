@@ -36,8 +36,10 @@ The app ships as one file, `app/index.html`, because a Claude artifact is one pa
 | 39 settings | User, workspace and app settings, presets, the pinned navigator default. |
 | 40 actions | Claude actions. |
 | 41 sources | Data sources (Obsidian vault folders, web pages, connector tools) feeding the workspace, and the shared connector layer that Export's Send to an app uses (streams G and E). |
-| 42-46 (planned) | 42 images (K), 43 comment views (L), 44 search (M), 45 plan anchors (N), 46 app docs (I, built). View-type modules take 50-69. |
+| 44 search | The Search view: whole app, workspace, page, page and subpages, optional linked pages; Exact and Ask Claude modes (stream M). |
+| 42-46 (planned) | 42 images (K), 43 comment views (L), 46 app docs (I, built). View-type modules take 50-69. |
 | 47 capture | Capture a thought by voice (the `dictation` capability) or typing, the Inbox view, the background breakdown queue and its Undo (stream V). |
+| 15 view plan, 45 plan anchors | The .Plan view and its filters; actions attached to places (`plans.at`), badges with open counts and adding an action from a place (stream N). 45 decorates other modules' views by wrapping functions they call by name (commentsUI, cmBadge, rowActs, pageTree, navResults, VIEWS.pages, chatTools), so those files stay untouched; keep those signatures stable. |
 | 90 shell | Start-up, routing (hash: `view-t<topic>-p<page>-s<selected>`, so Back and Forward work), header wiring. |
 
 ## Working in parallel

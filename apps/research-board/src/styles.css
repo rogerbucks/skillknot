@@ -102,3 +102,15 @@ body.no-minimap .mmwrap{display:none}
 .doc pre{white-space:pre-wrap;overflow-x:auto}
 .fbl li.old{opacity:.6}
 .sendl{list-style:none;padding:0;margin:4px 0}.sendl li{margin:4px 0}
+/* search (stream M) */
+.sqbar input[type=search]{flex:1;min-width:0}
+.sqres li{margin:6px 0}
+.sqres mark{background:#fff1a8;color:inherit;padding:0 1px;border-radius:2px}
+/* .Plan anchors (stream N) */
+.pbd{font:500 11px var(--mono);background:var(--todobg);color:var(--todo);border:0;border-radius:10px;padding:1px 7px;cursor:pointer;vertical-align:middle}
+.pbd.zero{background:transparent;color:var(--mute);border:1px solid var(--line)}
+.pbd:focus-visible{outline:2px solid currentColor;outline-offset:2px}
+g.plb rect{fill:var(--todobg);stroke:var(--todo)}
+g.plb text{fill:var(--todo)}
+.planat{margin-top:10px;border-top:1px solid var(--line);padding-top:8px}
+.planf label{display:inline-flex;gap:4px;align-items:center}
