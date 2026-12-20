@@ -28,7 +28,6 @@ jobs:
     permissions:
       contents: read
       pull-requests: write
-      id-token: write
     steps:
       - name: Note the start time
         run: echo "REVIEW_STARTED=$(date -u +%Y-%m-%dT%H:%M:%SZ)" >> "$GITHUB_ENV"
@@ -41,6 +40,9 @@ jobs:
         with:
           anthropic_api_key: ${{ secrets.ANTHROPIC_API_KEY }}
           claude_code_oauth_token: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}
+          # The workflow's own token, not the Claude app's: no OIDC write, and the action then also
+          # reviews pull requests that change this file, which its app token refuses to do.
+          github_token: ${{ github.token }}
           use_sticky_comment: true
           prompt: |
             REPO: ${{ github.repository }}
@@ -83,7 +85,7 @@ jobs:
             # The reviewer sometimes posts its comment but ends before writing the file. Fall back
             # to the verdict line of the reviewer's own comment, posted during this run.
             verdict="$(gh api "repos/$REPO/issues/$PR/comments" --paginate \
-              --jq ".[] | select(.user.login == \"claude[bot]\" and .created_at >= \"$REVIEW_STARTED\") | .body" \
+              --jq ".[] | select((.user.login == \"github-actions[bot]\" or .user.login == \"claude[bot]\") and .created_at >= \"$REVIEW_STARTED\") | .body" \
               | grep -m1 -oE '^\*\*Verdict: (PASS|BLOCK)\*\*' | grep -oE 'PASS|BLOCK' || true)"
           fi
           echo "Verdict: ${verdict:-MISSING}"
