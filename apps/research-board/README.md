@@ -35,24 +35,29 @@ Overview, Map, Master data, Research, Ask Claude, Review, .Plan, .Rules, How it 
 
 ## Run it
 
-Publish `app/index.html` as a Claude artifact with capabilities `{"db": {}, "sample": {"webSearch": true}, "user": {"scopes": ["profile"]}}`.
+Build with `python3 build.py` (see DEVELOPING.md), then publish `app/index.html` as a Claude artifact with capabilities `{"db": {}, "sample": {"webSearch": true}, "user": {"scopes": ["profile"]}}`.
 
 ## Origin
 
-Follows the research whiteboard standard in `standard/SKILL.md` (version 2026-12-20.4). The whiteboard plumbing (claims, `ifVersion`, 50-op limits, top bars, page links, visual overflow checks) is gone. The rules that carry trust (labels, gate, loop, review) are kept and enforced.
+Follows the research whiteboard standard in `standard/SKILL.md`, which states its own version; `rebuild.py --check` fails if the app or board says otherwise. The whiteboard plumbing (claims, `ifVersion`, 50-op limits, top bars, page links, visual overflow checks) is gone. The rules that carry trust (labels, gate, loop, review) are kept and enforced.
 
 ## What lives here
 
 | Path | What it is | Edit it? |
 | --- | --- | --- |
 | `standard/SKILL.md` | The research whiteboard standard, the normative text. It sits outside `plugins/`, so the skill checks in `check.py` and CI do not cover it; `rebuild.py --check` and the leak scan do | Yes. Change its `Version` line on every edit |
-| `app/index.html` | The app. It states the standard version it follows | Yes, then update its stated version |
+| `src/` | The app's source: `shell.html`, `styles.css` and one module per concern in `js/` | Yes. See [DEVELOPING.md](DEVELOPING.md) |
+| `build.py` | Joins `src/` and the standard into `app/index.html` | Yes |
+| `app/index.html` | The built app, one file, as published | Never by hand. Run `build.py` |
+| `tests/` | Browser tests against the built app with a mock runtime | Yes |
 | `rebuild.py` | Generates the whiteboard's pages from the standard | Yes |
 | `BACKLOG.md` | The app's to-do list | Yes |
 | `board.json` | The generated board: pages, elements, order | Never by hand. Run `rebuild.py` |
 
 ## Keep them in step
 
+- `python3 apps/research-board/build.py --check` fails when `app/index.html` is not what `src/` and
+  the standard build. CI runs it on every push
 - `python3 apps/research-board/rebuild.py` regenerates `board.json` after a change to the standard
 - `python3 apps/research-board/rebuild.py --check` fails when the app's or the board's stated
   version differs from the standard's, when the copy of the standard embedded in the app (the
