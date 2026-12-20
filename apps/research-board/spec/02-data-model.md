@@ -17,6 +17,9 @@ All records carry `topic` (workspace id), `createdAt` and `updatedAt` (epoch ms)
 | containers | name, kind (board, table, list, kanban, spatial), filter {kind, status}; order [row ids], hidden [row ids], tsize {w, h}; spatial: sp {x, y, flipX, flipY, zoom} (an old `swap: true` is read as the two fields swapped), pins {itemId: {x, y}} |
 | comments | target (element id), text, by, uid, mentions [user ids or `claude`], resolved, resolvedBy, resolvedAt |
 | outputs | audience (id), name, text, why, builtFrom {items {id: updatedAt}, rels {id: updatedAt}}, audSig (the audience settings it was written for), builtAt, by, publishable |
+| decisions | topic, question, options [{text, pros, cons}], status (open, decided, superseded), choice, why, decidedBy, decidedAt, by (you or claude), supersededBy |
+| feedback | topic, target {type (item, rel or output), id}, targetVer (the target's updatedAt when given), reviewer (panel id), kind (agree, disagree, unclear, missing, wrong), text, at |
+| feeds | topic, name, type (obsidian, web, connector), kind (default kind for what it brings in), filters {folders, exclude, tags, words}, config {urls, ask, server, tool, args}, refresh (manual, daily, weekly), lastRun, lastResult |
 | presence | per user: topic, view, at |
 
 Sharing fields: `sharedBy` (user id) and `sharedAt` on records in the shared store; a topic shared in part has a name-only stub there (`stub: true`). A topic may hold `instance {url, at, sentAt}`, the link to its shared copy for named people. Records in a shared copy carry `syncedAt`.
@@ -32,6 +35,12 @@ Where records live (one place at a time; sharing moves, never copies):
 | Old (before private storage) | `<collection>` at the top level | everyone; the owner moves it to private with one click |
 
 `presence` stays in the shared top level.
+
+Typed fields: a topic's model may hold `fields` {kind: [{id, label, type (text, number, date, percent, select, item, url, bool), values, role}]}, added one by one or from a set (plan, timeline, place, column). An item keeps their values in `f` {field id: value}. A view names the roles it needs (a plan needs start and end) and says why when the items lack them.
+
+Imported records: an item or source brought in by a data source has `fromFeed` (feed id) and `ext` {feed, ref (its address in the source app, such as an obsidian:// link), hash, at}. Running a source again updates a record only when its hash changed and never changes trust status: everything arrives as not checked.
+
+Topic additions: `panel` [{id, name, audience}] is the reviewer panel. Per person, user settings may hold `sendTargets` [{id, name, server, tool, args}], the apps that Export can send to.
 
 Current build: one document store with live snapshots (`claude.use('db')`), single-file HTML artifact, user identity via `claude.use('user')`.
 
