@@ -14,9 +14,13 @@ const {chromium,out:OUT}=require('./pw');const fs=require('fs');
  console.log('bad trust label',await tryIt(()=>__rb.patch('items','i1',{status:'approved'})));
  console.log('no workspace',await tryIt(()=>__rb.put('items','zz',{name:'Loose'})));
  console.log('good save',await tryIt(()=>__rb.patch('items','i1',{url:'https://example.org/csf'})),'rev',await p.evaluate(()=>new Promise(r=>setTimeout(()=>r(__store.items.i1.rev),300))));
- // another tab saves rev 5 directly; this page still holds the older copy
+ // another tab saves rev 5, changing the name; this page still holds the older copy
  await p.evaluate(()=>{__store.items.i1.rev=5;__store.items.i1.name='Changed elsewhere'});
- console.log('stale save',await tryIt(()=>__rb.patch('items','i1',{name:'My edit'})),'| kept',await p.evaluate(()=>__store.items.i1.name));
+ console.log('stale save, other field',await tryIt(()=>__rb.patch('items','i1',{version:'2.0'})),'| merged',await p.evaluate(()=>new Promise(r=>setTimeout(()=>r([__store.items.i1.name,__store.items.i1.version,__store.items.i1.rev].join(' ')),300))));
+ await p.evaluate(()=>__emit('items'));await p.waitForTimeout(300);
+ await p.evaluate(()=>{__store.items.i1.rev=9;__store.items.i1.name='Changed again'});
+ console.log('stale save, same field',await tryIt(()=>__rb.patch('items','i1',{name:'My edit'})),'| kept',await p.evaluate(()=>__store.items.i1.name));
+ console.log('stale save, same value',await tryIt(()=>__rb.patch('items','i1',{name:'Changed again'})));
  await p.evaluate(()=>__emit('items'));await p.waitForTimeout(300);
  console.log('after reload save',await tryIt(()=>__rb.patch('items','i1',{name:'My edit'})),'rev',await p.evaluate(()=>new Promise(r=>setTimeout(()=>r(__store.items.i1.rev),300))));
  console.log('AI marks official',await tryIt(()=>__rb.asSrc('ai',()=>__rb.patch('items','i1',{status:'official'}))));
