@@ -53,7 +53,10 @@ GROUPS = (
 )
 LOOP = (1, 16, 13, 14, 15, 10)
 VERSION_LINE = re.compile(r"^Version (\d{4}-\d{2}-\d{2}\.\d+)", re.MULTILINE)
-APP_VERSION = re.compile(r"standard version (\d{4}-\d{2}-\d{2}\.\d+)")
+APP_VERSION = re.compile(r"standard (?:itself \()?version (\d{4}-\d{2}-\d{2}\.\d+)")
+EMBEDDED = re.compile(
+    r'<script type="application/json" id="standard-text">(.*?)</script>', re.DOTALL
+)
 BOARD_VERSION = re.compile(r"Represents skill version (\d{4}-\d{2}-\d{2}\.\d+)")
 HEADING = re.compile(r"^## (\d+)\. (.+)$")
 ITEM = re.compile(r"^(?:- |\d+[a-z]?\. )(.*)$")
@@ -635,6 +638,30 @@ def render(snapshot):
     return json.dumps(snapshot, indent=2, ensure_ascii=False) + "\n"
 
 
+def body_lines(text):
+    """The standard without its frontmatter, as non-blank lines with no trailing space.
+
+    Blank lines are ignored because the repo's Markdown linter adds them around lists."""
+    text = re.sub(r"\A---\n.*?\n---\n", "", text, flags=re.DOTALL)
+    return [line.rstrip() for line in text.splitlines() if line.strip()]
+
+
+def check_embedded(skill_text, app_text):
+    """The app carries the standard word for word; it must equal standard/SKILL.md."""
+    match = EMBEDDED.search(app_text)
+    if not match:
+        return ["app: carries no embedded standard (script id standard-text)"]
+    try:
+        embedded = json.loads(match.group(1))
+    except json.JSONDecodeError:
+        return ["app: embedded standard is not a JSON string"]
+    if not isinstance(embedded, str):
+        return ["app: embedded standard is not a JSON string"]
+    if body_lines(embedded) != body_lines(skill_text):
+        return ["app: embedded standard differs from standard/SKILL.md"]
+    return []
+
+
 def check(skill_text, app_text, board_text):
     """Returns the findings that make --check fail: version mismatches and a stale board.json."""
     skill = parse(skill_text)
@@ -646,6 +673,7 @@ def check(skill_text, app_text, board_text):
         findings.append("app: states no standard version")
     elif app.group(1) != skill["version"]:
         findings.append(f"app: follows {app.group(1)}, standard is {skill['version']}")
+    findings += check_embedded(skill_text, app_text)
     try:
         board = json.loads(board_text)
     except json.JSONDecodeError:

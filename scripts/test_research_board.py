@@ -1,4 +1,5 @@
 import importlib.util
+import json
 import unittest
 from pathlib import Path
 
@@ -35,7 +36,18 @@ Orange boxes are the queue. Each pass:
 ## 16. Starter template
 - Priorities: High for 1. Low for 2.
 """
-APP = "This app follows research whiteboard standard version 2026-01-01.2."
+
+
+def app_with(standard_text, version="2026-01-01.2"):
+    return (
+        f"This app follows research whiteboard standard version {version}.\n"
+        '<script type="application/json" id="standard-text">'
+        + json.dumps(standard_text)
+        + "</script>"
+    )
+
+
+APP = app_with(SKILL)
 
 
 def board_for(skill_text):
@@ -45,18 +57,22 @@ def board_for(skill_text):
 
 
 class Versions(unittest.TestCase):
+    def test_the_app_may_say_standard_itself(self):
+        app = APP.replace("standard version", "standard itself (version")
+        self.assertEqual(rebuild.check(SKILL, app, board_for(SKILL)), [])
+
     def test_matching_versions_pass(self):
         self.assertEqual(rebuild.check(SKILL, APP, board_for(SKILL)), [])
 
     def test_app_behind_the_standard_fails(self):
-        old_app = APP.replace("2026-01-01.2", "2026-01-01.1")
+        old_app = app_with(SKILL, "2026-01-01.1")
         findings = rebuild.check(SKILL, old_app, board_for(SKILL))
         self.assertEqual(len(findings), 1)
         self.assertIn("app: follows 2026-01-01.1", findings[0])
 
     def test_board_behind_the_standard_fails(self):
         newer = SKILL.replace("2026-01-01.2", "2026-01-01.3")
-        app = APP.replace("2026-01-01.2", "2026-01-01.3")
+        app = app_with(newer, "2026-01-01.3")
         findings = rebuild.check(newer, app, board_for(SKILL))
         self.assertTrue(any(f.startswith("board: represents") for f in findings))
 
@@ -72,6 +88,28 @@ class Versions(unittest.TestCase):
         self.assertEqual(
             rebuild.check(no_version, APP, "{}"),
             ["standard: no 'Version YYYY-MM-DD.N' line"],
+        )
+
+
+class Embedded(unittest.TestCase):
+    def test_frontmatter_and_blank_lines_are_ignored(self):
+        with_frontmatter = "---\nname: x\n---\n" + SKILL.replace("\n\n", "\n")
+        self.assertEqual(
+            rebuild.check(SKILL, app_with(with_frontmatter), board_for(SKILL)), []
+        )
+
+    def test_a_changed_word_fails(self):
+        app = app_with(SKILL.replace("Never guess", "Rarely guess"))
+        self.assertIn(
+            "app: embedded standard differs from standard/SKILL.md",
+            rebuild.check(SKILL, app, board_for(SKILL)),
+        )
+
+    def test_a_missing_embed_fails(self):
+        app = "This app follows research whiteboard standard version 2026-01-01.2."
+        self.assertIn(
+            "app: carries no embedded standard (script id standard-text)",
+            rebuild.check(SKILL, app, board_for(SKILL)),
         )
 
 

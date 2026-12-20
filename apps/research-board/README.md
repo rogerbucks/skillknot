@@ -55,7 +55,9 @@ Follows the research whiteboard standard in `standard/SKILL.md` (version 2026-12
 
 - `python3 apps/research-board/rebuild.py` regenerates `board.json` after a change to the standard
 - `python3 apps/research-board/rebuild.py --check` fails when the app's or the board's stated
-  version differs from the standard's, or when `board.json` is stale. CI runs it on every push
+  version differs from the standard's, when the copy of the standard embedded in the app (the
+  `standard-text` script block) differs from `standard/SKILL.md`, or when `board.json` is stale.
+  CI runs it on every push
 - `python3 apps/research-board/rebuild.py --ops DIR --board-url URL --current FILE` writes the
   database ops that apply the rebuild to a live whiteboard, in batches of at most 50. `FILE` is a
   JSON Lines export of the board's current elements. Each write to an existing element still

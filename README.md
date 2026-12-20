@@ -50,6 +50,7 @@ so you can install only the ones you want.
 
 - **`research-board`:** keep research as records and draw every whiteboard from them, so facts
   never drift. Findings start unchecked, and only a person's dated Confirm makes one official.
+  The full standard and a reference app live in [apps/research-board](apps/research-board/README.md).
   **Status: early.** Paper design only, no live run yet
 - **`ownership-map`:** trace who ultimately controls a company, what else they hold, and where
   interests align, without asserting collusion
