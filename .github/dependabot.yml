@@ -1,0 +1,16 @@
+# Opens pull requests when a pinned action has a newer release. Its pull requests get no Actions
+# secrets, so LEAK_TERMS must also be saved as a Dependabot secret for CI to pass on them.
+version: 2
+updates:
+  - package-ecosystem: github-actions
+    directory: /
+    schedule:
+      interval: weekly
+    # Waits a week after a release, so a bad or hijacked release is likely pulled first.
+    cooldown:
+      default-days: 7
+    groups:
+      actions:
+        patterns: ["*"]
+    commit-message:
+      prefix: ci
