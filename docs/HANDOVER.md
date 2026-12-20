@@ -28,11 +28,13 @@ throughout. This file holds the reasoning that the code cannot.
   pull request stays one group in the history and can be undone in one step.
   Links are checked locally, not in CI: `python3 scripts/links.py`
 - **Automatic review and merge:** `review.yml` has an automated reviewer read each pull request
-  against AGENTS.md and post one comment. It is advice only: a BLOCK or missing verdict shows as a
-  warning and never stops a merge, so read the comment before merging. `auto-merge.yml` turns on
-  merge-commit auto-merge for the owner's own non-draft pull requests. A merge made by the workflow token
-  does not start the `push` run of CI on `main`, so `main` is checked only through its pull
-  requests. The reviewer skips a pull request that changes `review.yml`, so check those by eye
+  against AGENTS.md and post one comment. It is a merge gate: the job fails unless the verdict is
+  PASS, and `review` is a required check. It skips draft, fork and Dependabot pull requests, and it
+  runs with the workflow token, so it also reviews changes to `review.yml`. `auto-merge.yml` turns
+  on merge-commit auto-merge for non-draft pull requests that the owner or Dependabot opened.
+  Dependabot updates the pinned actions weekly, after a 7-day cooldown. A merge made by the
+  workflow token does not start the `push` run of CI on `main`, so `main` is checked only through
+  its pull requests
 
 ## Do this first
 
@@ -59,7 +61,7 @@ automated review, but none has run in a real session yet.
   which the agent's safety check refuses. A fresh branch name avoids that
 - **Keep hooks apart from skills.** Hooks can stop or steer an agent, so they get their own pull
   request and their own review
-- **Open as a draft, then mark it ready once checks pass.** Marking ready starts a second review.
+- **Open as a draft, then mark it ready once checks pass.** Marking ready starts the review, which skips drafts.
   The reviewer's nits are optional; carry the good ones into the next pull request
 
 ## `adversarial-review`: what to know
