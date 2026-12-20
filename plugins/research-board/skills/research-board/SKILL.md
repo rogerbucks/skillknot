@@ -41,11 +41,11 @@ Every item carries one trust label:
 
 ## Rule 3: research is a capped loop
 
-1. **Questions wait in a queue,** capped (12 is a sensible default) so the board stays focused
+1. **Questions wait in a queue,** seeded from the person's ask and agreed with them, and capped (12 is a sensible default) so the board stays focused
 2. **Search answers one question at a time** and returns a finding with its sources
 3. **Findings go in as Not checked,** and the question is marked answered
 4. **New questions a finding raises** join the queue only while it is under the cap
-5. **Stop after two rounds** and hand over for checking. Nothing an agent returns skips the
+5. **Stop after two rounds** (a round is one pass through the whole queue) and hand over for checking. Nothing an agent returns skips the
    person
 
 ## Rule 4: match the effort to the cost of being wrong
@@ -61,13 +61,16 @@ Every item carries one trust label:
 
 Block sharing until all of these pass:
 
-- [ ] No unchecked item marked high impact
+- [ ] No unchecked high-impact item. The person sets impact, and **an unmarked item counts as
+  high impact,** so a board nobody has rated cannot pass
 - [ ] Every Official item has its source and date
-- [ ] The "as of" date is fresh for the subject
+- [ ] The "as of" date is fresh: within 30 days unless the overlay sets another window. Use a
+  shorter one for fast-moving subjects such as laws or prices
 - [ ] The question queue is within its cap
 - [ ] No labels that imply an order or ranking the data does not support
 - [ ] No relationship points at a missing item
-- [ ] A review is newer than the last change
+- [ ] A review is newer than the last change (each review is a dated record of findings and
+  their tests)
 
 ## Rule 6: review hostile, with tests
 
