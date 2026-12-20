@@ -4,9 +4,9 @@ All records carry `topic` (workspace id), `createdAt` and `updatedAt` (epoch ms)
 
 | Collection | Fields |
 | --- | --- |
-| topics | name, w5 {who, what, when, where, why, how}, asOf, reviewedOn, rules [{pri, text, why}], ruleOrder [rule keys], reviewers |
-| items | kind, ref (D1, F2...), name, code, owner, version, asOf, url, impact (High, Medium, Low), status, key (star), own (own suggestion), note, fromNote, verifiedAt, copyOf (when made by copying) |
-| relations | from, to (item ids), label, status, note |
+| topics | name, w5 {who, what, when, where, why, how}, asOf, reviewedOn, rules [{pri, text, why}], ruleOrder [rule keys], reviewers, model {kinds [{id, label, prefix, meaning}], verbs [{verb, inverse, meaning, sameKind}]} (this workspace's own kinds and verbs, added to the defaults) |
+| items | kind, ref (D1, F2...), name, code, owner, version, asOf, url, impact (High, Medium, Low), status, key (star), own (own suggestion), note, definition (plain-English meaning), aka [other names and acronyms, at most 12], fromNote, verifiedAt, copyOf (when made by copying) |
+| relations | from, to (item ids), label, status, note, strength (for maps to: exact, close, broader, narrower, related), why (the reason for the link), sourceUrl (https source that backs it), by (you or claude) |
 | questions | text, why, state (open, answered, dropped), result {finding, owner, version, date, confidence, couldNot, sources, items, newQuestions}, fstatus |
 | plans | pri, action, why, where, when, status (Open, Proposed), stage (Backlog, Next, Doing, Blocked, Done), note |
 | sources | url, title, owner, how (search, confirmed, manual, linked), kind (Claude artifact, Claude Doc, GitHub, Web page), why |
@@ -38,6 +38,6 @@ Current build: one document store with live snapshots (`claude.use('db')`), sing
 
 Where a published standard covers a behaviour, it is cited here and only the exceptions are spelled out.
 
-- Items, relationships and vocabulary: W3C SKOS. An item is a `skos:Concept`; contains and is part of map to `skos:narrower` and `skos:broader`; maps to maps to `skos:closeMatch` for `my link` and `skos:exactMatch` only for `official`. Exceptions: relationship labels are free text beyond these; trust status and impact are this app's own properties.
-- Sources and confirmation: W3C PROV-O. A source is a `prov:Entity`; how it was found (search, manual, linked) is the generating `prov:Activity`; Confirm is a `prov:wasAttributedTo` to the person, with `verifiedAt` as the time. Exception: AI search activities are not yet recorded as their own records.
+- Items, relationships and vocabulary: W3C SKOS. An item is a `skos:Concept`; contains and is part of map to `skos:narrower` and `skos:broader`; maps to takes its `strength`: exact, close, broader, narrower and related map to `skos:exactMatch`, `skos:closeMatch`, `skos:broadMatch`, `skos:narrowMatch` and `skos:relatedMatch`; with no strength set it reads as `skos:closeMatch`. `definition` is `skos:definition`, `name` is `skos:prefLabel` and each `aka` is a `skos:altLabel`. Exceptions: relationship labels are free text beyond these; trust status and impact are this app's own properties.
+- Sources and confirmation: W3C PROV-O. A source is a `prov:Entity`; how it was found (search, manual, linked) is the generating `prov:Activity`; Confirm is a `prov:wasAttributedTo` to the person, with `verifiedAt` as the time. A relationship's `by` is its `prov:wasAttributedTo` (the person or the AI) and its `sourceUrl` is a `prov:wasDerivedFrom`. Exception: AI search activities are not yet recorded as their own records.
 - Dates: ISO 8601 (`YYYY-MM-DD`) for asOf and verifiedAt. Timestamps are epoch milliseconds.

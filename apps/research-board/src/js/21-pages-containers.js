@@ -67,7 +67,7 @@ VIEWS.pages=function(){
  var root=h('div',{class:'stack'});
  root.append(sec('Pages',h('p',{class:'sowhat',text:'Pages are your threads of thought. Each page shows containers (boards, tables, lists, a Kanban), and a container can appear on several pages without copying anything.'}),
   PG.length?h('ul',{class:'tree'},pageTree('',0)):h('p',{class:'empty',text:'No pages yet. Start a thread of thought.'}),
-  h('div',{class:'row'},h('button',{class:'btn primary',type:'button',onclick:function(){pageForm()},text:'New page'}),pg?h('button',{class:'btn',type:'button',onclick:function(){pageForm(pg)},text:'Rename or move this page'}):null)));
+  h('div',{class:'row'},h('button',{class:'btn primary',type:'button',onclick:function(){pageForm()},text:'New page'}),pg?h('button',{class:'btn',type:'button',onclick:function(){pageForm(pg)},text:'Rename or move this page'}):null,pg?h('button',{class:'btn',type:'button',onclick:function(){exportDialog({kind:'page',id:pg.id})},text:'Export page'}):null)));
  if(pg){
   var ids=pg.containers||[],avail=allCs().filter(function(c){return ids.indexOf(c.id)<0});
   var addSel=h('select',{'aria-label':'Show a container on this page'},h('option',{value:'',text:'Show an existing container\u2026'}),avail.map(function(c){return h('option',{value:c.id,text:c.name})}));
@@ -76,7 +76,7 @@ VIEWS.pages=function(){
   ids.forEach(function(cid){var c=cById(cid);if(!c)return;
    var vsel=h('select',{'aria-label':'Show as','class':'small'},viewsFor(c).map(function(v){return h('option',{value:v,text:'Show as: '+VIEWKINDS[v]})}));vsel.value=viewOf(pg,c);vsel.addEventListener('change',function(){var vs=Object.assign({},pg.views||{});vs[cid]=vsel.value;patch('pages',pg.id,{views:vs}).catch(handleErr)});
    root.append(sec(c.name,h('div',{class:'row small mute',style:'margin-bottom:8px'},(c.kind==='board'?'Board, owns its notes':CKINDS.filter(function(k){return k[0]===c.kind})[0][1])+(pagesShowing(cid).length>1?' \u00b7 also on '+pagesShowing(cid).filter(function(p){return p.id!==pg.id}).map(function(p){return p.name}).join(', '):''),h('span',{class:'sp'}),
-     vsel,btn('Comments ('+cmFor(c.id).length+')',function(){modal(c.name,commentsUI(c.id,'container "'+c.name+'"'))}),c.builtin?null:btn('Edit',function(){cForm(c)}),ids.length>1?btn('\u2191',function(){moveBlock(pg,cid,-1)}):null,ids.length>1?btn('\u2193',function(){moveBlock(pg,cid,1)}):null,btn('Hide from page',function(){hideBlock(pg,cid)})),renderView(c,viewOf(pg,c))));
+     vsel,btn('Export',function(){exportDialog({kind:'container',id:c.id})}),btn('Comments ('+cmFor(c.id).length+')',function(){modal(c.name,commentsUI(c.id,'container "'+c.name+'"'))}),c.builtin?null:btn('Edit',function(){cForm(c)}),ids.length>1?btn('\u2191',function(){moveBlock(pg,cid,-1)}):null,ids.length>1?btn('\u2193',function(){moveBlock(pg,cid,1)}):null,btn('Hide from page',function(){hideBlock(pg,cid)})),renderView(c,viewOf(pg,c))));
   });
   if(!ids.length)root.append(h('p',{class:'empty',text:'This page shows no containers yet.'}));
  }

@@ -56,7 +56,7 @@ function draw(){
  if(S.view==='nav'&&ae&&ae.id==='navq')return;
  if(ae&&ae.id==='sideq'&&S.view!=='map'&&S.view!=='pages'){drawSide();return}
  var y=window.scrollY,root=$('#view');root.replaceChildren(VIEWS[S.view]());window.scrollTo(0,y);
- document.title='Research board app';drawSide();
+ document.title='ThoughtKnot';drawSide();
  if(S.loaded.topics)syncHash();S.fromHash=false;
 }
 $('#topicSel').addEventListener('change',function(e){S.topicId=e.target.value;S.focus='';S.sel='';S.page='';save();render()});
