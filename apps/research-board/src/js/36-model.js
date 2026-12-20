@@ -38,6 +38,16 @@ function relCheck(a,b,label){
  if(!m)return 'The verb "'+label+'" is not in the model. Known verbs: '+VERBS.join(', ')+'.';
  if(m.sameKind&&a&&b&&a.kind!==b.kind)return '"'+v+'" joins things of the same kind, but this joins a '+a.kind+' to a '+b.kind+'.';
  if(a&&b&&a.id&&a.id===b.id)return 'An item cannot relate to itself.';
+ if(m.strength&&arguments.length>3&&!strengthOf(arguments[3]))return '"maps to" should say how close the match is: '+STRENGTHS.map(function(s){return s[0]}).join(', ')+'.';
  return '';
 }
 function modelTool(){return {name:'get_model',description:'Read the data model: kinds of item and their fields, relationship verbs with meanings and inverses, the five mapping strengths, and the trust statuses. Read it before adding items or relationships.',inputSchema:{type:'object',properties:{}},execute:function(){return JSON.stringify(dataModel())}}}
+
+/* ---------- vocabulary and relationship helpers (stream O, steps 2-4) ---------- */
+function akaList(v){return (Array.isArray(v)?v:String(v||'').split(',')).map(function(x){return String(x).trim()}).filter(Boolean).slice(0,12)}
+// Find an item by its name, then its synonyms, then its code, ignoring case.
+function findItem(name){var n=String(name||'').toLowerCase().trim();if(!n)return null;return I.find(function(i){return String(i.name||'').toLowerCase()===n})||I.find(function(i){return akaList(i.aka).some(function(a){return a.toLowerCase()===n})})||I.find(function(i){return String(i.code||'').toLowerCase()===n})||null}
+function strengthOf(id){return STRENGTHS.filter(function(s){return s[0]===id})[0]||null}
+// The text shown on an arrow: the verb, plus the strength for "maps to".
+function relLabel(r){var s=strengthOf(r&&r.strength);return String((r&&r.label)||'')+(s&&String(r.label).toLowerCase()==='maps to'?' ('+s[0]+')':'')}
+function whoMade(r){return r&&r.by==='claude'?'Claude':(r&&r.by==='you'?'you':'')}

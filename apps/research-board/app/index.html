@@ -514,8 +514,8 @@ function mapSvg(items,rels){
   if(a.ci===b.ci){x1=a.x+W;x2=b.x+W;d='M'+x1+' '+y1+' C'+(x1+70)+' '+y1+' '+(x2+70)+' '+y2+' '+x2+' '+y2;lx=x1+40;ly=(y1+y2)/2;if(a===b){d='M'+x1+' '+y1+' C'+(x1+60)+' '+(y1-40)+' '+(x1+60)+' '+(y1+40)+' '+x1+' '+(y1+8);ly=y1}}
   else{x1=a.ci<b.ci?a.x+W:a.x;x2=a.ci<b.ci?b.x:b.x+W;var dx=(x2-x1)/2;d='M'+x1+' '+y1+' C'+(x1+dx)+' '+y1+' '+(x2-dx)+' '+y2+' '+x2+' '+y2;lx=(x1+x2)/2;ly=(y1+y2)/2}
   edges.push(s('path',{class:'edge'+(r.status==='official'?'':' dash'),d:d,'marker-end':'url(#ah)'}));
-  var lw=Math.max(34,String(r.label||'').length*6.4+12);
-  labs.push(s('g',{class:'elab'},s('rect',{x:lx-lw/2,y:ly-10,width:lw,height:20,rx:5}),s('text',{x:lx,y:ly+4,'text-anchor':'middle'},r.label||'')));
+  var rl=relLabel(r),lw=Math.max(34,rl.length*6.4+12);
+  labs.push(s('g',{class:'elab'},s('rect',{x:lx-lw/2,y:ly-10,width:lw,height:20,rx:5}),s('text',{x:lx,y:ly+4,'text-anchor':'middle'},rl)));
  });
  var nodes=items.map(function(it){var p=pos[it.id],st={'official':'ok','my link':'link'}[it.status]||'todo';
   return s('g',{class:'nd '+st},s('rect',{x:p.x,y:p.y,width:W,height:H,rx:10}),s('text',{x:p.x+12,y:p.y+24,'font-size':13,'font-weight':600},trunc(it.name,24)),s('text',{class:'code',x:p.x+12,y:p.y+43,'font-size':11.5},trunc((it.code||it.kind)+(it.version?'  '+ver(it.version):''),28)),it.key?s('text',{x:p.x+W-18,y:p.y+22,'font-size':14},'\u2605'):null)});
@@ -562,10 +562,14 @@ function relForm(r){
   {id:'label',label:'Relationship',value:r?r.label:'maps to',hint:'For example: '+VERBS.join(', ')+'.'},
   {id:'to',label:'To',type:'select',options:opts,value:r?r.to:(opts[1]?opts[1][0]:'')},
   {id:'status',label:'Label',type:'select',options:[['my link','My link (unofficial)'],['official','Official (published by the owner)']],value:r?r.status:'my link',hint:'Only choose Official if the owner publishes this mapping.'},
-  {id:'note',label:'Note or source',value:r?r.note:''}],'Save',function(v){
+  {id:'strength',label:'How close is the match? (for "maps to")',type:'select',options:[['','Not set']].concat(STRENGTHS.map(function(s){return [s[0],s[1]+': '+s[2]]})),value:r?r.strength||'':''},
+  {id:'why',label:'Why',type:'textarea',value:r?r.why||'':'',hint:'The reason for this link, in a sentence.'},
+  {id:'sourceUrl',label:'Source that backs it',type:'url',value:r?r.sourceUrl||'':'',placeholder:'https://'},
+  {id:'note',label:'Note',value:r?r.note:''}],'Save',function(v){
+  if(v.sourceUrl&&!/^https:\/\//.test(v.sourceUrl))throw new Error('The source link must start with https://');
   if(!v.label)throw new Error('Name the relationship.');if(v.from===v.to)throw new Error('Pick two different items.');
   if(ORDER_WORDS.test(v.label))throw new Error('That label implies an order. Use a neutral verb unless the source defines one.');
-  var id=r?r.id:uid();return put('relations',id,{topic:T.id,from:v.from,to:v.to,label:v.label,status:v.status,note:v.note,createdAt:r?r.createdAt:now()});
+  var id=r?r.id:uid();return put('relations',id,{topic:T.id,from:v.from,to:v.to,label:v.label,status:v.status,note:v.note,strength:String(v.label).toLowerCase()==='maps to'?v.strength:'',why:v.why,sourceUrl:v.sourceUrl,by:r?(r.by||'you'):'you',createdAt:r?r.createdAt:now()});
  });
 }
 VIEWS.data=function(){
@@ -577,7 +581,7 @@ VIEWS.data=function(){
   var list=I.filter(function(i){return i.kind===k[0]}).sort(function(a,b){return String(a.ref).localeCompare(String(b.ref),undefined,{numeric:true})});
   root.append(sec(k[1],list.length?tbl(['Ref','Name (code)','Owner','Version','As of','Impact','Status','Source',''],list.map(function(i){
    return h('tr',null,td(h('span',{class:'mono',text:i.ref})),
-    td(h('b',{text:(i.key?'\u2605 ':'')+i.name}),i.code?h('span',{class:'mono',text:' ('+i.code+')'}):null,i.own?h('div',null,h('span',{class:'pill gov',text:'my suggestion, not a standard'})):null,i.note?h('div',{class:'small mute',text:i.note}):null),
+    td(h('b',{text:(i.key?'\u2605 ':'')+i.name}),i.code?h('span',{class:'mono',text:' ('+i.code+')'}):null,i.own?h('div',null,h('span',{class:'pill gov',text:'my suggestion, not a standard'})):null,akaList(i.aka).length?h('div',{class:'small mute',text:'Also: '+akaList(i.aka).join(', ')}):null,i.definition?h('div',{class:'small',text:i.definition}):null,i.note?h('div',{class:'small mute',text:i.note}):null),
     td(i.owner||'\u2013'),td(i.version||'\u2013'),td(i.asOf||'\u2013'),td(i.impact||'Medium'),td(pill(i.status),i.verifiedAt?h('div',{class:'small mute',text:'checked '+i.verifiedAt}):null),td(i.url?ext(i.url,'link'):'\u2013'),
     td(h('div',{class:'acts'},S.sample?btn('Verify',function(){verifyItem(i)}):null,i.status==='official'?null:btn('Confirm',function(){confirmItem(i,i)}),btn('Edit',function(){itemForm(i.kind,i)}),btn('Delete',function(){askConfirm('Delete item','Delete "'+i.name+'" and its relationships?','Delete',function(){return Promise.all(R.filter(function(r){return r.from===i.id||r.to===i.id}).map(function(r){return del('relations',r.id)})).then(function(){return del('items',i.id)})})},'danger'))))})):h('p',{class:'empty',text:'None yet.'})));
  });
@@ -587,6 +591,8 @@ function itemForm(kind,it){
  var kd=KINDS.filter(function(k){return k[0]===kind})[0];
  openForm(it?'Edit item':'Add '+kd[1].toLowerCase(),[
   {id:'name',label:'Name',value:it?it.name:'',hint:'Name first. The code goes in its own field.'},{id:'code',label:'Code',value:it?it.code:''},
+  {id:'definition',label:'Definition',type:'textarea',value:it?(it.definition||(kind==='term'?it.note:'')||''):'',hint:'What it means, in plain English. Say whose definition it is in the note or source link.'},
+  {id:'aka',label:'Also known as',value:it?akaList(it.aka).join(', '):'',hint:'Other names and acronyms, separated by commas. Search and duplicate checks use them.'},
   {id:'owner',label:'Owner',value:it?it.owner:''},{id:'version',label:'Version',value:it?it.version:''},
   {id:'asOf',label:'Version date',type:'date',value:it&&/^\d{4}-\d{2}-\d{2}$/.test(it.asOf||'')?it.asOf:''},
   {id:'url',label:'Source link',type:'url',value:it?it.url:'',placeholder:'https://'},
@@ -594,10 +600,10 @@ function itemForm(kind,it){
   {id:'status',label:'Label',type:'select',options:[['not checked','Not checked'],['my link','My link (unofficial)']],value:it&&it.status==='my link'?'my link':'not checked',hint:'To mark official, use Confirm on the table. Changing details of an official item drops it back to not checked.'},
   {id:'key',type:'check',label:'Key item for the main use case (shows a star)',value:it&&it.key},
   {id:'own',type:'check',label:'My suggestion, not a standard',value:it&&it.own},
-  {id:'note',label:kind==='term'?'Plain-English meaning':'Note',type:'textarea',value:it?it.note:''}],'Save',function(v){
-  if(!v.name)throw new Error('Name is required.');
+  {id:'note',label:'Note',type:'textarea',value:it?(kind==='term'&&!it.definition?'':it.note):''}],'Save',function(v){
+  if(!v.name)throw new Error('Name is required.');var dup=findItem(v.name)||akaList(v.aka).map(findItem).filter(Boolean)[0];if(dup&&(!it||dup.id!==it.id))throw new Error('"'+dup.name+'" already uses that name. Edit it instead, or pick another name.');
   if(v.url&&!/^https:\/\//.test(v.url))throw new Error('The source link must start with https://');
-  var o={topic:T.id,kind:kind,name:v.name,code:v.code,owner:v.owner,version:v.version,asOf:v.asOf,url:v.url,impact:v.impact,key:v.key,own:v.own,note:v.note};
+  var o={topic:T.id,kind:kind,name:v.name,code:v.code,owner:v.owner,version:v.version,asOf:v.asOf,url:v.url,impact:v.impact,key:v.key,own:v.own,note:v.note,definition:v.definition,aka:akaList(v.aka)};
   if(it){var changed=['name','owner','version','asOf','url'].some(function(f){return String(it[f]||'')!==String(o[f]||'')});
    o.ref=it.ref;o.createdAt=it.createdAt;o.status=(it.status==='official'&&!changed)?'official':v.status;o.verifiedAt=o.status==='official'?it.verifiedAt:'';return put('items',it.id,o)}
   var n=I.filter(function(i){return i.kind===kind}).reduce(function(m,i){return Math.max(m,parseInt(String(i.ref).slice(1),10)||0)},0)+1;
@@ -692,8 +698,8 @@ VIEWS.review=function(){
 };
 function boardJson(){
  return JSON.stringify({topic:T.name,scope:T.w5||{},asOf:T.asOf||'',
-  items:I.map(function(i){return {ref:i.ref,kind:i.kind,name:i.name,code:i.code,owner:i.owner,version:i.version,asOf:i.asOf,status:i.status,impact:i.impact,mySuggestion:!!i.own,key:!!i.key,sourceLink:i.url||'',note:i.note||''}}),
-  relationships:R.map(function(r){var a=itemById(r.from),b=itemById(r.to);return {from:a?a.name:'?',label:r.label,to:b?b.name:'?',status:r.status}}),
+  items:I.map(function(i){return {ref:i.ref,kind:i.kind,name:i.name,code:i.code,aka:akaList(i.aka),definition:i.definition||'',owner:i.owner,version:i.version,asOf:i.asOf,status:i.status,impact:i.impact,mySuggestion:!!i.own,key:!!i.key,sourceLink:i.url||'',note:i.note||''}}),
+  relationships:R.map(function(r){var a=itemById(r.from),b=itemById(r.to);return {from:a?a.name:'?',label:r.label,strength:r.strength||'',to:b?b.name:'?',status:r.status,why:r.why||'',source:r.sourceUrl||'',madeBy:whoMade(r)}}),
   openQuestions:openQs().map(function(q){return q.text}),
   findings:Q.filter(function(q){return q.state==='answered'}).map(function(q){return {question:q.text,finding:(q.result||{}).finding,status:q.fstatus}}),board:boardState(),comments:CM.map(function(x){var it=itemById(x.target),n=EL.find(function(e){return e.id===x.target}),c=cById(x.target);return {on:it?it.name:(n?(n.type==='group'?'group '+n.label:'note '+n.id):(c?'container '+c.name:'?')),by:x.by==='claude'?'Claude':whoName(x.uid),text:x.text}})});
 }
@@ -810,17 +816,17 @@ function completePass(){
 }
 var CHAT_PRE='You are the research assistant inside a research board app that follows a strict trust standard. You work on one topic. Use the tools to read the board and to change it: add_question, add_item, add_relationship, add_plan, add_note (a note on the board), and research (a live web search that records sources). get_board includes the person\'s own board notes and links: treat them as their working thoughts. Rules: never claim anything is official; everything you add is "not checked" or "my link" and the person confirms it at the owner\'s source. Keep the queue at or under '+CAP+' open questions. Name relationships with neutral verbs, never order words. Be brief, plain English, executive level. Use get_model to read the kinds, verbs and mapping strengths before adding items or links. Use get_standard to check what the research board standard says before advising on structure, labels, review or publishing. When you finish, say in two sentences what you changed and what is still unverified.';
 function chatTools(){
- var find=function(name){return I.find(function(i){return i.name.toLowerCase()===String(name||'').toLowerCase()})};
+ var find=findItem;
  return [
   {name:'get_board',description:'Read the whole board: items, relationships, open questions, findings.',inputSchema:{type:'object',properties:{}},execute:function(){return boardJson()}},
   {name:'add_question',description:'Add a research question to the queue.',inputSchema:{type:'object',properties:{text:{type:'string'},why:{type:'string'}},required:['text']},execute:function(a){if(openQs().length>=CAP)throw new Error('Queue is full ('+CAP+').');return put('questions',uid(),{topic:T.id,text:str(a.text),why:str(a.why),state:'open',createdAt:now()}).then(function(){return 'added'})}},
-  {name:'add_item',description:'Add a master data item as not checked. kind is document, framework or term.',inputSchema:{type:'object',properties:{kind:{type:'string'},name:{type:'string'},code:{type:'string'},owner:{type:'string'},version:{type:'string'},asOf:{type:'string'},note:{type:'string'}},required:['kind','name']},execute:function(a){
+  {name:'add_item',description:'Add a master data item as not checked. kind is document, framework or term. Give a plain definition and any other names (aka) when you know them.',inputSchema:{type:'object',properties:{definition:{type:'string'},aka:{type:'array',items:{type:'string'}},kind:{type:'string'},name:{type:'string'},code:{type:'string'},owner:{type:'string'},version:{type:'string'},asOf:{type:'string'},note:{type:'string'}},required:['kind','name']},execute:function(a){
    var k=['document','framework','term'].indexOf(a.kind)>=0?a.kind:'document';if(find(a.name))throw new Error('Already on the board.');
    var pre=KINDS.filter(function(y){return y[0]===k})[0][2],n=I.filter(function(i){return i.kind===k}).reduce(function(m,i){return Math.max(m,parseInt(String(i.ref).slice(1),10)||0)},0)+1;
-   return put('items',uid(),{topic:T.id,kind:k,ref:pre+n,name:str(a.name),code:str(a.code),owner:str(a.owner),version:str(a.version),asOf:str(a.asOf),url:'',impact:'Medium',status:'not checked',key:false,own:false,note:str(a.note),createdAt:now()}).then(function(){return 'added as not checked'})}},
-  {name:'add_relationship',description:'Connect two existing items by name with a neutral verb (maps to, implements, supersedes, depends on, contains). Saved as my link.',inputSchema:{type:'object',properties:{from:{type:'string'},label:{type:'string'},to:{type:'string'}},required:['from','label','to']},execute:function(a){
+   return put('items',uid(),{topic:T.id,kind:k,ref:pre+n,name:str(a.name),code:str(a.code),owner:str(a.owner),version:str(a.version),asOf:str(a.asOf),url:'',impact:'Medium',status:'not checked',key:false,own:false,note:str(a.note),definition:str(a.definition),aka:akaList(a.aka),createdAt:now()}).then(function(){return 'added as not checked'})}},
+  {name:'add_relationship',description:'Connect two existing items by name with a neutral verb (maps to, implements, supersedes, depends on, contains). Saved as my link. Always give why (one sentence). For maps to, give strength: exact, close, broader, narrower or related. Give sourceUrl when a source backs the link.',inputSchema:{type:'object',properties:{from:{type:'string'},label:{type:'string'},to:{type:'string'},strength:{type:'string'},why:{type:'string'},sourceUrl:{type:'string'}},required:['from','label','to','why']},execute:function(a){
    var f=find(a.from),t=find(a.to);if(!f||!t)throw new Error('Both items must already exist. Add them first.');if(ORDER_WORDS.test(a.label||''))throw new Error('That label implies an order.');
-   return put('relations',uid(),{topic:T.id,from:f.id,to:t.id,label:str(a.label),status:'my link',note:'added by assistant',createdAt:now()}).then(function(){var w=relCheck(f,t,a.label);return 'added as my link'+(w?'. Model warning: '+w:'')})}},
+   return put('relations',uid(),{topic:T.id,from:f.id,to:t.id,label:str(a.label),status:'my link',note:'added by assistant',strength:strengthOf(a.strength)?a.strength:'',why:str(a.why),sourceUrl:/^https:\/\//.test(str(a.sourceUrl))?str(a.sourceUrl):'',by:'claude',createdAt:now()}).then(function(){var w=relCheck(f,t,a.label,a.strength);return 'added as my link'+(w?'. Model warning: '+w:'')})}},
   {name:'add_plan',description:'Add a follow-up to the Plan.',inputSchema:{type:'object',properties:{priority:{type:'string'},action:{type:'string'},why:{type:'string'}},required:['action']},execute:function(a){return put('plans',uid(),{topic:T.id,pri:['High','Medium','Low'].indexOf(a.priority)>=0?a.priority:'Medium',action:str(a.action),why:str(a.why),where:'',when:'',status:'Open',note:'',createdAt:now()}).then(function(){return 'added'})}},
   {name:'research',description:'Run a live web search on one question. Returns a short finding, sources and suggested items. Sources are recorded automatically. Result is not checked.',inputSchema:{type:'object',properties:{question:{type:'string'}},required:['question']},execute:function(a){
    var p='Topic: '+T.name+'. Question: '+str(a.question)+'\nPrefer the owner\'s own source. State only what search supports; say what you could not confirm. Return ONLY JSON: '+SCHEMA;
@@ -914,7 +920,7 @@ function boardSvg(c){
  var gl=s('g',null);svg.append(gl);
  groupsIn(c).map(function(gr){return {gr:gr,gb:groupBox(gr,c)}}).filter(function(x){return x.gb}).sort(function(a,b){return b.gb.w*b.gb.h-a.gb.w*a.gb.h}).forEach(function(x){var gr=x.gr,gb=x.gb;if(!gb)return;gl.append(s('g',{class:'grp drag'+(S.sel===gr.id?' sel':''),'data-id':gr.id,transform:'translate('+gb.x+' '+gb.y+')'},s('rect',{x:0,y:0,width:gb.w,height:gb.h,rx:12}),s('text',{x:12,y:20,'font-size':12.5,'font-weight':600},trunc(gr.label,40)),cmBadge(gr.id,gb.w)))});
  var eg=s('g',null);svg.append(eg);
- R.forEach(function(r){if(!inb[r.from]||!inb[r.to])return;var a=boxOf(r.from,c),b=boxOf(r.to,c);if(a&&b&&a.kind==='item'&&b.kind==='item')eg.append(edgeEl(a,b,r.label,r.status==='official'?'':'dash','r:'+r.id))});
+ R.forEach(function(r){if(!inb[r.from]||!inb[r.to])return;var a=boxOf(r.from,c),b=boxOf(r.to,c);if(a&&b&&a.kind==='item'&&b.kind==='item')eg.append(edgeEl(a,b,relLabel(r),r.status==='official'?'':'dash','r:'+r.id))});
  EL.forEach(function(e){if(e.type!=='link'||!inb[e.from]||!inb[e.to])return;var a=boxOf(e.from,c),b=boxOf(e.to,c);if(a&&b){var g=edgeEl(a,b,e.label,'dot'+(S.sel==='l:'+e.id?' sel':''),'l:'+e.id);g.addEventListener('click',function(ev){ev.stopPropagation();S.sel='l:'+e.id;render()});eg.append(g)}});
  boxes.forEach(function(b){
   var id=b.o.id,g,selc=(S.sel===id||S.from===id?' sel':'')+(S.multi.indexOf(id)>=0?' msel':'')+(focusDim(b.o)?' dim':'');
@@ -977,7 +983,7 @@ function linkForm(a,b,c){
  openForm('Connect',[{id:'label',label:'How are they related?',value:both?'maps to':'',hint:both?'Saved as a relationship, labelled my link. For example: '+VERBS.join(', ')+'.':'A word or two, or leave it blank.'}],'Connect',function(v){
   var nm=function(x){return x.kind==='item'?x.o.name:'note "'+trunc(x.o.text,60)+'"'};
   if(both){if(!v.label)throw new Error('Name the relationship.');if(ORDER_WORDS.test(v.label))throw new Error('That label implies an order. Use a neutral verb.');
-   return put('relations',uid(),{topic:T.id,from:a,to:b,label:v.label,status:'my link',note:'drawn on the board',createdAt:now()}).then(function(){bev('You connected '+nm(A)+' '+v.label+' '+nm(B))})}
+   return put('relations',uid(),{topic:T.id,from:a,to:b,label:v.label,status:'my link',note:'drawn on the board',by:'you',createdAt:now()}).then(function(){bev('You connected '+nm(A)+' '+v.label+' '+nm(B))})}
   return put('boardels',uid(),{topic:T.id,type:'link',container:c.cid,from:a,to:b,label:v.label,by:'you',createdAt:now()}).then(function(){bev('You linked '+nm(A)+' to '+nm(B)+(v.label?' ('+v.label+')':''))});
  });
 }
@@ -1042,7 +1048,7 @@ VIEWS.map=function(){
   !S.sample?h('p',{class:'banner',text:'Claude is not available in this view.'}):!S.watch?h('p',{class:'mute',text:'Paused. Turn on "Claude follows the board" to have Claude react to each change.'}):h('p',{class:'small mute',text:S.wbusy?'Reading your latest change\u2026':'Waiting for your next change. Claude reacts about 4 seconds after you stop editing.'}),
   S.feed.length?h('ul',{class:'small'},S.feed.map(function(f){return h('li',null,h('span',{class:'mute',text:new Date(f.t).toLocaleTimeString([],{hour:'2-digit',minute:'2-digit'})+' '}),f.text)})):null,
   h('p',{class:'small mute',text:'Claude can add items, questions, relationships and notes. It never moves, edits or deletes what you made, and nothing it adds is official until you confirm it.'})));
- root.append(sec('Relationships and mappings',R.length?tbl(['From','Relationship','To','Label','Note',''],R.map(function(r){var a=itemById(r.from),b=itemById(r.to);return h('tr',null,td(a?nameCode(a):'(missing)'),td(r.label),td(b?nameCode(b):'(missing)'),td(pill(r.status==='official'?'official':'my link')),td(r.note||''),td(h('div',{class:'acts'},btn('Edit',function(){relForm(r)}),btn('Delete',function(){askConfirm('Delete relationship','Remove this relationship?','Delete',function(){return del('relations',r.id)})},'danger'))))})):h('p',{class:'empty',text:'None yet. Use "Connect two boxes" on the board.'}),
+ root.append(sec('Relationships and mappings',R.length?tbl(['From','Relationship','To','Label','Note',''],R.map(function(r){var a=itemById(r.from),b=itemById(r.to);return h('tr',null,td(a?nameCode(a):'(missing)'),td(relLabel(r),r.why?h('div',{class:'small mute',text:'Why: '+r.why}):null),td(b?nameCode(b):'(missing)'),td(pill(r.status==='official'?'official':'my link')),td(r.note||''),td(h('div',{class:'acts'},btn('Edit',function(){relForm(r)}),btn('Delete',function(){askConfirm('Delete relationship','Remove this relationship?','Delete',function(){return del('relations',r.id)})},'danger'))))})):h('p',{class:'empty',text:'None yet. Use "Connect two boxes" on the board.'}),
   h('p',{class:'small mute',text:'Name each relationship. Do not use words that imply an order unless the source defines one. Your own mappings are "my link" until you confirm them at the owner\'s source.'})));
  return root;
 };
@@ -1746,9 +1752,19 @@ function relCheck(a,b,label){
  if(!m)return 'The verb "'+label+'" is not in the model. Known verbs: '+VERBS.join(', ')+'.';
  if(m.sameKind&&a&&b&&a.kind!==b.kind)return '"'+v+'" joins things of the same kind, but this joins a '+a.kind+' to a '+b.kind+'.';
  if(a&&b&&a.id&&a.id===b.id)return 'An item cannot relate to itself.';
+ if(m.strength&&arguments.length>3&&!strengthOf(arguments[3]))return '"maps to" should say how close the match is: '+STRENGTHS.map(function(s){return s[0]}).join(', ')+'.';
  return '';
 }
 function modelTool(){return {name:'get_model',description:'Read the data model: kinds of item and their fields, relationship verbs with meanings and inverses, the five mapping strengths, and the trust statuses. Read it before adding items or relationships.',inputSchema:{type:'object',properties:{}},execute:function(){return JSON.stringify(dataModel())}}}
+
+/* ---------- vocabulary and relationship helpers (stream O, steps 2-4) ---------- */
+function akaList(v){return (Array.isArray(v)?v:String(v||'').split(',')).map(function(x){return String(x).trim()}).filter(Boolean).slice(0,12)}
+// Find an item by its name, then its synonyms, then its code, ignoring case.
+function findItem(name){var n=String(name||'').toLowerCase().trim();if(!n)return null;return I.find(function(i){return String(i.name||'').toLowerCase()===n})||I.find(function(i){return akaList(i.aka).some(function(a){return a.toLowerCase()===n})})||I.find(function(i){return String(i.code||'').toLowerCase()===n})||null}
+function strengthOf(id){return STRENGTHS.filter(function(s){return s[0]===id})[0]||null}
+// The text shown on an arrow: the verb, plus the strength for "maps to".
+function relLabel(r){var s=strengthOf(r&&r.strength);return String((r&&r.label)||'')+(s&&String(r.label).toLowerCase()==='maps to'?' ('+s[0]+')':'')}
+function whoMade(r){return r&&r.by==='claude'?'Claude':(r&&r.by==='you'?'you':'')}
 /* ---------- actions ---------- */
 function newTopic(){
  openForm('New topic',[{id:'name',label:'Topic name'},{id:'what',label:'What is this about?',type:'textarea',rows:2},{id:'who',label:'Who will read it?'},{id:'why',label:'Why: what does it feed into?'}],'Create',function(v){
@@ -1777,7 +1793,7 @@ function showReport(){
  L.push('# '+T.name,'As of '+(T.asOf||'not set')+'. '+countLine()+'.','');
  var w=T.w5||{};['who','what','when','where','why','how'].forEach(function(k){if(w[k])L.push('- '+k[0].toUpperCase()+k.slice(1)+': '+w[k])});
  KINDS.forEach(function(k){var l=I.filter(function(i){return i.kind===k[0]});if(!l.length)return;L.push('','## '+k[1]);l.forEach(function(i){L.push('- '+(i.key?'\u2605 ':'')+nameCode(i)+' \u2014 '+[i.owner,i.version&&ver(i.version),i.asOf,i.status,i.own&&'my suggestion, not a standard',i.url].filter(Boolean).join(', '))})});
- if(R.length){L.push('','## Relationships');R.forEach(function(r){var a=itemById(r.from),b=itemById(r.to);if(a&&b)L.push('- '+a.name+' '+r.label+' '+b.name+' ('+r.status+')')})}
+ if(R.length){L.push('','## Relationships');R.forEach(function(r){var a=itemById(r.from),b=itemById(r.to);if(a&&b)L.push('- '+a.name+' '+relLabel(r)+' '+b.name+' ('+r.status+')'+(r.why?' \u2013 '+r.why:''))})}
  var fs=Q.filter(function(q){return q.state==='answered'});if(fs.length){L.push('','## Findings');fs.forEach(function(q){L.push('- '+q.text+' \u2014 '+((q.result||{}).finding||'')+' ['+(q.fstatus||'not checked')+']')})}
  if(SR.length){L.push('','## Sources');SR.forEach(function(x){L.push('- '+(x.title||x.url)+' '+x.url)})}
  var txt=L.join('\n'),ta=h('textarea',{rows:14,readonly:true});ta.value=txt;
