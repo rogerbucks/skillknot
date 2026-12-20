@@ -127,7 +127,7 @@ function shareDialog(){
  box.append(h('h3',{text:'Share with named people'}));
  box.append(h('p',{class:'small',text:'Inside one app everyone it is shared with sees the shared area. To share with chosen people only, use a separate copy of this app: ask Claude to create one for this workspace, share that copy from claude.ai with the people you choose, then paste its link here. This app sends the workspace to the copy whenever you press Send.'}));
  var inst=(T.instance&&T.instance.url)||'',inp=h('input',{id:'f_inst',type:'url',placeholder:'https://claude.ai/artifact/…'});inp.value=inst;
- var req='Please create a shared instance of my research board app for the workspace "'+T.name+'": a copy of the app with the same code and capabilities, an empty database, titled "Research board - '+T.name+' (shared)". Send me its link.';
+ var req='Please create a shared instance of my ThoughtKnot app for the workspace "'+T.name+'": a copy of the app with the same code and capabilities, an empty database, titled "ThoughtKnot - '+T.name+' (shared)". Send me its link.';
  box.append(h('div',{class:'fld'},h('label',{for:'f_inst',text:'Link to the shared copy'}),inp),
   h('div',{class:'frow'},h('button',{class:'btn',type:'button',onclick:function(){try{navigator.clipboard.writeText(req).then(function(){toast('Request copied: paste it to Claude.')},function(){toast(req)})}catch(e){toast(req)}},text:'Copy the request for Claude'}),
    h('button',{class:'btn',type:'button',onclick:guard(function(){var u=inp.value.trim();if(u&&!/^https:\/\/claude\.ai\//.test(u))throw new Error('Paste a claude.ai artifact link.');return patch('topics',T.id,{instance:u?{url:u,at:now()}:null}).then(function(){toast(u?'Shared copy linked.':'Link removed.')})}),text:'Save link'}),
