@@ -1,7 +1,7 @@
 ---
 name: verdict-first
 description: Use when the user asks for answers that are easy to skim, verdict first, with no filler, or says they have ADHD, little time, or want a calm and direct assistant. Sets a reply style that leads with the answer, gives one recommendation, warns about irreversible steps before doing them, and never invents precision.
-license: MIT
+license: MPL-2.0
 compatibility: The style works with any agent. The plugin also ships a Claude Code output style, which only Claude Code loads.
 ---
 

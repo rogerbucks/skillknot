@@ -1,7 +1,7 @@
 ---
 name: model-picker
 description: Use when the user asks which AI model or effort level to use, wants to cut AI spend or speed things up, is setting up subagents, automations or batch jobs, or a task is being run on a bigger model than it needs. Sorts the work into tiers by what it needs, picks the cheapest tier that does it well, tests that choice on a sample, and reports the expected saving.
-license: MIT
+license: MPL-2.0
 compatibility: Works with any agent and any vendor. Model names live only in references/models.md. Prices change often, so it reads current prices from the vendor's page or asks; it never relies on remembered prices. Its three tier-pinned subagents (scout, builder, reviewer) run in Claude Code only.
 ---
 

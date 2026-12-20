@@ -1,7 +1,7 @@
 ---
 name: gauntlet
 description: Use when the user names an existing item to improve against a bar with a Gauntlet Loop or Gauntlet Run, types /gauntlet with an item, or asks for repeated builder and critic rounds, a blind A/B against a reference, or a capped multi-agent quality pass on a page, script, report or document.
-license: MIT
+license: MPL-2.0
 compatibility: Needs an agent harness with subagents, such as Claude Code. Works best with three model tiers.
 ---
 

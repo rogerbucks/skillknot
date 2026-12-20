@@ -1,7 +1,7 @@
 ---
 name: polish-document
 description: Use when asked to review, tidy, professionalise, reformat or restructure a document, when notes are rough or raw, or when a capture needs to become a real document. Runs five passes in order (missing sections first, then review, Markdown format, diagrams, and a hand-off) and keeps the author's words separate from proposed additions.
-license: MIT
+license: MPL-2.0
 compatibility: Works with any agent that can read and write Markdown files. Diagrams use Mermaid, which needs a renderer that supports it.
 ---
 

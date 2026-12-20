@@ -1,7 +1,7 @@
 ---
 name: claude-code-guards
 description: Use when a claude-code-guards hook asks about or refuses a tool call, when setting up or tuning these guards, or when hardening a Claude Code project's settings with the bundled template. Covers the outward check on git pushes and GitHub writes, the destructive-command check, the injection tripwire, the secret guard, the connector guard, and the hardened settings.json.
-license: MIT
+license: MPL-2.0
 compatibility: Claude Code only. The hooks need python3 (standard library only) and git on the PATH. The settings template uses Claude Code's settings keys.
 ---
 

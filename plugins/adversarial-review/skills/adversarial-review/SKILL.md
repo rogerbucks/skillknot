@@ -1,7 +1,7 @@
 ---
 name: adversarial-review
 description: Use when the user wants a hostile, red-team or devil's-advocate review of one or more items (a document, policy, page, pitch, contract, code or plan) against named audiences, language styles, expectations, standards, frameworks or legal obligations, for one or more countries or regions, or asks for a specific lens or expert panel to tear something apart before it ships.
-license: MIT
+license: MPL-2.0
 compatibility: Works in any agent harness. Subagents make the experts independent, and web fetching keeps the standards current. Without either, it runs the experts one after another and marks unverified sources.
 ---
 

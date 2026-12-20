@@ -1,7 +1,7 @@
 ---
 name: context-budget
 description: Use when an agent session feels slow or heavy, after editing always-loaded instructions (CLAUDE.md, AGENTS.md, rules files), after adding a skill or hook, or for a regular check. Measures the context loaded on every turn, hook latency and rule-index drift against stated budgets, and fixes a breach by moving material to where it loads on demand, never by quietly deleting it.
-license: MIT
+license: MPL-2.0
 compatibility: Works with any agent that loads instruction files and can run shell commands. Token counts are estimates, not exact.
 ---
 

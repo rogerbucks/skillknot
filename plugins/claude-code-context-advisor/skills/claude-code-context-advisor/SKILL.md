@@ -1,7 +1,7 @@
 ---
 name: claude-code-context-advisor
 description: Use when a Claude Code session feels slow, costly or forgetful, when the user asks how full the context is, whether to compact or start fresh, what is using up the context, or how to make sessions cheaper. Reads the session's own record and reports big files read in full when a section would do, files read again unchanged, heavy tool output, how full the context is, and where a subagent or a cheaper model would have done. Advises only; changes nothing.
-license: MIT
+license: MPL-2.0
 compatibility: Claude Code only, because it reads Claude Code's session records. Needs python3 (standard library only). Token figures are estimates.
 ---
 

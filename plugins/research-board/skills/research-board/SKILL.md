@@ -1,7 +1,7 @@
 ---
 name: research-board
 description: Use when building or running a research board, whiteboard, canvas or dashboard that tracks findings, sources and open questions, or when a board keeps drifting, going stale or presenting guesses as fact. Keeps the records as the single source of truth, treats every picture as a generated view, and lets only a person's dated Confirm mark a finding official.
-license: MIT
+license: MPL-2.0
 compatibility: Works with any agent and any store that keeps structured records (a database, files or a spreadsheet). Search steps need a web search tool. Drawing a view needs a tool for the chosen canvas or page format.
 ---
 

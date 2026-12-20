@@ -1,7 +1,7 @@
 ---
 name: chart-picker
 description: Use when the user wants to show numbers or data visually, asks which chart to use, or wants a chart, graph, dashboard tile or table reviewed or made clearer. Picks the chart from the question the reader is asking, keeps axes and scales honest, writes a headline that states the finding, and makes it readable by colour-blind readers and in black and white.
-license: MIT
+license: MPL-2.0
 compatibility: Works with any agent. Gives advice and chart specifications. Drawing the chart needs a charting tool, spreadsheet or code, which this does not supply.
 ---
 

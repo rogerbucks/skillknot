@@ -1,7 +1,7 @@
 ---
 name: private-words
 description: Use when the user wants to keep private words out of a repo, add to or review a private word list, scan a repo or its history for them, load them into CI, or a private word has turned up in a file or commit.
-license: MIT
+license: MPL-2.0
 compatibility: Needs Python 3 and Git. Loading a CI secret needs the GitHub CLI.
 ---
 

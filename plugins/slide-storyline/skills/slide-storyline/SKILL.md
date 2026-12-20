@@ -1,7 +1,7 @@
 ---
 name: slide-storyline
 description: Use when the user needs a presentation, deck, board pack, pitch or briefing slides, or wants to turn notes, a report or data into slides. Builds the storyline before any design - one headline claim per slide, evidence beneath it, ordered so a reader who skims only the headlines still gets the argument - then checks it and hands over an outline any slide tool can build.
-license: MIT
+license: MPL-2.0
 compatibility: Works with any agent. Produces a Markdown outline. Building the actual slides needs a slide tool or skill, which this does not supply.
 ---
 

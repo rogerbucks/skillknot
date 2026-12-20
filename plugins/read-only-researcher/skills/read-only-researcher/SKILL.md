@@ -1,7 +1,7 @@
 ---
 name: read-only-researcher
 description: Use when a question can be answered from published sources (vendor comparisons, standards, pricing pages, published terms, learning options) and the user wants sourced findings, not action. Researches without leaking private context into searches, and reports a bottom line, a comparison table, a source per claim and a confidence band. Never signs up, buys, sends, edits or runs anything.
-license: MIT
+license: MPL-2.0
 compatibility: Needs web search and page fetching. The method works with any agent. The plugin also ships a Claude Code subagent, which only Claude Code loads, with read-only tools.
 ---
 
