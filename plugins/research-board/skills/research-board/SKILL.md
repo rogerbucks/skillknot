@@ -54,6 +54,8 @@ Every item carries one trust label:
 - **Checking a finding and reviewing the board** run on its most careful setting
 - **The cheapest, fastest setting** is not used for research, because a wrong fact here is
   expensive and hard to see
+- **"Setting" means model tier and effort.** If you have no tiers of your own, the
+  `model-picker` skill in this repo maps them
 
 ## Rule 5: a gate before anything is shared
 
@@ -80,8 +82,8 @@ someone could run to prove it wrong. A finding without a test is labelled opinio
 
 ## Known limits
 
-- **Search finds pages but may not open a link you give it.** The person confirms the owner's
-  page
+- **Some search tools find pages but cannot open a link you give them.** Check yours. If it
+  cannot, the person confirms the owner's page
 - **One owner per board.** The rules above assume one person holds the Confirm
 
 Sources: [references/sources.md](references/sources.md).

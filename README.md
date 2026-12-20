@@ -49,7 +49,8 @@ so you can install only the ones you want.
   could go wrong, how likely and how bad, and the cheapest big fixes first. Reports only
 
 - **`research-board`:** keep research as records and draw every whiteboard from them, so facts
-  never drift. Findings start unchecked, and only a person's dated Confirm makes one official
+  never drift. Findings start unchecked, and only a person's dated Confirm makes one official.
+  **Status: early.** Paper design only, no live run yet
 - **`ownership-map`:** trace who ultimately controls a company, what else they hold, and where
   interests align, without asserting collusion
 - **`read-only-researcher`:** sourced findings from published sources, never action. Ships a
