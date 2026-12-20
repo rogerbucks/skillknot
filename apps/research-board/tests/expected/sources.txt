@@ -4,6 +4,7 @@ links [["ISO/IEC 27001","references","Access control","import"],["ISO/IEC 27001"
 sources ["https://www.iso.org/standard/27001"]
 props [["ISO/IEC 27001",{"stage":"published","pages":90}]]
 result 2 new, 0 changed, 0 unchanged or already here, 2 links
+undo offered true revs [1,1]
 rerun 0 new, 0 changed, 2 unchanged or already here, 0 links
 http refused Page addresses must start with https://
 web items [["framework","Cloud Controls Matrix","not checked","https://cloudsecurityalliance.org/ccm"],["term","Shared responsibility","not checked","https://cloudsecurityalliance.org/research"]] picks 1
