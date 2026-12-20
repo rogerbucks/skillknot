@@ -25,3 +25,49 @@ a{color:var(--link)}
 button,select,input,textarea{font:inherit;color:inherit}
 :focus-visible{outline:2px solid var(--link);outline-offset:2px}
 @media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+/* ---------- navigation layout (stream B): always-on tree, orientation-aware panels ---------- */
+/* landscape: tree on the left. Wide screens dock it open (260px) or as a rail (44px); narrower ones keep the rail and open as a drawer */
+#side{position:fixed;z-index:30;box-sizing:border-box;background:var(--bg);overflow:auto}
+body.nav-land #side{top:0;left:0;bottom:0;border-right:1px solid var(--line)}
+body.nav-land.side-mini #side{width:44px;overflow:hidden}
+body.nav-land.side-on #side{width:260px;padding:12px}
+body.nav-narrow.side-on #side{width:min(300px,85vw);box-shadow:0 0 24px rgba(0,0,0,.25)}
+body.nav-land>header,body.nav-land>nav,body.nav-land>main{margin-left:44px}
+body.nav-land.side-on:not(.nav-narrow)>header,body.nav-land.side-on:not(.nav-narrow)>nav,body.nav-land.side-on:not(.nav-narrow)>main{margin-left:260px}
+/* portrait: a bar at the bottom says where you are; it opens as a bottom sheet */
+body.nav-port #side{left:0;right:0;bottom:0;border-top:1px solid var(--line);box-shadow:0 -4px 18px rgba(0,0,0,.12)}
+body.nav-port.side-mini #side{height:46px;overflow:hidden}
+body.nav-port.side-on #side{max-height:70vh;padding:4px 12px 14px;border-radius:14px 14px 0 0}
+body.nav-port>main{padding-bottom:72px}
+body.nav-port #toast{bottom:58px}
+/* the location crumb: the whole minimised tree */
+.sidecrumb{display:flex;align-items:center;gap:8px;width:100%;background:none;border:0;cursor:pointer;color:var(--ink);text-align:left;padding:0}
+.sidecrumb .sideic{flex:0 0 auto;font-size:16px;color:var(--accent)}
+.sidecrumb .crumbtxt{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-size:13px;color:var(--mute)}
+.sidecrumb .here{color:var(--ink);font-weight:600}
+body.nav-land.side-mini .sidecrumb{flex-direction:column;height:100%;padding:12px 0}
+body.nav-land.side-mini .sidecrumb .crumbtxt{writing-mode:vertical-rl;max-height:calc(100vh - 60px)}
+body.nav-port.side-mini .sidecrumb{height:46px;padding:0 14px}
+body.side-on .sidecrumb{display:none}
+body.side-mini .sidefull{display:none}
+body.nav-port.side-on .sidefull::before{content:"";display:block;width:40px;height:4px;border-radius:2px;background:var(--line);margin:4px auto 8px}
+/* the tree */
+#side h4{margin:14px 0 4px;font-size:12px;text-transform:uppercase;letter-spacing:.04em;color:var(--mute)}
+#sideq{width:100%;padding:7px 9px;margin:8px 0 6px}
+.sidehead{display:flex;justify-content:space-between;align-items:center}
+.sidemm{cursor:pointer;border:1px solid var(--line);border-radius:6px}
+.stree ul{list-style:none;padding-left:14px;margin:0}
+.stree li{padding:1px 0}
+.trow{display:flex;align-items:baseline;gap:2px;min-width:0}
+.trow a{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;text-decoration:none}
+.trow a:hover{text-decoration:underline}
+.trow a.here{font-weight:700;color:var(--ink);background:var(--linkbg);border-radius:4px;padding:0 4px}
+.caret{flex:0 0 18px;width:18px;background:none;border:0;padding:0;cursor:pointer;color:var(--mute);font-size:12px;line-height:1.6}
+.caret.nc{cursor:default}
+/* info windows: a side panel on the right in landscape, a bottom sheet in portrait; wide (live embeds) stay centred */
+body.nav-land:not(.nav-narrow) dialog#dlg:not(.wide){margin:0 0 0 auto;inset:0 0 0 auto;height:100vh;max-height:100vh;width:min(480px,92vw);border-radius:12px 0 0 12px;border-right:0}
+body.nav-land:not(.nav-narrow) dialog#dlg:not(.wide) .dbox{max-height:100vh;height:100%}
+body.nav-land:not(.nav-narrow) dialog#dlg:not(.wide)::backdrop{background:rgba(10,14,22,.25)}
+body.nav-port dialog#dlg{margin:auto 0 0 0;inset:auto 0 0 0;width:100vw;max-width:100vw;max-height:85vh;border-radius:14px 14px 0 0;border-bottom:0}
+body.nav-port dialog#dlg .dbox{max-height:85vh}
+body.nav-port dialog#dlg .dbox::before{content:"";display:block;width:40px;height:4px;border-radius:2px;background:var(--line);margin:-6px auto 10px}

@@ -8,12 +8,12 @@ the owner's to-do list. Done rows are removed. Last updated 20 December 2026, st
 | High | Live test topic: fix the review findings (unconfirmed versions stated as fact, no sources, no as-of dates, empty scope) | First full adversarial review found them; the gate is failing | Open (test data only) |
 | Medium | Multi-user: share the app with a colleague and test editing together (presence, names on notes and comments) | Built and tested with a simulated second person only | Open, needs the owner to share |
 | Medium | Browser back and forward move through the app: views, pages, containers and the selected element | Simple navigation people already know | Open (stream A) |
-| Medium | Place navigation and info windows to suit the screen: side panels in landscape, bottom sheets in portrait | Dialogs and the side bar cover the work on phones and tablets | Open (stream B) |
-| Medium | Tree view always visible for location awareness (workspaces, pages, containers), minimisable, and auto-minimised when the screen is too small | You always know where you are | Open (stream B; the side bar is the first cut) |
 | Medium | Snap magnets when moving or resizing: align left, right, centre, top, bottom and edges, and match spacing, when close by. Hold Ctrl (or Cmd) to place freely | Keeps boards neat without manual nudging | Open (stream D) |
 | Medium | Inline editing on the board: the box grows while you edit so there is room to type, then goes back to the size you had set | Edit in place instead of in a dialog | Open (stream D) |
 | Medium | Double-click a box edge to fit the box to its content | Quick tidy of one box without dragging | Open (stream D) |
 | Medium | Containers fit their contents automatically, and dragging out removes an item where that makes sense. Rules per container type: see "Container fit and drag-out rules" below | Containers stay tidy without manual resizing | Open (stream D) |
+| Medium | Export to other documents and integrations, including shared Apple Notes. Plan: see "Export and integrations (stream E)" below | Get research out to where people already work | Planned (stream E, not started) |
+| Medium | Split and merge workspaces: move a selection of pages, containers, items and notes into a new workspace, or merge two workspaces. Ids, comments, relationships and positions go with them; relationships that would cross workspaces are listed for a decision; merges flag duplicate items for review rather than joining them silently | Research threads grow apart or turn out to be one topic | Open (stream F, after P: it moves stored data) |
 | Medium | Live check in Chrome of this release: groups in groups, spatial view, mentions, rule fix, side bar, live artifact embeds | Built and tested against a mock runtime; embeds only run inside Claude | Open (stream C) |
 | Low | Browser test for the one-click rule fix | The fix runs after a Claude check, which the mock does not return yet | Open (stream C) |
 
@@ -88,14 +88,30 @@ Build order:
 
 Standard: section 4 gains the registry, definitions, mapping strength and claim sources, and a rule check flags a verb used between kinds it does not allow.
 
+## Export and integrations (stream E)
+
+What an artifact can and cannot do:
+
+- Apple Notes has no web API, so nothing can write into a shared note directly from a web page.
+- Route 1, no setup: the device's share sheet (iPhone, iPad, Mac). Notes is offered there, including "add to an existing note", which works for shared notes. Needs a spike: the app runs inside Claude's frame, which may block the share sheet.
+- Route 2, always works: download a file (Markdown, HTML, Word, CSV) with the downloads capability, then open or drop it into Notes. Also "Copy as rich text" for pasting, if the frame allows the clipboard.
+- Route 3, Claude desktop app only: a local Apple Notes MCP server on the Mac, which the app calls through the mcp capability (`host:` server). The owner would install one; the app shows the option only where it is found.
+- Other integrations through the viewer's own connectors (mcp capability, each needs consent): Google Docs or Drive, Microsoft 365, Fastmail notes, and Slack. Claude Docs: link out, or export Markdown to import.
+
+What gets exported: a page, a container, a selection, or the public snapshot (Copy report already leaves out .Plan, .Rules and Review). Exports follow stream P's sharing rules, so private items never leave by export.
+
+Build order once planned: spike the share sheet and clipboard in the live frame, then downloads (Markdown, HTML), then the share sheet, then connectors. Files: a new `34-export` module, plus export buttons on pages and containers.
+
 ## Workstreams (can run in parallel)
 
 | Stream | Scope | Files it owns | Runs with |
 | --- | --- | --- | --- |
 | P. Private storage | Move each person's data to private storage, add explicit sharing, migrate existing data. Limit to know: inside one app, sharing is by app role, not per named person. For named people: a separate instance of the same app per sharing need. Claude creates it and copies the shared content; the owner clicks Share to name people (no tool can set sharing); content syncs through a live embed of the instance. Needs a short spike first: can an embedded instance save what it is sent, and can the app create the instance itself rather than Claude | `02-state`, `04-derived` (save helpers), start-up data wiring in `90-shell`, a new `33-sharing` | B, C. Goes before A (both touch `90-shell`) and before the two-person test |
 | A. Routing | Back and forward through views, pages, containers, selection | `90-shell`, `26-navigator` (open helpers) | B, C; after P |
-| B. Navigation layout | Always-on tree, auto-minimise, orientation-aware side bar and dialogs | `32-sidebar`, `03-dialogs`, `styles.css` | A, C |
+| B. Navigation layout | Done: always-on tree, auto-minimise, orientation-aware side bar and dialogs. Next: follow-ups from the live check | `32-sidebar`, `03-dialogs`, `styles.css` | A, C |
 | D. Box editing and sizing | Snap magnets (Ctrl to override), resizable boxes, inline editing that grows then restores the size, double-click an edge to fit content | `20-board`, `22-minimap-tidy`, `30-spatial` | P, A, B, C |
-| O. Data model layers | Plan above: kinds and verbs as data, vocabulary, mapping strength, claim sources, model for Claude, built-from tracking, rationale, audiences, feedback. Work that does not touch saving can start now; the rest waits for P | `01-standard-data`, `12-view-data`, relationship form in `11-view-overview`, tools in `18-view-claude` and `20-board`, a new `35-model`; saving in `02-state` after P | B, C, D; after P for storage |
+| O. Data model layers | Plan in the stream O section: kinds and verbs as data, vocabulary, mapping strength, claim sources, model for Claude, built-from tracking, rationale, audiences, feedback. Work that does not touch saving can start now; the rest waits for P | `01-standard-data`, `12-view-data`, relationship form in `11-view-overview`, tools in `18-view-claude` and `20-board`, a new `36-model`; saving in `02-state` after P | B, C, D; after P for storage |
+| E. Export and integrations | Share sheet, downloads, local Apple Notes server, connectors (plan above) | new `34-export`, buttons in `21-pages-containers` | All. Exports respect P's sharing rules, so the final step follows P |
+| F. Split and merge workspaces | Move or combine workspace data safely, with a preview and Undo | storage helpers from P, a new `35-workspaces` | After P |
 | C. Live check and test data | Chrome check of this release, rule-fix test, live test topic findings | `tests/`, app data only | A, B |
 | the owner | Share the app for a two-person test (after P); delete the old account skill | none | any time |
