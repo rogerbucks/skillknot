@@ -18,4 +18,5 @@ left ["pages:0","items:1","questions:0","boardels:0","layout:0"] original kept t
 external ["done",8,["Review what Claude m"]]
 failed ["failed","Mock failure.","Second thought."]
 no dictation: mic false hint Typing only here. On a phone, use the keyboard’s dictation key in this box.
+saved _home 0
 errors []

@@ -11,12 +11,13 @@ var CAP_MAX=60000,CAP_LEASE=5*60000;
 var CAPQ={busy:false,last:'',tab:uid()};
 /* ---------- integrity (spec/12): every record is checked as an AI write, and a change to more than one
  record runs as one runOps batch with an undo for every step, so a failure leaves nothing half-done ---------- */
-function capCheck(c,o){if(typeof validateRec!=='function')return Promise.resolve();return asSrcSafe('ai',function(){validateRec(c,o)})}
+function capCheck(c,o,src){if(typeof validateRec!=='function')return Promise.resolve();return asSrcSafe(src,function(){validateRec(c,o)})}
 function asSrcSafe(src,fn){return typeof asSrc==='function'?asSrc(src,fn):Promise.resolve().then(fn)}
 function capPath(c,id,tid){return storePath(c,topicHome(tid))+'/'+id}
 function capNew(ops,c,id,o){o.updatedAt=now();o.rev=1;ops.push({set:capPath(c,id,o.topic),data:o,undo:{del:capPath(c,id,o.topic)}});return o}
 function capUpd(ops,c,cur,f){var p=storePath(c,cur._home||topicHome(cur.topic))+'/'+cur.id;f=Object.assign({},f,{updatedAt:now(),rev:(cur.rev||0)+1});ops.push({upd:p,data:f,undo:{set:p,data:bare(cur)}});return f}
-function capRunOps(ops,label){return Promise.all(ops.map(function(op){var c=op.set||op.upd;if(!c||!op.data)return;c=c.split('/');return capCheck(c[c.length-2],Object.assign({topic:op.data.topic||'x'},op.data))})).then(function(){return runOps(ops,label)})}
+/* src: who the batch is written for, 'you' (your capture, Undo) or 'ai' (a breakdown) */
+function capRunOps(ops,label,src){return Promise.all(ops.map(function(op){var c=op.set||op.upd;if(!c||!op.data)return;c=c.split('/');return capCheck(c[c.length-2],Object.assign({topic:op.data.topic||'x'},op.data),src)})).then(function(){return asSrcSafe(src,function(){return runOps(ops,label)})})}
 function capRec(c,id){var k=KEYOF[c];return k?(S[k]||[]).find(function(x){return x.id===id}):null}
 function capsHere(){return (S.caps||[]).filter(function(c){return T&&c.topic===T.id}).sort(function(a,b){return (b.createdAt||0)-(a.createdAt||0)})}
 function capsWaiting(){return capsHere().filter(function(c){return c.state==='new'||c.state==='working'||c.state==='failed'})}
@@ -37,7 +38,7 @@ function saveCapture(text,via){
  /* the words and their to-do are saved together, or not at all */
  var ops=[];capNew(ops,'captures',id,c);
  capNew(ops,'plans',pid,{topic:T.id,pri:'Medium',action:'Break down: "'+trunc(text.replace(/\s+/g,' '),60)+'"',why:'Captured thought, not taken apart yet',where:'Inbox',when:'',status:'Open',note:'Claude breaks it down in the background while the app is open.',capture:id,createdAt:now()});
- return asSrcSafe('you',function(){return capRunOps(ops,'capture a thought')}).then(function(){c.id=id;(S.caps=S.caps||[]).push(c);bev('You captured a thought ('+text.length+' characters)');kickCaps();return id});
+ return capRunOps(ops,'capture a thought','you').then(function(){c.id=id;(S.caps=S.caps||[]).push(c);bev('You captured a thought ('+text.length+' characters)');kickCaps();return id});
 }
 /* ---------- the dialog: one text box, a mic where dictation is offered ---------- */
 function captureDialog(){
@@ -93,7 +94,7 @@ function pageByName(n){n=String(n||'').toLowerCase();return n?PG.find(function(p
 function boardOf(pg){var cid=(pg.containers||[]).find(function(id){var c=CN.find(function(x){return x.id===id});return c&&c.kind==='board'});var c=cid&&CN.find(function(x){return x.id===cid});return c?Object.assign({},c,{cid:c.id}):null}
 /* plan a cleaned breakdown as one batch of new records; nothing is written here */
 function capPlanOps(c,b){
- var ops=[],made=[],skipped=[],pmap={},seen={},tid=c.topic,tag={cap:c.id,by:'claude'},newItems={};
+ var ops=[],made=[],skipped=[],pmap={},seen={},tid=c.topic,tag={cap:c.id,by:'claude'};
  if(!T||T.id!==tid)throw new Error('You switched workspace, so the breakdown stopped. Break it down again to finish.');
  function mk(coll,id,o){Object.assign(o,tag);capNew(ops,coll,id,o);made.push({c:coll,id:id,rev:1,at:o.updatedAt})}
  function pageFor(name){var k=String(name||'').toLowerCase();return pmap[k]||pageByName(name)||null}
@@ -113,7 +114,7 @@ function capPlanOps(c,b){
   if(ex)skipped.push(x.name+' (already in Master data)');
   else{var kd=KINDS.filter(function(y){return y[0]===x.kind})[0]||KINDS[0];
    if(!refs[x.kind])refs[x.kind]=I.filter(function(i){return i.kind===x.kind}).reduce(function(m,i){return Math.max(m,parseInt(String(i.ref).slice(1),10)||0)},0);refs[x.kind]++;
-   mk('items',id,{topic:tid,kind:x.kind,ref:kd[2]+refs[x.kind],name:x.name,code:x.code,owner:'',version:'',asOf:'',url:'',impact:'Medium',status:'not checked',key:false,own:false,note:'From a captured thought.',definition:x.definition,aka:x.aka,createdAt:now()});newItems[id]=1}
+   mk('items',id,{topic:tid,kind:x.kind,ref:kd[2]+refs[x.kind],name:x.name,code:x.code,owner:'',version:'',asOf:'',url:'',impact:'Medium',status:'not checked',key:false,own:false,note:'From a captured thought.',definition:x.definition,aka:x.aka,createdAt:now()})}
   if(!cobj)return;var k=lkey(id,cobj);if(LY.some(function(l){return l.id===k}))return;var pl=place(cobj);
   mk('layout',k,{topic:tid,item:id,container:cobj.cid,x:pl.x,y:pl.y});
  });
@@ -140,7 +141,7 @@ function capRun(c){
   var b=capClean(d),r=capPlanOps(c,b),cur=capRec('captures',c.id)||c;
   /* the records and the capture's "done" state are one batch: all saved, or all rolled back */
   capUpd(r.ops,'captures',cur,{state:'done',title:b.title,summary:b.summary,other:b.other,made:r.made,skipped:r.skipped,doneAt:now(),lease:null});
-  return asSrcSafe('ai',function(){return capRunOps(r.ops,'break down a thought')}).then(function(){
+  return capRunOps(r.ops,'break down a thought','ai').then(function(){
    return asSrcSafe('you',function(){
     var n=r.made.length;
     return capPlan(c,{action:'Review what Claude made from: "'+trunc(b.title||capTitle(c),60)+'"',why:n+' new record'+(n===1?'':'s')+', all not checked until you confirm them',note:'',where:'Inbox'});
@@ -175,7 +176,7 @@ function capUndo(c){
   if(!same){kept.push(m);return}
   var p=storePath(m.c,o._home||topicHome(o.topic))+'/'+o.id;ops.push({del:p,undo:{set:p,data:bare(o)}});n++});
  var cur=capRec('captures',c.id)||c;capUpd(ops,'captures',cur,{state:'undone',made:kept,undoneAt:now()});
- return asSrcSafe('you',function(){return runOps(ops,'undo a breakdown')}).then(function(){return capPlan(c,{action:'Break down: "'+trunc(capTitle(c),60)+'"',why:'Breakdown undone'+(kept.length?'; '+kept.length+' changed record'+(kept.length===1?' was':'s were')+' kept':''),note:''})})
+ return capRunOps(ops,'undo a breakdown','you').then(function(){return capPlan(c,{action:'Break down: "'+trunc(capTitle(c),60)+'"',why:'Breakdown undone'+(kept.length?'; '+kept.length+' changed record'+(kept.length===1?' was':'s were')+' kept':''),note:''})})
   .then(function(){toast('Removed '+n+' record'+(n===1?'':'s')+(kept.length?'. Kept '+kept.length+' you had changed.':'.'))});
 }
 /* running again first takes back what an earlier, unfinished run made, so nothing is made twice */
