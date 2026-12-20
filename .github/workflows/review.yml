@@ -1,9 +1,10 @@
 name: Review
 
-# An automated reviewer reads each pull request against AGENTS.md and posts one comment. It is
-# advice only: the job passes whatever the verdict, and flags a BLOCK or a missing verdict as a
-# warning. `review` is not a required check, so a slow, failed or expired-token run never holds up
-# a merge. The leak, history and secret scans in CI stay the gate.
+# An automated reviewer reads each pull request against AGENTS.md and posts one comment. It is a
+# merge gate: the job fails unless the verdict is PASS, and `review` is a required check in the
+# main ruleset, so auto-merge waits for it. A BLOCK, a missing verdict or an expired token holds
+# the merge until a person fixes the cause and re-runs the job. Draft, fork and Dependabot pull
+# requests are skipped: drafts are not ready, and the other two get no reviewer key.
 on:
   pull_request:
     types: [opened, synchronize, reopened, ready_for_review]
@@ -18,7 +19,11 @@ concurrency:
 
 jobs:
   review:
-    runs-on: ubuntu-latest
+    if: >-
+      !github.event.pull_request.draft &&
+      github.event.pull_request.head.repo.full_name == github.repository &&
+      github.event.pull_request.user.login != 'dependabot[bot]'
+    runs-on: ubuntu-24.04
     timeout-minutes: 20
     permissions:
       contents: read
@@ -83,5 +88,6 @@ jobs:
           fi
           echo "Verdict: ${verdict:-MISSING}"
           if [ "$verdict" != "PASS" ]; then
-            echo "::warning title=Review verdict ${verdict:-MISSING}::Read the reviewer's comment before merging."
+            echo "::error title=Review verdict ${verdict:-MISSING}::Read the reviewer's comment, fix the cause, then re-run this job."
+            exit 1
           fi
