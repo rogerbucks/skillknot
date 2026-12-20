@@ -12,6 +12,10 @@
 | Ask Claude | Chat with tools (section 10), plus autopilot. |
 | Review | Gate checks, adversarial review with tests. |
 | Outputs | Audiences for this workspace (add your own or from executive, practitioner and auditor presets) and the writing made for each. Writing uses only Master data in the audience's scope and keeps trust labels. An output is out of date when an item or link in its scope changed, was added or removed since it was written, or its audience changed (name, detail, tone, scope or publishable); it shows why. Publishable is a label on the audience and its outputs; Copy works for every output. Rebuild rewrites only out-of-date outputs. |
+| Decisions | Open and decided decisions (IBIS: question, options, pros and cons, choice and why). Decide needs a why; Supersede links the new decision. |
+| Data sources | Sources that feed the workspace: an Obsidian vault folder (chosen with a folder picker, filtered by folders, excluded folders, tags and words), web pages, or a connector tool. Run brings in records as not checked; running again changes only what changed. Wikilinks become references links. |
+
+Table containers add a column for each typed field and property their rows use (fields first, at most 8).
 | .Plan | The work queue; table and Kanban. |
 | Inbox | Captured thoughts for this workspace, newest first, with state (waiting, breaking down, broken down, failed, undone, reviewed), what each breakdown made and skipped, the original words, and actions: Mark reviewed, Undo breakdown, Break down again, Delete. A switch turns background breakdown on or off (a user setting). The tab badge counts thoughts waiting. **+ Thought** in the header and Alt+N open the capture dialog from any view. |
 | .Rules | Standard rules plus workspace rules, reading order, contradiction check, one-click fix. |
