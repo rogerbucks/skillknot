@@ -27,6 +27,8 @@ function dataModel(){
  return {
   kinds:KINDS.map(function(k){var m=KIND_FIELDS[k[0]]||{};return {kind:k[0],label:k[1],refPrefix:k[2],meaning:m.meaning||'',fields:m.fields||[],required:m.required||[],suggested:m.suggested||[]}}),
   verbs:VERBS.map(function(v){var m=VERB_MODEL[v]||{};return {verb:v,inverse:m.inverse||'',meaning:m.meaning||'',sameKindOnly:!!m.sameKind,takesStrength:!!m.strength}}),
+  extraFields:KINDS.reduce(function(o,k){var x=T?extraFields(k[0]):[];if(x.length)o[k[0]]=x.map(function(f){return {id:f.id,label:f.label,type:f.type,role:f.role,options:f.options}});return o},{}),
+  viewNeeds:Object.keys(VIEW_NEEDS).map(function(v){var fit=T?viewFit(v):{ok:false,why:''};return {view:VIEW_NEEDS[v].label,fits:fit.ok,why:fit.why}}),
   mappingStrengths:STRENGTHS.map(function(s){return {id:s[0],label:s[1],meaning:s[2]}}),
   statuses:[['official','Published by the owner and confirmed by the person'],['my link','An unofficial link'],['not checked','Not yet verified at the owner\'s source']].map(function(s){return {status:s[0],meaning:s[1]}}),
   rules:['Only the person\'s Confirm makes anything official.','Relationship labels never imply order.','One fact lives in one place; every other place is a view.']
@@ -59,7 +61,7 @@ var BASE_KINDS=KINDS.slice(),BASE_VERBS=VERBS.slice(),BASE_KF=Object.assign({},K
 var GEN_FIELDS=['name','code','owner','version','asOf','url','note'];
 function kindIds(){return KINDS.map(function(k){return k[0]})}
 function okKind(k){return kindIds().indexOf(k)>=0?k:'document'}
-function topicModel(t){var m=(t&&t.model)||{};return {kinds:Array.isArray(m.kinds)?m.kinds:[],verbs:Array.isArray(m.verbs)?m.verbs:[]}}
+function topicModel(t){var m=(t&&t.model)||{};return {kinds:Array.isArray(m.kinds)?m.kinds:[],verbs:Array.isArray(m.verbs)?m.verbs:[],fields:(m.fields&&typeof m.fields==='object')?m.fields:{}}}
 // Rebuild KINDS, VERBS and their meanings in place for the current topic.
 function applyTopicModel(t){
  var m=topicModel(t);
@@ -69,11 +71,11 @@ function applyTopicModel(t){
  m.kinds.forEach(function(k){if(!k||!k.id||BASE_KF[k.id])return;KINDS.push([k.id,k.label||k.id,k.prefix||k.id.charAt(0).toUpperCase()]);KIND_FIELDS[k.id]={fields:GEN_FIELDS,required:['name'],suggested:[],meaning:k.meaning||'',custom:true}});
  m.verbs.forEach(function(v){if(!v||!v.verb||BASE_VM[v.verb])return;VERBS.push(v.verb);VERB_MODEL[v.verb]={inverse:v.inverse||'',meaning:v.meaning||'',sameKind:!!v.sameKind,custom:true};if(v.inverse&&!VERB_MODEL[v.inverse]){VERB_MODEL[v.inverse]={inverse:v.verb,meaning:'Reverse of "'+v.verb+'".',custom:true,inverseOnly:true}}});
 }
-function saveTopicModel(m){return patch('topics',T.id,{model:m})}
+function saveTopicModel(m){if(!m.fields)m.fields=topicModel(T).fields;return patch('topics',T.id,{model:m})}
 function modelPanel(){
  if(!T)return;
  var m=topicModel(T),used=function(k){return I.some(function(i){return i.kind===k})},usedV=function(v){return R.some(function(r){return String(r.label).toLowerCase()===v})};
- var kinds=tbl(['Kind','Ref','Meaning',''],KINDS.map(function(k){var kf=KIND_FIELDS[k[0]]||{};return h('tr',null,td(h('b',{text:k[1]})),td(h('span',{class:'mono',text:k[2]})),td(kf.meaning||''),td(kf.custom?btn('Remove',guard(function(){if(used(k[0]))throw new Error('Items still use this kind. Move or delete them first.');return saveTopicModel({kinds:m.kinds.filter(function(x){return x.id!==k[0]}),verbs:m.verbs}).then(modelPanel)}),'danger'):h('span',{class:'small mute',text:'default'})))}));
+ var kinds=tbl(['Kind','Ref','Meaning',''],KINDS.map(function(k){var kf=KIND_FIELDS[k[0]]||{};return h('tr',null,td(h('b',{text:k[1]})),td(h('span',{class:'mono',text:k[2]})),td(kf.meaning||''),td(btn('Fields ('+extraFields(k[0]).length+')',function(){fieldsPanel(k[0])}),kf.custom?btn('Remove',guard(function(){if(used(k[0]))throw new Error('Items still use this kind. Move or delete them first.');return saveTopicModel({kinds:m.kinds.filter(function(x){return x.id!==k[0]}),verbs:m.verbs}).then(modelPanel)}),'danger'):h('span',{class:'small mute',text:'default'})))}));
  var verbs=tbl(['Verb','Reverse','Meaning',''],VERBS.concat(Object.keys(VERB_MODEL).filter(function(k){return VERB_MODEL[k].inverseOnly&&VERBS.indexOf(k)<0})).map(function(v){var vm=VERB_MODEL[v]||{};return h('tr',null,td(h('b',{text:v})),td(vm.inverse||''),td(vm.meaning||'',vm.sameKind?h('div',{class:'small mute',text:'Same kind only'}):null,vm.strength?h('div',{class:'small mute',text:'Takes a match strength'}):null),td(vm.custom&&!vm.inverseOnly?btn('Remove',guard(function(){if(usedV(v))throw new Error('Relationships still use this verb.');return saveTopicModel({kinds:m.kinds,verbs:m.verbs.filter(function(x){return x.verb!==v})}).then(modelPanel)}),'danger'):h('span',{class:'small mute',text:vm.inverseOnly?'reverse of "'+vm.inverse+'"':'default'})))}));
  modal('Data model for '+T.name,h('div',{class:'stack'},
   h('p',{class:'small',text:'The kinds of thing this workspace tracks and the ways they connect. Claude reads this before it adds anything. Defaults apply to every workspace; what you add here applies to this one only.'}),
@@ -146,3 +148,62 @@ function decisionTool(){return {name:'add_decision',description:'Propose an open
  var opts=(Array.isArray(a.options)?a.options:[]).slice(0,6).map(function(o){return {text:str(o&&o.text),pro:str(o&&o['for']),con:str(o&&o.against)}}).filter(function(o){return o.text});
  if(!str(a.question))throw new Error('State the question.');if(opts.length<2)throw new Error('Give at least two options.');
  return put('decisions',uid(),{topic:T.id,question:str(a.question),context:str(a.context),options:opts,status:'open',chosen:null,why:'',effects:'',by:'claude',createdAt:now()}).then(function(){return 'proposed as open; the person decides'})}}}
+
+/* ---------- typed field sets per kind (stream O, for the view types) ---------- */
+// A kind can carry extra typed fields. Each field may have a role that views look for
+// (start, end, date, lat...). A view declares the roles it needs; viewFit says whether the
+// items in hand have them, and if not, why the view does not fit (type only when it fits).
+var FTYPES=[['text','Text'],['date','Date'],['number','Number'],['percent','Percent 0-100'],['select','Choice from a list'],['bool','Yes or no'],['item','Link to another item']];
+var FIELD_SETS={
+ plan:{label:'Plan item',fields:[['start','Start','date','start'],['end','End','date','end'],['duration','Duration (days)','number','duration'],['milestone','Milestone','bool','milestone'],['dependsOn','Depends on','item','dependsOn'],['pstatus','Status','select','status','Not started,In progress,Blocked,Done'],['powner','Owner','text','owner'],['done','Percent done','percent','percent']]},
+ timeline:{label:'Timeline point',fields:[['when','Date','date','date'],['order','Order number','number','order']]},
+ place:{label:'Place',fields:[['lat','Latitude','number','lat'],['lon','Longitude','number','lon'],['region','Region','text','region']]},
+ column:{label:'Board column',fields:[['column','Column','select','column','To do,Doing,Done']]}
+};
+var VIEW_NEEDS={
+ plan:{label:'Project plan',all:[['start'],['end','duration']]},schedule:{label:'Schedule',all:[['start'],['end','duration']]},
+ timeline:{label:'Timeline',all:[['date','order','start']]},map:{label:'Map',all:[['lat','region']]},
+ grid:{label:'Grid',all:[['column','status']]},lanes:{label:'Lanes',all:[['column','status']]},
+ radial:{label:'Radial',centre:true},ego:{label:'Ego',centre:true},
+ tree:{label:'Tree',verb:['contains','is part of']},containment:{label:'Containment',verb:['contains','is part of']},
+ matrix:{label:'Matrix',verb:['maps to']},flow:{label:'Flow',verb:['depends on']}
+};
+function extraFields(kind){var m=topicModel(T),x=(m.fields||{})[kind];return Array.isArray(x)?x:[]}
+function fieldsFor(kind){return extraFields(kind)}
+function fieldByRole(kind,role){return extraFields(kind).filter(function(f){return f.role===role})[0]||null}
+function fval(it,f){var v=it&&it.f?it.f[f.id]:undefined;return v==null?'':v}
+function hasRole(it,role){var f=fieldByRole(it.kind,role);return !!(f&&fval(it,f)!==''&&fval(it,f)!==false)}
+// Does this view fit these items? {ok, why}. A view fits when at least one item has every needed role.
+function viewFit(view,items){
+ var n=VIEW_NEEDS[view];items=items||I;if(!n)return {ok:true,why:''};
+ if(n.verb){var ok=R.some(function(r){return n.verb.indexOf(String(r.label).toLowerCase())>=0});return {ok:ok,why:ok?'':n.label+' needs "'+n.verb.join('" or "')+'" relationships, and there are none.'}}
+ if(n.centre)return {ok:items.length>1,why:items.length>1?'':n.label+' needs a centre item and things linked to it.'};
+ var fit=items.filter(function(it){return n.all.every(function(any){return any.some(function(role){return hasRole(it,role)})})});
+ if(fit.length)return {ok:true,why:fit.length<items.length?(items.length-fit.length)+' of '+items.length+' items lack the fields and are left out.':''};
+ return {ok:false,why:n.label+' needs '+n.all.map(function(any){return any.join(' or ')}).join(' and ')+' on at least one item. Add a field set to the kind (Data model) and fill it in.'};
+}
+function addFieldSet(kind,setId){var m=topicModel(T),fs=Object.assign({},m.fields||{}),cur=(fs[kind]||[]).slice(),set=FIELD_SETS[setId];
+ set.fields.forEach(function(d){if(cur.some(function(f){return f.id===d[0]}))return;cur.push({id:d[0],label:d[1],type:d[2],role:d[3]||'',options:d[4]?d[4].split(','):[]})});fs[kind]=cur;
+ return saveTopicModel({kinds:m.kinds,verbs:m.verbs,fields:fs})}
+function addField(kind,v){var m=topicModel(T),fs=Object.assign({},m.fields||{}),cur=(fs[kind]||[]).slice();
+ var id=String(v.label||'').toLowerCase().replace(/[^a-z0-9]+/g,'');if(!id)throw new Error('Name the field.');if(cur.some(function(f){return f.id===id})||GEN_FIELDS.indexOf(id)>=0)throw new Error('That field already exists.');
+ cur.push({id:id,label:v.label,type:v.type,role:'',options:v.type==='select'?String(v.options||'').split(',').map(function(s){return s.trim()}).filter(Boolean).slice(0,12):[]});
+ if(v.type==='select'&&cur[cur.length-1].options.length<2)throw new Error('A choice needs 2 to 12 values, separated by commas.');fs[kind]=cur;return saveTopicModel({kinds:m.kinds,verbs:m.verbs,fields:fs})}
+function removeField(kind,id){var m=topicModel(T),fs=Object.assign({},m.fields||{});fs[kind]=(fs[kind]||[]).filter(function(f){return f.id!==id});return saveTopicModel({kinds:m.kinds,verbs:m.verbs,fields:fs})}
+function fieldsPanel(kind){
+ var kd=KINDS.filter(function(k){return k[0]===kind})[0];if(!kd)return;var fs=extraFields(kind);
+ modal('Fields for '+kd[1].toLowerCase(),h('div',{class:'stack'},
+  h('p',{class:'small',text:'Every item has name, code, owner, version, date, source and note. Add fields here when a view needs them, for example start and end dates for a project plan.'}),
+  fs.length?tbl(['Field','Type','Used by views as',''],fs.map(function(f){return h('tr',null,td(h('b',{text:f.label})),td((FTYPES.filter(function(t){return t[0]===f.type})[0]||['',f.type])[1]+(f.options&&f.options.length?': '+f.options.join(', '):'')),td(f.role||'\u2013'),td(btn('Remove',guard(function(){return removeField(kind,f.id).then(function(){setTimeout(function(){fieldsPanel(kind)},50)})}),'danger')))})):h('p',{class:'empty',text:'No extra fields.'}),
+  h('h3',{text:'Add a field set'}),h('div',{class:'row'},Object.keys(FIELD_SETS).map(function(s){return btn(FIELD_SETS[s].label,guard(function(){return addFieldSet(kind,s).then(function(){setTimeout(function(){fieldsPanel(kind)},50)})}))})),
+  h('h3',{text:'Or one field'}),formEl([{id:'label',label:'Field name'},{id:'type',label:'Type',type:'select',options:FTYPES,value:'text'},{id:'options',label:'Choices (for a choice field)',placeholder:'Low, Medium, High'}],'Add field',function(v){return addField(kind,v).then(function(){setTimeout(function(){fieldsPanel(kind)},50);return false})})));
+}
+// Form inputs for an item's extra fields, and reading them back.
+function extraInputs(kind,it){return extraFields(kind).map(function(f){var v=fval(it,f);
+ if(f.type==='bool')return {id:'x_'+f.id,type:'check',label:f.label,value:!!v};
+ if(f.type==='select')return {id:'x_'+f.id,label:f.label,type:'select',options:[['','Not set']].concat(f.options.map(function(o){return [o,o]})),value:v};
+ if(f.type==='item')return {id:'x_'+f.id,label:f.label,type:'select',options:[['','None']].concat(I.filter(function(i){return !it||i.id!==it.id}).map(function(i){return [i.id,nameCode(i)]})),value:v};
+ return {id:'x_'+f.id,label:f.label+(f.type==='percent'?' (0-100)':''),type:f.type==='date'?'date':(f.type==='text'?'text':'number'),value:v}})}
+function readExtra(kind,v){var o={};extraFields(kind).forEach(function(f){var x=v['x_'+f.id];if(f.type==='number'||f.type==='percent'){if(x===''||x==null)return;x=Number(x);if(isNaN(x))throw new Error(f.label+' must be a number.');if(f.type==='percent'&&(x<0||x>100))throw new Error(f.label+' must be 0 to 100.')}
+ if(x===''||x==null)return;o[f.id]=x});return o}
+function extraLine(it){var p=extraFields(it.kind).filter(function(f){var v=fval(it,f);return v!==''&&v!==false}).map(function(f){var v=fval(it,f);if(f.type==='bool')return f.label;if(f.type==='item'){var x=itemById(v);return f.label+': '+(x?x.name:'?')}return f.label+': '+v+(f.type==='percent'?'%':'')});return p.length?p.join(' \u00b7 '):''}
