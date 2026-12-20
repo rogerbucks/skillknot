@@ -8,7 +8,7 @@ var USER_DEF={pinNav:true,watch:true,openView:'last',exportFmt:'md',textSize:'no
 /* presets are named by need, never by diagnosis; each choice still saves on its own (lesson from the earlier ThoughtKnot) */
 var PRESETS=[['Standard',{textSize:'normal',motion:'device',contrast:'device',minimap:true}],['Easier to read',{textSize:'large',contrast:'more',motion:'device',minimap:true}],['Fewer distractions',{motion:'less',minimap:false,textSize:'normal',contrast:'device'}]];
 var APP_DEF={newUserPinNav:true,newUserView:'overview'};
-var WS_DEF={cap:12,freshDays:30,watch:''};
+var WS_DEF={cap:12,freshDays:30,watch:'',cmDisplay:'icon'};
 var SET={user:null,app:null,started:false};
 function userSet(k){var u=SET.user||{};if(u[k]!=null)return u[k];if(k==='pinNav')return appSet('newUserPinNav');return USER_DEF[k]}
 function appSet(k){var a=SET.app||{};return a[k]!=null?a[k]:APP_DEF[k]}
@@ -68,6 +68,7 @@ VIEWS.settings=function(){
   row('Open questions at most',num(wsSet('cap'),1,12,function(n){return saveWs({cap:n})}),'The standard caps the queue at 12. You can set it lower, not higher.'),
   row('As-of date goes stale after (days)',num(wsSet('freshDays'),1,365,function(n){return saveWs({freshDays:n})}),'Used by the sharing gate.'),
   row('Claude follows this board',sel(wsSet('watch'),[['','Use my setting'],['on','On'],['off','Off']],function(v){try{localStorage.removeItem('rb.watch')}catch(e){}return saveWs({watch:v})})),
+  row('Show comments as',sel(wsSet('cmDisplay'),CMMODES,function(v){return saveWs({cmDisplay:v})}),'An icon, a title link or a card. A page or a single comment can choose its own.'),
   row('Name and scope',btn('Edit topic',editTopic))));
  var own=!!(SH&&SH.owner);
  root.append(sec('App settings',h('p',{class:'sowhat',text:own?'For everyone who opens this copy of the app. Only you, the owner, can change them.':'Set by the app owner. Shown so you know what applies.'}),

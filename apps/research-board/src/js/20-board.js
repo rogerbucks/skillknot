@@ -64,6 +64,7 @@ function boardSvg(c){
   if(b.kind==='item'){var st={'official':'ok','my link':'link'}[b.o.status]||'todo';g=itemG(b,st+selc)}else g=noteG(b,selc);
   svg.append(g);
  });
+ svg.append(cmLayer(c));
  var drag=null;
  function others(d){var skip={};skip[d.id]=1;(d.mem||[]).forEach(function(m){skip[m.id]=1});return boardBoxes(c).concat(groupsIn(c).map(function(gr){return groupBox(gr,c)})).filter(function(x){return x&&!skip[x.o.id]})}
  svg.addEventListener('pointerdown',function(e){
@@ -187,6 +188,7 @@ VIEWS.map=function(){
   h('button',{class:'btn',type:'button',onclick:function(){linkForm(true,MAIN)},text:'Add link'}),
   h('button',{class:'btn'+(S.connect?' primary':''),type:'button','aria-pressed':S.connect?'true':'false',onclick:function(){S.connect=!S.connect;S.from='';render()},text:S.connect?(S.from?'Now click the second box':'Click the first box'):'Connect two boxes'}),
   h('button',{class:'btn',type:'button',onclick:function(){itemForm()},text:'Add item'}),
+  cmAddBtn(MAIN),
   h('button',{class:'btn danger',type:'button',disabled:!(S.sel&&S.sel.slice(0,2)==='l:'),title:'Click a dotted link on the board first',onclick:function(){var id=S.sel.slice(2);S.sel='';del('boardels',id).then(function(){bev('You removed a link between two boxes')}).catch(handleErr)},text:'Delete link'}),
   tidyBar(MAIN),
   h('span',{class:'sp'}),

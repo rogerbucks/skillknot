@@ -24,7 +24,7 @@ The app ships as one file, `app/index.html`, because a Claude artifact is one pa
 | 06 pictures, 10-17 views | Overview, Master data, Research, Review, .Plan, .Rules, How it works. |
 | 20 board, 22 minimap and tidy, 23 groups | The interactive Board. |
 | 21 pages and containers, 25 page views, 30 spatial | Pages, containers and their views. |
-| 24 comments, 28 people | Comments, mentions, presence. |
+| 24 comments, 43 comment views, 28 people | Comments, mentions, presence; how comments show (icon, title link, card), pinned comments on boards and pages, and the hover and long-press preview (stream L). |
 | 26 navigator, 32 sidebar | Navigator tab and the side bar. |
 | 27 rules tools | Rule order, contradiction check, one-click fix. |
 | 31 links | Links to other Claude artifacts, Docs and pages. |

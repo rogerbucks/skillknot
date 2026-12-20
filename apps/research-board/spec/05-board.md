@@ -7,7 +7,7 @@
 - Groups: frame = bounding box of members (recursive through nested groups) plus padding; drawn largest first. Dragging a group moves every leaf. Dropping a box (or group) whose centre lands in a group frame moves it into the smallest such group; dropping it outside its group takes it out; a group left empty is deleted. A group never becomes a member of itself or its own subgroups. Grouping boxes that share a parent group nests the new group inside it. Ungroup lifts members into the parent group. Every change of membership names the result in a toast with Undo; Undo restores a removed empty group.
 - Tidy up: hierarchy when there are contains or is-part-of relationships; a comparison grid when there are no relationships and more than 3 items; otherwise columns by kind with notes under their items. The result toast has Undo, which restores the previous positions.
 - Minimap with viewport rectangle; click to jump.
-- Comments badge shows the count of unresolved comments.
+- Comments badge shows the count of unresolved comments. Element comments can also show as a title link or a card, and the board can hold pinned comments (see 13).
 - **Claude follows the board** (toggle, default on): each change becomes an event; after 4 s without further changes the strongest model reads the board and may derive items or questions from notes, placing them beside the note without moving anything the person placed. Derived items are `not checked`. Version, code and owner are filled only from what the note says.
 
 ## Box editing and sizing
