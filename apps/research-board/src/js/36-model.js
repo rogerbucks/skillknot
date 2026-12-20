@@ -242,8 +242,13 @@ function propsInUse(kind){var c={};I.filter(function(i){return i.kind===kind}).f
 function guessType(kind,k){var vs=I.filter(function(i){return i.kind===kind&&i.props&&i.props[k]!=null&&i.props[k]!==''}).map(function(i){return i.props[k]});
  if(vs.length&&vs.every(function(v){return typeof v==='number'}))return 'number';if(vs.length&&vs.every(function(v){return typeof v==='boolean'}))return 'bool';
  if(vs.length&&vs.every(function(v){return /^\d{4}-\d{2}-\d{2}$/.test(String(v))}))return 'date';if(vs.length&&vs.every(function(v){return /^https:\/\//.test(String(v))}))return 'url';return 'text'}
-function promoteProp(kind,k){var type=guessType(kind,k);return addField(kind,{label:k,type:type}).then(function(){var id=String(k).toLowerCase().replace(/[^a-z0-9]+/g,'');
- return Promise.all(I.filter(function(i){return i.kind===kind&&i.props&&Object.prototype.hasOwnProperty.call(i.props,k)}).map(function(i){var p=Object.assign({},i.props),v=p[k];delete p[k];var f=Object.assign({},i.f||{});if(v!==''&&v!=null)f[id]=Array.isArray(v)?v.join(', '):v;return patch('items',i.id,{props:p,f:f})}))})}
+function promoteProp(kind,k){var type=guessType(kind,k),id=String(k).toLowerCase().replace(/[^a-z0-9]+/g,'');
+ var m=topicModel(T),fs=Object.assign({},m.fields||{}),cur=(fs[kind]||[]).slice();
+ if(!id)throw new Error('Name the field.');if(cur.some(function(f){return f.id===id})||GEN_FIELDS.indexOf(id)>=0)throw new Error('That field already exists.');
+ cur.push({id:id,label:k,type:type,role:'',options:[]});fs[kind]=cur;
+ var ops=[opUpd('topics',T,{model:{kinds:m.kinds,verbs:m.verbs,fields:fs}})];
+ I.filter(function(i){return i.kind===kind&&i.props&&Object.prototype.hasOwnProperty.call(i.props,k)}).forEach(function(i){var p=Object.assign({},i.props),v=p[k];delete p[k];var f=Object.assign({},i.f||{});if(v!==''&&v!=null)f[id]=Array.isArray(v)?v.join(', '):v;ops.push(opUpd('items',i,{props:p,f:f}))});
+ return opsRun(ops,'Made '+k+' a field')}
 function propsSection(kind){var u=propsInUse(kind),ks=Object.keys(u);if(!ks.length)return null;
  return h('div',null,h('h3',{text:'Properties in use'}),h('p',{class:'small mute',text:'Free properties on these items. Make one a field to check its values and let views use it.'}),
   tbl(['Property','Items',''],ks.sort().map(function(k){return h('tr',null,td(h('b',{text:k})),td(String(u[k])),td(btn('Make a field',guard(function(){return promoteProp(kind,k).then(function(){setTimeout(function(){fieldsPanel(kind)},50)})}))))})))}
@@ -252,3 +257,14 @@ function tableCols(rows){var its=rows.filter(function(r){return r.type!=='note'}
  its.forEach(function(i){extraFields(i.kind).forEach(function(f){if(seen['f:'+f.label])return;if(its.some(function(x){return x.kind===i.kind&&fval(x,f)!==''}))(seen['f:'+f.label]=1,cols.push({label:f.label,get:function(r){var g=extraFields(r.kind).filter(function(y){return y.label===f.label})[0];if(!g)return '';var v=fval(r,g);if(g.type==='item'){var x=itemById(v);return x?x.name:''}if(g.type==='bool')return v?'yes':'';return String(v)+(g.type==='percent'&&v!==''?'%':'')}}))})});
  its.forEach(function(i){Object.keys(i.props||{}).forEach(function(k){if(seen['p:'+k]||seen['f:'+k])return;seen['p:'+k]=1;cols.push({label:k,get:function(r){var v=(r.props||{})[k];return v==null?'':Array.isArray(v)?v.join(', '):String(v)}})})});
  return cols.slice(0,8)}
+/* ---------- multi-record changes through runOps (spec 12 integrity rule 2) ----------
+   Each op carries its own undo; data is pre-filled the way put() and patch() would (updatedAt, rev) and checked
+   with validateRec when 48-integrity is present. A failed run is rolled back; a finished one offers Undo. */
+function opPath(c,home,id){return storePath(c,home)+'/'+id}
+function opCheck(c,data){if(typeof validateRec==='function')validateRec(c,data);return data}
+function opNew(c,topic,id,data){var p=opPath(c,topicHome(topic),id);return {set:p,data:opCheck(c,Object.assign({},data,{updatedAt:now(),rev:1})),undo:{del:p}}}
+function opReplace(c,old,data){var p=opPath(c,old._home,old.id);return {set:p,data:opCheck(c,Object.assign({},data,{updatedAt:now(),rev:(old.rev||0)+1})),undo:{set:p,data:bare(old)}}}
+function opUpd(c,old,f){var p=opPath(c,old._home,old.id),d=Object.assign({},f,{updatedAt:now(),rev:(old.rev||0)+1});opCheck(c,Object.assign({},bare(old),d));return {upd:p,data:d,undo:{set:p,data:bare(old)}}}
+function opsRun(ops,label){if(!ops.length)return Promise.resolve([]);
+ return runOps(ops,label).then(function(log){if(typeof toastUndo==='function')toastUndo(label+'.',function(){undoOps(log).catch(handleErr)});return log},
+  function(e){return (e&&e.log&&e.log.length?undoOps(e.log).catch(function(){}):Promise.resolve()).then(function(){throw e})})}

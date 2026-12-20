@@ -41,6 +41,8 @@ Typed fields: a topic's model may hold `fields` {kind: [{id, label, type (text, 
 
 Properties: any item may carry `props` {key: value}, free metadata written in the item form as a YAML subset (YAML 1.2 block mappings of scalars, flow lists `[a, b]` and block lists `- a`; no nesting, anchors or multi-line strings). Values keep their type: number, true or false, text, or a list. A key that names one of the kind's typed fields (by id or label, ignoring case) is stored in `f` and checked against the field's type instead, so fields and properties read as one list. Keys that have their own box (name, code, owner, version, asOf, url, note, definition, aka) are refused. Make a field turns a property in use into a typed field, guessing number, true or false, date, link or text from the values, and moves the values. Obsidian frontmatter keys that the import does not map to a box become properties.
 
+Multi-record changes: a data-source run (its items, sources, links and the source's last result) and Make a field (the model and every item's values) are each one change through runOps: every write carries its undo, records get `updatedAt` and the next `rev`, a run that fails part way is rolled back, and a finished one offers Undo.
+
 Imported records: an item or source brought in by a data source has `fromFeed` (feed id) and `ext` {feed, ref (its address in the source app, such as an obsidian:// link), hash, at}. Running a source again updates a record only when its hash changed and never changes trust status: everything arrives as not checked.
 
 Topic additions: `panel` [{id, name, audience}] is the reviewer panel. Per person, user settings may hold `sendTargets` [{id, name, server, tool, args}], the apps that Export can send to.
