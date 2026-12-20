@@ -114,3 +114,6 @@ g.plb rect{fill:var(--todobg);stroke:var(--todo)}
 g.plb text{fill:var(--todo)}
 .planat{margin-top:10px;border-top:1px solid var(--line);padding-top:8px}
 .planf label{display:inline-flex;gap:4px;align-items:center}
+/* one navigation (stream J): the side bar lists every view; tabs only when asked for */
+body.one-nav #tabs{display:none}
+.focusv .card.focused{padding:12px}
