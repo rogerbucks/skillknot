@@ -89,4 +89,12 @@ someone could run to prove it wrong. A finding without a test is labelled opinio
   cannot, the person confirms the owner's page
 - **One owner per board.** The rules above assume one person holds the Confirm
 
+## The full standard
+
+This skill is the short, portable principle. The full standard it comes from (page layout,
+navigation, master data, review, publishing and the container model) lives in this repo at
+[apps/research-board/standard/SKILL.md](../../../../apps/research-board/standard/SKILL.md),
+next to a reference app built on it ([apps/research-board](../../../../apps/research-board/README.md)).
+The reference app targets one vendor's artifact runtime; this skill does not depend on it.
+
 Sources: [references/sources.md](references/sources.md).
