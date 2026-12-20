@@ -14,6 +14,7 @@ const {chromium}=require('./pw');const fs=require('fs'),path=require('path');
  console.log('sources',JSON.stringify(await p.evaluate(()=>Object.values(__store.sources||{}).map(s=>s.url))));
  console.log('props',JSON.stringify(await p.evaluate(()=>Object.values(__store.items).filter(i=>i.fromFeed&&i.props&&Object.keys(i.props).length).map(i=>[i.name,i.props]))));
  console.log('result',await p.evaluate(()=>Object.values(__store.feeds)[0].lastResult));
+ console.log('undo offered',await p.isVisible('#toast button:text-is("Undo")'),'revs',JSON.stringify(await p.evaluate(()=>Object.values(__store.items).filter(i=>i.fromFeed).map(i=>i.rev))));
  // re-run: nothing changes
  await run();console.log('rerun',await p.evaluate(()=>Object.values(__store.feeds)[0].lastResult));
  // web source
