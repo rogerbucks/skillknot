@@ -97,6 +97,12 @@ class TermLoadingTests(unittest.TestCase):
             check.parse_terms("# note\n\nacme\n  beta  \n"), ["acme", "beta"]
         )
 
+    def test_semicolons_separate_words_too(self):
+        self.assertEqual(
+            check.parse_terms("acme; beta gamma;\n delta ;;"),
+            ["acme", "beta gamma", "delta"],
+        )
+
     def test_markdown_takes_only_bullets(self):
         text = "---\nname: x\n- not this\n---\n\n# Title\n\nProse.\n\n- acme\n- beta gamma\n"
         self.assertEqual(check.parse_markdown_terms(text), ["acme", "beta gamma"])
@@ -105,7 +111,8 @@ class TermLoadingTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as tmp:
             path = Path(tmp) / "words.md"
             path.write_text("Prose.\n\n- acme\n", encoding="utf-8")
-            self.assertEqual(check.load_terms(path), ["acme"])
+            with mock.patch.dict(check.os.environ, {"LEAK_TERMS": ""}):
+                self.assertEqual(check.load_terms(path), ["acme"])
 
 
 class SkillTests(unittest.TestCase):
