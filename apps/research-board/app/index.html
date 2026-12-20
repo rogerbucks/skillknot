@@ -972,7 +972,7 @@ function clickBox(id,c){
  }
  S.sel=id;render();
  var b=boxOf(id,c);if(!b)return;
- if(b.kind==='note')noteForm(b.o,0,0,c);else {var it=b.o;modal(nameCode(it),h('div',null,h('p',null,pill(it.status),' ',it.kind+(it.owner?' \u00b7 '+it.owner:'')+(it.version?' \u00b7 '+vTxt(it.version):'')),it.note?h('p',{text:it.note}):null,commentsUI(it.id,it.name),h('div',{class:'frow'},h('button',{class:'btn',type:'button',onclick:function(){dlg.close()},text:'Close'}),h('button',{class:'btn primary',type:'button',onclick:function(){dlg.close();itemForm(it.kind,it)},text:'Edit item'}))))}
+ if(b.kind==='note')noteForm(b.o,0,0,c);else {var it=b.o;modal(nameCode(it),h('div',null,h('p',null,pill(it.status),' ',it.kind+(it.owner?' \u00b7 '+it.owner:'')+(it.version?' \u00b7 '+ver(it.version):'')),it.note?h('p',{text:it.note}):null,commentsUI(it.id,it.name),h('div',{class:'frow'},h('button',{class:'btn',type:'button',onclick:function(){dlg.close()},text:'Close'}),h('button',{class:'btn primary',type:'button',onclick:function(){dlg.close();itemForm(it.kind,it)},text:'Edit item'}))))}
 }
 function noteForm(n,x,y,c){
  c=c||MAIN;
@@ -1736,6 +1736,49 @@ function receive(m){
 /* header control: shows where the current workspace lives and opens the Share dialog */
 (function(){var b=h('button',{class:'btn',id:'shareBtn',type:'button',onclick:shareDialog,text:'Share'});var nt=$('#newTopic');if(nt)nt.after(document.createTextNode(' '),b)})();
 function shareLabel(){var b=$('#shareBtn');if(!b)return;var st=shareState(T);b.textContent={private:'Private',part:'Partly shared',shared:'Shared',none:'Share'}[st];b.title='Who can see this workspace: click to change'}
+/* ---------- data model (stream O, step 1: defaults as data, read only) ---------- */
+// The kinds, relationship verbs and mapping strengths, with plain meanings, so a person
+// and Claude read the same model. Per-topic editing comes after private storage (stream P).
+var KIND_FIELDS={
+ document:{fields:['name','code','owner','version','asOf','url','note'],required:['name'],suggested:['owner','version'],meaning:'A published document or standard, owned by someone, with versions.'},
+ framework:{fields:['name','code','owner','version','asOf','url','note'],required:['name'],suggested:['owner'],meaning:'A framework, regime or source that organises requirements or guidance.'},
+ term:{fields:['name','code','note'],required:['name'],suggested:['note'],meaning:'A word or phrase the subject uses, with its plain-English meaning.'}
+};
+var VERB_MODEL={
+ 'contains':{inverse:'is part of',meaning:'The first holds the second as one of its parts.'},
+ 'is part of':{inverse:'contains',meaning:'The first is one of the parts of the second.'},
+ 'maps to':{inverse:'is mapped from',meaning:'The first corresponds to the second in another scheme. Say how closely with a strength.',strength:true},
+ 'implements':{inverse:'is implemented by',meaning:'The first puts the second into practice.'},
+ 'supersedes':{inverse:'is superseded by',meaning:'The first replaces the second.',sameKind:true},
+ 'depends on':{inverse:'is needed by',meaning:'The first needs the second to work or make sense.'},
+ 'references':{inverse:'is referenced by',meaning:'The first cites the second.'}
+};
+// The five SKOS mapping relations, in plain English.
+var STRENGTHS=[
+ ['exact','Exact match','Interchangeable: same meaning in both schemes.'],
+ ['close','Close match','Close enough to use in place of each other in most cases.'],
+ ['broader','Broader','The target is wider than the source.'],
+ ['narrower','Narrower','The target is narrower than the source.'],
+ ['related','Related','Linked in meaning, but neither covers the other.']
+];
+function dataModel(){
+ return {
+  kinds:KINDS.map(function(k){var m=KIND_FIELDS[k[0]]||{};return {kind:k[0],label:k[1],refPrefix:k[2],meaning:m.meaning||'',fields:m.fields||[],required:m.required||[],suggested:m.suggested||[]}}),
+  verbs:VERBS.map(function(v){var m=VERB_MODEL[v]||{};return {verb:v,inverse:m.inverse||'',meaning:m.meaning||'',sameKindOnly:!!m.sameKind,takesStrength:!!m.strength}}),
+  mappingStrengths:STRENGTHS.map(function(s){return {id:s[0],label:s[1],meaning:s[2]}}),
+  statuses:[['official','Published by the owner and confirmed by the person'],['my link','An unofficial link'],['not checked','Not yet verified at the owner\'s source']].map(function(s){return {status:s[0],meaning:s[1]}}),
+  rules:['Only the person\'s Confirm makes anything official.','Relationship labels never imply order.','One fact lives in one place; every other place is a view.']
+ };
+}
+// Warn (never block) when a relationship breaks the model. Returns '' when it fits.
+function relCheck(a,b,label){
+ var v=String(label||'').toLowerCase().trim(),m=VERB_MODEL[v];
+ if(!m)return 'The verb "'+label+'" is not in the model. Known verbs: '+VERBS.join(', ')+'.';
+ if(m.sameKind&&a&&b&&a.kind!==b.kind)return '"'+v+'" joins things of the same kind, but this joins a '+a.kind+' to a '+b.kind+'.';
+ if(a&&b&&a.id&&a.id===b.id)return 'An item cannot relate to itself.';
+ return '';
+}
+function modelTool(){return {name:'get_model',description:'Read the data model: kinds of item and their fields, relationship verbs with meanings and inverses, the five mapping strengths, and the trust statuses. Read it before adding items or relationships.',inputSchema:{type:'object',properties:{}},execute:function(){return JSON.stringify(dataModel())}}}
 /* ---------- box editing and sizing (stream D) ----------
    Sizes for notes, items and group frames; snap magnets while moving or resizing;
    inline editing that grows the box and then restores it; double-click an edge to fit;
@@ -1766,8 +1809,7 @@ function cutLines(L,max){if(L.length<=max)return L;L=L.slice(0,max);L[max-1]=L[m
 function noteW(n){return Math.max(MINW.note,n.w||TW)}
 function noteContentH(n){return 26+Math.max(1,wrapPx(n.text,noteW(n)-20,13).length)*17}
 function noteBoxH(n){return n.h?Math.max(MINH.note,n.h):Math.min(noteContentH(n),26+10*17)}
-function vTxt(v){v=String(v||'').trim();return /^v/i.test(v)?v:'v'+v}
-function itemCode(it){return (it.code||it.kind)+(it.version?'  '+vTxt(it.version):'')}
+function itemCode(it){return (it.code||it.kind)+(it.version?'  '+ver(it.version):'')}
 function itemSize(l){l=l||{};return {w:Math.max(MINW.item,l.w||NW),h:Math.max(MINH.item,l.h||NH)}}
 /* save an item's place on a board, keeping its size (put replaces the whole record) */
 function saveItemLay(id,c,f){var k=lkey(id,c),l=layOf(id,c)||S.tmpPos[k]||{},o={topic:T.id,item:id,container:c.cid,x:l.x||0,y:l.y||0,by:'you'};
@@ -1959,49 +2001,14 @@ function kanbanDrag(root){root.querySelectorAll('.kcard[data-id]').forEach(funct
 /* pages: reorder blocks, and take one off the page with Undo */
 function moveBlock(pg,cid,dir){var l=(pg.containers||[]).slice(),i=l.indexOf(cid),j=i+dir;if(i<0||j<0||j>=l.length)return;l.splice(i,1);l.splice(j,0,cid);patch('pages',pg.id,{containers:l}).catch(handleErr)}
 function hideBlock(pg,cid){var was=(pg.containers||[]).slice();patch('pages',pg.id,{containers:was.filter(function(x){return x!==cid})}).then(function(){toastUndo('"'+cName(cid)+'" is off this page. It still exists under Containers.',function(){return patch('pages',pg.id,{containers:was})})}).catch(handleErr)}
-/* ---------- data model (stream O, step 1: defaults as data, read only) ---------- */
-// The kinds, relationship verbs and mapping strengths, with plain meanings, so a person
-// and Claude read the same model. Per-topic editing comes after private storage (stream P).
-var KIND_FIELDS={
- document:{fields:['name','code','owner','version','asOf','url','note'],required:['name'],suggested:['owner','version'],meaning:'A published document or standard, owned by someone, with versions.'},
- framework:{fields:['name','code','owner','version','asOf','url','note'],required:['name'],suggested:['owner'],meaning:'A framework, regime or source that organises requirements or guidance.'},
- term:{fields:['name','code','note'],required:['name'],suggested:['note'],meaning:'A word or phrase the subject uses, with its plain-English meaning.'}
-};
-var VERB_MODEL={
- 'contains':{inverse:'is part of',meaning:'The first holds the second as one of its parts.'},
- 'is part of':{inverse:'contains',meaning:'The first is one of the parts of the second.'},
- 'maps to':{inverse:'is mapped from',meaning:'The first corresponds to the second in another scheme. Say how closely with a strength.',strength:true},
- 'implements':{inverse:'is implemented by',meaning:'The first puts the second into practice.'},
- 'supersedes':{inverse:'is superseded by',meaning:'The first replaces the second.',sameKind:true},
- 'depends on':{inverse:'is needed by',meaning:'The first needs the second to work or make sense.'},
- 'references':{inverse:'is referenced by',meaning:'The first cites the second.'}
-};
-// The five SKOS mapping relations, in plain English.
-var STRENGTHS=[
- ['exact','Exact match','Interchangeable: same meaning in both schemes.'],
- ['close','Close match','Close enough to use in place of each other in most cases.'],
- ['broader','Broader','The target is wider than the source.'],
- ['narrower','Narrower','The target is narrower than the source.'],
- ['related','Related','Linked in meaning, but neither covers the other.']
-];
-function dataModel(){
- return {
-  kinds:KINDS.map(function(k){var m=KIND_FIELDS[k[0]]||{};return {kind:k[0],label:k[1],refPrefix:k[2],meaning:m.meaning||'',fields:m.fields||[],required:m.required||[],suggested:m.suggested||[]}}),
-  verbs:VERBS.map(function(v){var m=VERB_MODEL[v]||{};return {verb:v,inverse:m.inverse||'',meaning:m.meaning||'',sameKindOnly:!!m.sameKind,takesStrength:!!m.strength}}),
-  mappingStrengths:STRENGTHS.map(function(s){return {id:s[0],label:s[1],meaning:s[2]}}),
-  statuses:[['official','Published by the owner and confirmed by the person'],['my link','An unofficial link'],['not checked','Not yet verified at the owner\'s source']].map(function(s){return {status:s[0],meaning:s[1]}}),
-  rules:['Only the person\'s Confirm makes anything official.','Relationship labels never imply order.','One fact lives in one place; every other place is a view.']
- };
-}
-// Warn (never block) when a relationship breaks the model. Returns '' when it fits.
-function relCheck(a,b,label){
- var v=String(label||'').toLowerCase().trim(),m=VERB_MODEL[v];
- if(!m)return 'The verb "'+label+'" is not in the model. Known verbs: '+VERBS.join(', ')+'.';
- if(m.sameKind&&a&&b&&a.kind!==b.kind)return '"'+v+'" joins things of the same kind, but this joins a '+a.kind+' to a '+b.kind+'.';
- if(a&&b&&a.id&&a.id===b.id)return 'An item cannot relate to itself.';
- return '';
-}
-function modelTool(){return {name:'get_model',description:'Read the data model: kinds of item and their fields, relationship verbs with meanings and inverses, the five mapping strengths, and the trust statuses. Read it before adding items or relationships.',inputSchema:{type:'object',properties:{}},execute:function(){return JSON.stringify(dataModel())}}}
+/* keyboard: the single-pointer and no-pointer alternative to dragging (WCAG 2.5.7, 2.1.1) */
+document.addEventListener('keydown',function(e){
+ if(S.view!=='map'||!S.sel||dlg.open||S.dragging||/^(INPUT|TEXTAREA|SELECT|BUTTON)$/.test((e.target&&e.target.tagName)||''))return;
+ var b=boxOf(S.sel,MAIN);if(!b||b.kind==='group')return;
+ var st=e.shiftKey?1:8,dx={ArrowLeft:-st,ArrowRight:st}[e.key]||0,dy={ArrowUp:-st,ArrowDown:st}[e.key]||0;
+ if(dx||dy){e.preventDefault();moveBox(b.o.id,b.kind,Math.max(0,b.x+dx),Math.max(0,b.y+dy),MAIN).catch(handleErr);return}
+ if(e.key==='Enter'||e.key==='F2'){var g=document.querySelector('#view .drag[data-id="'+S.sel+'"]');if(g){e.preventDefault();inlineEdit(g.closest('svg'),S.sel,MAIN)}}
+});
 /* ---------- actions ---------- */
 function newTopic(){
  openForm('New topic',[{id:'name',label:'Topic name'},{id:'what',label:'What is this about?',type:'textarea',rows:2},{id:'who',label:'Who will read it?'},{id:'why',label:'Why: what does it feed into?'}],'Create',function(v){

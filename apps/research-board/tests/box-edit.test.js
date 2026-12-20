@@ -28,6 +28,9 @@ const {chromium}=require('./pw');const fs=require('fs');
  console.log('editor open',!!(await p.$('textarea.inl')),await p.evaluate(()=>document.querySelector('dialog').open));console.log('grew',await p.evaluate(()=>+document.querySelector('g.editing rect').getAttribute('width')));
  await p.fill('textarea.inl','Edited inline, with enough words to need a bigger box while typing');await p.keyboard.press('Control+Enter');await p.waitForTimeout(400);
  console.log('after inline',JSON.stringify(await note('n1')),'dialog open',await p.evaluate(()=>document.querySelector('dialog').open));
+ // 5b. keyboard: select (dialog opens), close it, arrow keys move the box
+ a=await box('n1');await p.mouse.click(a.x+30,a.y+30);await p.waitForTimeout(500);await p.keyboard.press('Escape');await p.waitForTimeout(200);await p.keyboard.press('ArrowRight');await p.keyboard.press('Shift+ArrowDown');await p.waitForTimeout(300);
+ console.log('keyboard move',JSON.stringify((await note('n1')).slice(0,2)));
  // 6. Alt+Shift drag copies
  c=await box('n2');await drag(c.x+40,c.y+20,0,160*k,['Alt','Shift']);
  console.log('copy',JSON.stringify(await p.evaluate(()=>Object.values(__store.boardels).filter(e=>e.copyOf).map(e=>[e.text,e.copyOf]))),'link',await p.evaluate(()=>Object.values(__store.boardels).some(e=>e.type==='link'&&e.label==='copy of')));

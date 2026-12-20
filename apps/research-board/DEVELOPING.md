@@ -29,6 +29,7 @@ The app ships as one file, `app/index.html`, because a Claude artifact is one pa
 | 31 links | Links to other Claude artifacts, Docs and pages. |
 | 33 sharing | Private storage per person, the Share dialog, moving old shared data, and the shared copy for named people. |
 | 36 model | The data model as data: kinds, verbs with meanings and inverses, mapping strengths, the get_model tool and relationship warnings (stream O). |
+| 37 box edit | Box sizes, snap magnets, resize, fit to content, inline editing, drag modifier keys, Undo toasts, table, list and Kanban editing (stream D). |
 | 90 shell | Start-up, routing (hash: `view-t<topic>-p<page>-s<selected>`, so Back and Forward work), header wiring. |
 
 ## Working in parallel

@@ -113,7 +113,7 @@ function clickBox(id,c){
  }
  S.sel=id;render();
  var b=boxOf(id,c);if(!b)return;
- if(b.kind==='note')noteForm(b.o,0,0,c);else {var it=b.o;modal(nameCode(it),h('div',null,h('p',null,pill(it.status),' ',it.kind+(it.owner?' \u00b7 '+it.owner:'')+(it.version?' \u00b7 '+vTxt(it.version):'')),it.note?h('p',{text:it.note}):null,commentsUI(it.id,it.name),h('div',{class:'frow'},h('button',{class:'btn',type:'button',onclick:function(){dlg.close()},text:'Close'}),h('button',{class:'btn primary',type:'button',onclick:function(){dlg.close();itemForm(it.kind,it)},text:'Edit item'}))))}
+ if(b.kind==='note')noteForm(b.o,0,0,c);else {var it=b.o;modal(nameCode(it),h('div',null,h('p',null,pill(it.status),' ',it.kind+(it.owner?' \u00b7 '+it.owner:'')+(it.version?' \u00b7 '+ver(it.version):'')),it.note?h('p',{text:it.note}):null,commentsUI(it.id,it.name),h('div',{class:'frow'},h('button',{class:'btn',type:'button',onclick:function(){dlg.close()},text:'Close'}),h('button',{class:'btn primary',type:'button',onclick:function(){dlg.close();itemForm(it.kind,it)},text:'Edit item'}))))}
 }
 function noteForm(n,x,y,c){
  c=c||MAIN;

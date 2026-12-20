@@ -8,46 +8,10 @@ the owner's to-do list. Done rows are removed. Last updated 20 December 2026, st
 | High | Live test topic: fix the review findings (unconfirmed versions stated as fact, no sources, no as-of dates, empty scope) | First full adversarial review found them; the gate is failing | Open (test data only) |
 | Medium | Multi-user: share the app with a colleague and test editing together (presence, names on notes and comments) | Built and tested with a simulated second person only | Open, needs the owner to share |
 | Medium | Browser back and forward: live check inside Claude. Built: the address records the view, topic, page and selected element | Tested in a plain browser; inside Claude the frame may keep its own history | Open (stream A, built; needs the live check) |
-| Medium | Snap magnets when moving or resizing: align left, right, centre, top, bottom and edges, and match spacing, when close by. Hold Ctrl (or Cmd) to place freely | Keeps boards neat without manual nudging | Open (stream D) |
-| Medium | Inline editing on the board: the box grows while you edit so there is room to type, then goes back to the size you had set | Edit in place instead of in a dialog | Open (stream D) |
-| Medium | Double-click a box edge to fit the box to its content | Quick tidy of one box without dragging | Open (stream D) |
-| Medium | Containers fit their contents automatically, and dragging out removes an item where that makes sense. Rules per container type: see "Container fit and drag-out rules" below | Containers stay tidy without manual resizing | Open (stream D) |
 | Medium | Export to other documents and integrations, including shared Apple Notes. Plan: see "Export and integrations (stream E)" below | Get research out to where people already work | Planned (stream E, not started) |
 | Medium | Split and merge workspaces: move a selection of pages, containers, items and notes into a new workspace, or merge two workspaces. Ids, comments, relationships and positions go with them; relationships that would cross workspaces are listed for a decision; merges flag duplicate items for review rather than joining them silently | Research threads grow apart or turn out to be one topic | Open (stream F, after P: it moves stored data) |
 | Medium | Live check in Chrome of this release: groups in groups, spatial view, mentions, rule fix, side bar, live artifact embeds | Built and tested against a mock runtime; embeds only run inside Claude | Open (stream C) |
 | Low | Browser test for the one-click rule fix | The fix runs after a Claude check, which the mock does not return yet | Open (stream C) |
-
-## Container fit and drag-out rules (stream D)
-
-General:
-
-- A container fits its contents plus a margin after every change. While anything is being dragged, sizes freeze; a dashed outline previews the new size, and the fit runs once on drop.
-- A size the user sets by hand becomes the minimum. Auto-fit grows past it and shrinks back to it, never below it.
-- Dragging only ever changes membership by reference. It never deletes data. Every removal shows an Undo toast.
-- One modifier scheme everywhere, shown as a small hint beside the cursor while dragging, so ambiguous drops are the user's choice:
-  - No key: the sensible default for that container (table below).
-  - Ctrl (Cmd on a Mac): place exactly here. No snapping, no change of membership.
-  - Option (Alt on Windows): force the move, even out of a table. A table row dragged out becomes a card on the board that points to the same record, and the row is hidden from that table view. No data is copied.
-  - Option + Shift: make a real copy, as a new element marked "copy, not checked" with a link back to the original. A warning says the copy can drift from the source (standard section 19).
-  - Shift: add to the selection, or keep the drag straight along one axis.
-- The drop result is named in the toast, with Undo.
-
-By container type:
-
-| Container | Fits how | Drag inside | Drag outside |
-| --- | --- | --- | --- |
-| Group (frame on a board) | Frame wraps its members, nested groups included | Free | Centre lands outside the frame: the box leaves the group. A group left empty is removed, with Undo |
-| Board container (owns its notes) | Canvas grows to hold everything | Free | Does not leave: the canvas extends. Use "Move to..." to change the owning container (id, comments and links go with it) |
-| Table view | Resizing the table resizes the view (column widths, rows shown, scroll), never the data | Rows move up or down to set the order shown | Rows cannot escape: a row is a view of a Master data record. To drop one, "Hide from this view" (kept on the container, reversible) |
-| List and indented list views | Height fits the rows | Reorder within the list | Same as table: hide, never remove |
-| Kanban | Columns fit their cards | Card moves between columns, which changes its stage | Cannot leave the board |
-| Spatial view | Plot extends to cover pinned boxes | Drag pins a box | Cannot leave; releasing the pin returns it to its rule position |
-| Page (blocks of containers) | Page grows with its blocks | Reorder blocks | Dragging a block off the page removes it from the page only. The container still exists and stays listed under Containers |
-
-Review questions (answer in stream D before building):
-
-- What happens when a row is added to a table view? Proposed: it creates a Master data record with the view's filter filled in (kind, status), so it also shows in every other view that matches.
-- Do headers show automatically? Proposed: yes. A table view always shows its column headers, taken from the fields of the kind it shows, even with no rows ("No rows yet" plus Add row).
 
 ## Data model layers (stream O)
 
@@ -109,7 +73,7 @@ Build order once planned: spike the share sheet and clipboard in the live frame,
 | P. Private storage | Built: private store per person, Share dialog, one-click move of old data, shared copy for named people. Findings: the app cannot create the copy itself (pages have no tool that makes artifacts), so Claude creates it from the request the Share dialog copies; the copy saves what it is sent only when its own owner sends it. Inside one app, sharing is by app role, not per named person | `02-state`, `04-derived` (save helpers), start-up data wiring in `90-shell`, a new `33-sharing` | B, C. Goes before A (both touch `90-shell`) and before the two-person test |
 | A. Routing | Back and forward through views, pages, containers, selection | `90-shell`, `26-navigator` (open helpers) | B, C; after P |
 | B. Navigation layout | Done: always-on tree, auto-minimise, orientation-aware side bar and dialogs. Next: follow-ups from the live check | `32-sidebar`, `03-dialogs`, `styles.css` | A, C |
-| D. Box editing and sizing | Snap magnets (Ctrl to override), resizable boxes, inline editing that grows then restores the size, double-click an edge to fit content | `20-board`, `22-minimap-tidy`, `30-spatial` | P, A, B, C |
+| D. Box editing and sizing | Done: snap magnets, resizable boxes, fit to content, inline editing, container fit, the modifier keys with Undo toasts, table, list, Kanban and page-block editing. Rules as built: spec/05-board.md and spec/06-pages-and-containers.md. Follow-up: a size field for keyboard-only resizing (the one WCAG 2.5.7 exception left) | `20-board`, `22-minimap-tidy`, `23-groups`, `30-spatial`, view bodies in `21` and `25`, a new `37-box-edit` | P, A, B, C |
 | O. Data model layers | Plan in the stream O section: kinds and verbs as data, vocabulary, mapping strength, claim sources, model for Claude, built-from tracking, rationale, audiences, feedback. Work that does not touch saving can start now; the rest waits for P | `01-standard-data`, `12-view-data`, relationship form in `11-view-overview`, tools in `18-view-claude` and `20-board`, a new `36-model`; saving in `02-state` after P | B, C, D; after P for storage |
 | E. Export and integrations | Share sheet, downloads, local Apple Notes server, connectors (plan above) | new `34-export`, buttons in `21-pages-containers` | All. Exports respect P's sharing rules, so the final step follows P |
 | F. Split and merge workspaces | Move or combine workspace data safely, with a preview and Undo | storage helpers from P, a new `35-workspaces` | After P |

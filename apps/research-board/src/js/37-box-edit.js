@@ -28,8 +28,7 @@ function cutLines(L,max){if(L.length<=max)return L;L=L.slice(0,max);L[max-1]=L[m
 function noteW(n){return Math.max(MINW.note,n.w||TW)}
 function noteContentH(n){return 26+Math.max(1,wrapPx(n.text,noteW(n)-20,13).length)*17}
 function noteBoxH(n){return n.h?Math.max(MINH.note,n.h):Math.min(noteContentH(n),26+10*17)}
-function vTxt(v){v=String(v||'').trim();return /^v/i.test(v)?v:'v'+v}
-function itemCode(it){return (it.code||it.kind)+(it.version?'  '+vTxt(it.version):'')}
+function itemCode(it){return (it.code||it.kind)+(it.version?'  '+ver(it.version):'')}
 function itemSize(l){l=l||{};return {w:Math.max(MINW.item,l.w||NW),h:Math.max(MINH.item,l.h||NH)}}
 /* save an item's place on a board, keeping its size (put replaces the whole record) */
 function saveItemLay(id,c,f){var k=lkey(id,c),l=layOf(id,c)||S.tmpPos[k]||{},o={topic:T.id,item:id,container:c.cid,x:l.x||0,y:l.y||0,by:'you'};
@@ -221,3 +220,11 @@ function kanbanDrag(root){root.querySelectorAll('.kcard[data-id]').forEach(funct
 /* pages: reorder blocks, and take one off the page with Undo */
 function moveBlock(pg,cid,dir){var l=(pg.containers||[]).slice(),i=l.indexOf(cid),j=i+dir;if(i<0||j<0||j>=l.length)return;l.splice(i,1);l.splice(j,0,cid);patch('pages',pg.id,{containers:l}).catch(handleErr)}
 function hideBlock(pg,cid){var was=(pg.containers||[]).slice();patch('pages',pg.id,{containers:was.filter(function(x){return x!==cid})}).then(function(){toastUndo('"'+cName(cid)+'" is off this page. It still exists under Containers.',function(){return patch('pages',pg.id,{containers:was})})}).catch(handleErr)}
+/* keyboard: the single-pointer and no-pointer alternative to dragging (WCAG 2.5.7, 2.1.1) */
+document.addEventListener('keydown',function(e){
+ if(S.view!=='map'||!S.sel||dlg.open||S.dragging||/^(INPUT|TEXTAREA|SELECT|BUTTON)$/.test((e.target&&e.target.tagName)||''))return;
+ var b=boxOf(S.sel,MAIN);if(!b||b.kind==='group')return;
+ var st=e.shiftKey?1:8,dx={ArrowLeft:-st,ArrowRight:st}[e.key]||0,dy={ArrowUp:-st,ArrowDown:st}[e.key]||0;
+ if(dx||dy){e.preventDefault();moveBox(b.o.id,b.kind,Math.max(0,b.x+dx),Math.max(0,b.y+dy),MAIN).catch(handleErr);return}
+ if(e.key==='Enter'||e.key==='F2'){var g=document.querySelector('#view .drag[data-id="'+S.sel+'"]');if(g){e.preventDefault();inlineEdit(g.closest('svg'),S.sel,MAIN)}}
+});
