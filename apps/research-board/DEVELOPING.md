@@ -11,7 +11,7 @@ The app ships as one file, `app/index.html`, because a Claude artifact is one pa
 | `src/js/NN-name.js` | One concern per file, joined in name order inside one closure, so every file sees the others' functions. |
 | `standard/SKILL.md` | The standard. The build embeds it, so the app and the repo cannot disagree. |
 | `build.py` | `python3 build.py` writes `app/index.html`. `--check` fails if it is out of date. |
-| `tests/` | Browser tests against the built app with a mock Claude runtime (`mock.js`). `node tests/run.js` compares each test's output with `tests/expected/`. `--update` accepts new output; review the diff before committing it. |
+| `tests/` | Browser tests against the built app with a mock Claude runtime (`mock.js`). `node tests/run.js` compares each test's output with `tests/expected/`. The tests need Playwright and a Chrome: install Playwright, or set `PLAYWRIGHT_PATH` to its folder, and set `CHROME` to the browser's path if Playwright has none of its own. `--update` accepts new output; review the diff before committing it. |
 
 ## Module map (who owns what)
 
