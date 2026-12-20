@@ -24,6 +24,13 @@ const {chromium}=require('./pw');const fs=require('fs');
  console.log('after',JSON.stringify(await caps()),'calls',await p.evaluate(()=>window.__caps||0));
  const st=await p.evaluate(()=>{const s=__store,by=c=>Object.values(s[c]||{}).filter(x=>x.cap);return {pages:by('pages').map(x=>x.name),items:by('items').map(x=>[x.name,x.status,x.ref]),layout:by('layout').length,questions:by('questions').map(x=>x.text),plans:Object.values(s.plans).map(x=>[x.action.slice(0,30),x.by||'you']),notes:by('boardels').map(x=>[x.text,x.container===Object.values(s.pages).find(p=>p.cap).containers[0]]),official:Object.values(s.items).filter(x=>x.cap&&x.status==='official').length}});
  console.log('made',JSON.stringify(st));
+ // .Plan anchors: the to-do points at the capture; the review also covers the pages it made
+ console.log('anchors',JSON.stringify(await p.evaluate(()=>{const s=__store,pg=Object.keys(s.pages).find(k=>s.pages[k].cap),r=Object.values(s.plans).find(x=>x.capture);return [r.at.k,r.at.id===Object.keys(s.captures)[0],(r.also||[]).map(a=>[a.k,a.id===pg])]})),'inbox badge',await p.$$eval('section.cap .pbd',x=>x.map(y=>y.textContent)));
+ await p.goto('file://'+OUT+'/index.html#plan');await p.waitForTimeout(500);
+ console.log('plan where',await p.$$eval('#view td',x=>x.map(y=>y.textContent).filter(t=>/Thought|Inbox/.test(t))));
+ await p.goto('file://'+OUT+'/index.html#nav');await p.waitForTimeout(500);
+ console.log('page badge',await p.evaluate(()=>{const b=[...document.querySelectorAll('#view li')].find(li=>/Audit evidence/.test(li.textContent));return b&&b.querySelector('.pbd')?b.querySelector('.pbd').textContent:'none'}));
+ await p.goto('file://'+OUT+'/index.html#inbox');await p.waitForTimeout(500);
  console.log('card',await p.$$eval('section.cap p.small',x=>x.map(y=>y.textContent.replace(/ · .*/,' · (time)'))));
  console.log('badge after',JSON.stringify(await p.textContent('#tabs a[href="#inbox"]')));
  // you edit one item; Undo keeps it and removes the rest
