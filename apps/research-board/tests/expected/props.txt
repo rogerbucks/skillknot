@@ -9,5 +9,5 @@ round trip "pages: 55\nreviewed: true\nsectors: [energy, \"health, care\"]\naudi
 in use ["auditors1Make a field","note on1Make a field","pages1Make a field","reviewed1Make a field","sectors1Make a field"]
 promoted [[["risk","select"],["pages","number"]],{"risk":"High","pages":55},["reviewed","sectors","auditors","note on"]]
 heads ["","Name","Kind","Status","Risk","pages","reviewed","sectors","auditors","note on",""]
-cells ["⠇","NIST CSF (CSF)","framework","Not checked","High","55","true","energy, health, care","Alex, Sam","a: b","↑↓Hide"]
+cells ["⠇","NIST CSF (CSF)","framework","Not checked","High","55","true","energy, health, care","Alex, Sam","a: b","↑↓Hide+ action"]
 errors []
