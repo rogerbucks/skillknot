@@ -13,7 +13,7 @@ the owner's to-do list. Done rows are removed. Last updated 20 December 2026, st
 | Medium | Double-click a box edge to fit the box to its content | Quick tidy of one box without dragging | Open (stream D) |
 | Medium | Containers fit their contents automatically, and dragging out removes an item where that makes sense. Rules per container type: see "Container fit and drag-out rules" below | Containers stay tidy without manual resizing | Open (stream D) |
 | Medium | Export to other documents and integrations, including shared Apple Notes. Plan: see "Export and integrations (stream E)" below | Get research out to where people already work | Planned (stream E, not started) |
-| Medium | Split and merge workspaces: move a selection of pages, containers, items and notes into a new workspace, or merge two workspaces. Ids, comments, relationships and positions go with them; relationships that would cross workspaces are listed for a decision; merges flag duplicate items for review rather than joining them silently | Research threads grow apart or turn out to be one topic | Open (stream F, after P: it moves stored data) |
+| Medium | Split and merge workspaces: live check inside Claude. Built: Split or merge button, preview, crossing-relationship choices, duplicate flags (dupOf plus a .Plan row) and Undo | Built and tested against a mock runtime only | Open (stream F, built; needs the live check) |
 | Medium | Live check in Chrome of this release: groups in groups, spatial view, mentions, rule fix, side bar, live artifact embeds | Built and tested against a mock runtime; embeds only run inside Claude | Open (stream C) |
 | Low | Browser test for the one-click rule fix | The fix runs after a Claude check, which the mock does not return yet | Open (stream C) |
 
@@ -112,6 +112,6 @@ Build order once planned: spike the share sheet and clipboard in the live frame,
 | D. Box editing and sizing | Snap magnets (Ctrl to override), resizable boxes, inline editing that grows then restores the size, double-click an edge to fit content | `20-board`, `22-minimap-tidy`, `30-spatial` | P, A, B, C |
 | O. Data model layers | Plan in the stream O section: kinds and verbs as data, vocabulary, mapping strength, claim sources, model for Claude, built-from tracking, rationale, audiences, feedback. Work that does not touch saving can start now; the rest waits for P | `01-standard-data`, `12-view-data`, relationship form in `11-view-overview`, tools in `18-view-claude` and `20-board`, a new `36-model`; saving in `02-state` after P | B, C, D; after P for storage |
 | E. Export and integrations | Share sheet, downloads, local Apple Notes server, connectors (plan above) | new `34-export`, buttons in `21-pages-containers` | All. Exports respect P's sharing rules, so the final step follows P |
-| F. Split and merge workspaces | Move or combine workspace data safely, with a preview and Undo | storage helpers from P, a new `35-workspaces` | After P |
+| F. Split and merge workspaces | Built: move or combine workspace data with a preview and Undo | storage helpers from P, a new `35-workspaces` | After P |
 | C. Live check and test data | Chrome check of this release, rule-fix test, live test topic findings | `tests/`, app data only | A, B |
 | the owner | Share the app for a two-person test (after P); delete the old account skill | none | any time |
