@@ -13,8 +13,30 @@ the owner's to-do list. Done rows are removed. Last updated 20 December 2026, st
 | Medium | Snap magnets when moving or resizing: align left, right, centre, top, bottom and edges, and match spacing, when close by. Hold Ctrl (or Cmd) to place freely | Keeps boards neat without manual nudging | Open (stream D) |
 | Medium | Inline editing on the board: the box grows while you edit so there is room to type, then goes back to the size you had set | Edit in place instead of in a dialog | Open (stream D) |
 | Medium | Double-click a box edge to fit the box to its content | Quick tidy of one box without dragging | Open (stream D) |
+| Medium | Containers fit their contents automatically, and dragging out removes an item where that makes sense. Rules per container type: see "Container fit and drag-out rules" below | Containers stay tidy without manual resizing | Open (stream D) |
 | Medium | Live check in Chrome of this release: groups in groups, spatial view, mentions, rule fix, side bar, live artifact embeds | Built and tested against a mock runtime; embeds only run inside Claude | Open (stream C) |
 | Low | Browser test for the one-click rule fix | The fix runs after a Claude check, which the mock does not return yet | Open (stream C) |
+
+## Container fit and drag-out rules (stream D)
+
+General:
+
+- A container fits its contents plus a margin after every change. While anything is being dragged, sizes freeze; a dashed outline previews the new size, and the fit runs once on drop.
+- A size the user sets by hand becomes the minimum. Auto-fit grows past it and shrinks back to it, never below it.
+- Dragging only ever changes membership by reference. It never deletes data. Every removal shows an Undo toast.
+- Hold Ctrl (Cmd on a Mac) while dropping to move without changing membership.
+
+By container type:
+
+| Container | Fits how | Drag inside | Drag outside |
+| --- | --- | --- | --- |
+| Group (frame on a board) | Frame wraps its members, nested groups included | Free | Centre lands outside the frame: the box leaves the group. A group left empty is removed, with Undo |
+| Board container (owns its notes) | Canvas grows to hold everything | Free | Does not leave: the canvas extends. Use "Move to..." to change the owning container (id, comments and links go with it) |
+| Table view | Resizing the table resizes the view (column widths, rows shown, scroll), never the data | Rows move up or down to set the order shown | Rows cannot escape: a row is a view of a Master data record. To drop one, "Hide from this view" (kept on the container, reversible) |
+| List and indented list views | Height fits the rows | Reorder within the list | Same as table: hide, never remove |
+| Kanban | Columns fit their cards | Card moves between columns, which changes its stage | Cannot leave the board |
+| Spatial view | Plot extends to cover pinned boxes | Drag pins a box | Cannot leave; releasing the pin returns it to its rule position |
+| Page (blocks of containers) | Page grows with its blocks | Reorder blocks | Dragging a block off the page removes it from the page only. The container still exists and stays listed under Containers |
 
 ## Workstreams (can run in parallel)
 
