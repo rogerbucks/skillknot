@@ -1,7 +1,7 @@
 ---
 name: claude-code-session-meter
 description: Use when setting up or tuning a Claude Code status line that shows branch, unpushed work, context used, cost and time, a cap that warns when a session runs too long or costs too much, or a reminder to hand off before stopping, or when the cap or reminder has spoken.
-license: MIT
+license: MPL-2.0
 compatibility: Claude Code only. Needs python3 (standard library only), and git on the PATH for the branch part. Cost and context come from Claude Code's status line data, which is an estimate, not a bill.
 ---
 

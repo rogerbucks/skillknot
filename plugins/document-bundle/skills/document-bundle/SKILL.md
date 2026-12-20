@@ -1,7 +1,7 @@
 ---
 name: document-bundle
 description: Use when one document needs other versions (HTML, Word, slides, a one-page summary, a version for a specific audience), when asked to publish something for a person or group, when a derived copy may be stale, or when asked what versions of a document exist. Keeps one canonical source, derives every version from it, records the set, checks freshness, and never sends anything.
-license: MIT
+license: MPL-2.0
 compatibility: Works with any agent that can read and write files. Making Office files needs a converter such as pandoc or a document library; Markdown and HTML need nothing extra.
 ---
 

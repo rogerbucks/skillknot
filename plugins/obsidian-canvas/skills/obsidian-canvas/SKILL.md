@@ -1,7 +1,7 @@
 ---
 name: obsidian-canvas
 description: Use when asked for an Obsidian canvas, a map or visual diagram of notes, "show how these connect", or when a topic's structure would read better drawn than written; also to check, repair or extend an existing .canvas file. Builds JSON Canvas files from real note links joined by labelled edges, lays them out to read on desktop and mobile, and verifies them before writing. Not for Mermaid inside a note, HTML canvas, Canva or a learning platform.
-license: MIT
+license: MPL-2.0
 compatibility: Works with any agent that can read and write files in an Obsidian vault. Graphviz (dot) is optional, for placing larger graphs. No Obsidian plugin is required.
 ---
 

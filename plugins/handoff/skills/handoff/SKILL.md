@@ -1,7 +1,7 @@
 ---
 name: handoff
 description: Use when the user is finishing, wrapping up or closing a working session, asks whether it is safe to stop, or before a long gap in the work. Sweeps the conversation for decisions, findings, next steps and open questions still only in chat, writes them where they belong, releases anything held, cleans up test files, and reports what the next session should pick up.
-license: MIT
+license: MPL-2.0
 compatibility: Works with any agent that can read and write the user's files or notes. Needs no scripts. Reads an optional personal file for where things are kept.
 ---
 

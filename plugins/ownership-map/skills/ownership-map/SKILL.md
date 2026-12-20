@@ -1,7 +1,7 @@
 ---
 name: ownership-map
 description: Use when asked who owns or controls a company, who is behind it, what else its owners hold, how a sector is carved up, whether two companies are connected, or where a conflict of interest sits. Climbs to the ultimate controller, maps sister assets, compares each entity's stated purpose with where its money goes, and separates aligned interest from proven coordination.
-license: MIT
+license: MPL-2.0
 compatibility: Needs web search. Works with any agent. Drawing the map needs a surface that renders diagrams; otherwise it falls back to Mermaid or a table.
 ---
 

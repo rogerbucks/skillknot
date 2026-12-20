@@ -1,7 +1,7 @@
 ---
 name: taxonomy-review
 description: Use when asked to review a folder, category or tag structure, whether there are too many or too few top-level groups, whether one should be split or merged, or where an item should live. Measures size and overlap, recommends merges and splits with an honest confidence for each, and never moves a file without approval.
-license: MIT
+license: MPL-2.0
 compatibility: Works with any agent that can list and read the files or records being organised. Needs no scripts.
 ---
 

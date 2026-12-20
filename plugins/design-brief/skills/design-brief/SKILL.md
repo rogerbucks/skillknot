@@ -1,7 +1,7 @@
 ---
 name: design-brief
 description: Use before designing or building anything from a loose request - a page, screen, form, document, report, process, workflow or tool - when the user says "make me a", "design a", "can you build", or the goal, audience or finish line is unclear. Turns the ask into a one-page brief (audience, the job it does, limits, what is out, and a test of done) and gets one yes before work starts.
-license: MIT
+license: MPL-2.0
 compatibility: Works with any agent. Needs no tools. Produces a short Markdown brief.
 ---
 

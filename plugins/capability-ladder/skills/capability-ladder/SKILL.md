@@ -1,7 +1,7 @@
 ---
 name: capability-ladder
 description: Use when a task cannot be done with what is installed, when asked whether a skill, tool, connector or plugin is missing, or for a periodic review of whether the agent's tools cover the standing work. Checks what already exists first, picks the cheapest rung that closes the gap (reuse, compose, script, then third party), and puts a proposal to the user instead of installing anything.
-license: MIT
+license: MPL-2.0
 compatibility: Works with any agent. Listing installed skills, tools and connectors depends on what the agent harness exposes.
 ---
 

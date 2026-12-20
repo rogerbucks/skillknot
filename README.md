@@ -146,4 +146,4 @@ nowhere else.
 
 ## Licence
 
-[MIT](LICENSE). Linked sources keep their own licences.
+[Mozilla Public License 2.0](LICENSE) (MPL-2.0). Changes to these files must be shared under the same licence; you can still combine them with code under other licences. Linked sources keep their own licences.

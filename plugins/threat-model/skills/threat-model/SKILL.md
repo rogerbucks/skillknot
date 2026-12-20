@@ -1,7 +1,7 @@
 ---
 name: threat-model
 description: Use when the user asks what could go wrong, wants a security or risk review of a feature, system, process, vendor, AI tool, trip or plan, or is about to launch, buy, connect or share something sensitive. Builds a plain-English threat model - what is worth protecting, who might harm it and how, how likely and how bad - and ranks fixes so the cheapest big wins come first. Reports only; changes nothing.
-license: MIT
+license: MPL-2.0
 compatibility: Works with any agent. Needs no tools. Reads files only if the user points to them. Produces a Markdown report.
 ---
 
