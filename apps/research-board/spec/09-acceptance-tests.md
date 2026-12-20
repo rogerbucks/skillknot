@@ -14,6 +14,7 @@ Automated (`tests/`, run with `node tests/run.js`; outputs compared with `tests/
 | workspaces | Split a page (with its container, note, placed item and comment) into a new workspace, with a crossing relationship brought along and one dropped; merge another workspace in, flagging a look-alike item and adding a .Plan row; Undo restores every record exactly after each. |
 | export | Workspace export to Markdown, HTML and CSV leaves out .Plan and internal pages, escapes Markdown pipes and HTML, quotes CSV per RFC 4180, shows versions once; page export; copy box. |
 | rulefix | Rule check finding, Fix adds the workspace rule after the first rule involved and a Proposed `.Plan` row, and shows Fixed. |
+| settings | New person starts with the navigator pinned (wide and narrow), click-away keeps it, Unpin then click-away closes it, the choice saves; Settings shows user, display, workspace and app sections; a workspace question cap of 5 shows in the Research queue; the export format setting picks the Export dialog's first button; a display preset sets several choices without moving the page. |
 
 Manual, in the real runtime (at each release): AI calls (search, verify, review, rule check, @Claude), live embeds, presence with a second person, private storage and the shared copy (checked once on 20 December 2026 with test pages: private write and read work, listing other people's storage is refused, an embedded copy saves what it is sent and acknowledges it), Back and Forward inside the Claude frame.
 

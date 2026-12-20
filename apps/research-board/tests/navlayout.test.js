@@ -9,7 +9,7 @@ const {chromium}=require('./pw');const fs=require('fs'),path=require('path');
   ['topics','containers','pages'].forEach(__emit)};
  const box=(p,sel)=>p.$eval(sel,e=>{const r=e.getBoundingClientRect();return [Math.round(r.left),Math.round(r.top),Math.round(r.width),Math.round(r.height)].join(',')});
  const mode=p=>p.evaluate(()=>['nav-port','nav-land','nav-narrow','side-on','side-mini'].filter(c=>document.body.classList.contains(c)).join(' '));
- const page=async(vp,touch)=>{const p=await b.newPage({viewport:vp,hasTouch:!!touch});p.on('pageerror',e=>errs.push(e.message));p.on('console',m=>{if(m.type()==='error')errs.push(m.text())});await p.goto('file://'+OUT+'/index.html#map');await p.evaluate(seed);await p.waitForTimeout(400);return p};
+ const page=async(vp,touch)=>{const p=await b.newPage({viewport:vp,hasTouch:!!touch});/* these checks cover the unpinned navigator; pinning is covered by settings.test.js */await p.addInitScript(()=>{if(!localStorage.getItem('rb.user'))localStorage.setItem('rb.user',JSON.stringify({pinNav:false}))});p.on('pageerror',e=>errs.push(e.message));p.on('console',m=>{if(m.type()==='error')errs.push(m.text())});await p.goto('file://'+OUT+'/index.html#map');await p.evaluate(seed);await p.waitForTimeout(400);return p};
  // wide landscape: docked open tree, location highlighted, minimise to a rail
  let p=await page({width:1366,height:900});
  console.log('wide',await mode(p),'side',await box(p,'#side'),'main left',await p.$eval('main',e=>Math.round(e.getBoundingClientRect().left)));

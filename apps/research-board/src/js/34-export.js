@@ -58,7 +58,7 @@ function exportDialog(scope){
  var what=scope.kind==='workspace'?'the public snapshot of "'+T.name+'" (leaves out .Plan, .Rules, Review and internal pages)':scope.kind==='page'?'the page "'+xName(scope)+'"':'the container "'+xName(scope)+'"';
  var b=function(label,fn,primary){return h('button',{class:'btn'+(primary?' primary':''),type:'button',onclick:function(){Promise.resolve().then(fn).catch(handleErr)},text:label})};
  modal('Export',h('div',null,h('p',{text:'Export '+what+'.'}),
-  h('div',{class:'row'},b('Markdown (.md)',function(){return xSave(scope,'md')},true),b('Web page (.html)',function(){return xSave(scope,'html')}),b('Table (.csv)',function(){return xSave(scope,'csv')})),
+  (function(){var pf=typeof userSet==='function'?userSet('exportFmt'):'md';return h('div',{class:'row'},b('Markdown (.md)',function(){return xSave(scope,'md')},pf==='md'),b('Web page (.html)',function(){return xSave(scope,'html')},pf==='html'),b('Table (.csv)',function(){return xSave(scope,'csv')},pf==='csv'))})(),
   h('div',{class:'row',style:'margin-top:8px'},b('Share\u2026 (Notes, Mail, Messages)',function(){return xShare(scope)}),b('Copy as text',function(){xCopyBox(toText(xBlocks(scope)),'Paste into Notes, a doc or a message.')})),
   h('p',{class:'small mute',text:'To add to a shared Apple Note: Share, choose Notes, then pick the shared note. On the iPhone app, saving a file also opens the share sheet. Trust labels travel with every row, so nothing reads as official unless it is.'})));
 }
