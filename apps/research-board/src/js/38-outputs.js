@@ -26,7 +26,7 @@ function staleWhy(o){
  var p=[];if(n)p.push(n+' changed');if(added)p.push(added+' new');if(gone)p.push(gone+' removed or out of scope');
  return p.length?'Facts '+p.join(', ')+' since it was written.':'';
 }
-function audSig(a){return JSON.stringify([a.detail,a.tone,a.kinds,a.showUnchecked,a.publishable])}
+function audSig(a){return JSON.stringify([a.name,a.detail,a.tone,a.kinds,a.showUnchecked,a.publishable])}
 function audForm(a){
  var ks=KINDS.map(function(k){return {id:'k_'+k[0],type:'check',label:'Include '+k[1].toLowerCase(),value:a?(!a.kinds||!a.kinds.length||a.kinds.indexOf(k[0])>=0):true}});
  openForm(a?'Edit audience':'Add audience',[
@@ -34,7 +34,7 @@ function audForm(a){
   {id:'detail',label:'Detail',type:'select',options:DETAIL,value:a?a.detail:'standard'},
   {id:'tone',label:'Tone and needs',type:'textarea',value:a?a.tone:'',hint:'What this reader cares about and how to write for them.'},
   {id:'showUnchecked',type:'check',label:'Include items that are not checked yet (they stay labelled)',value:a?a.showUnchecked:true},
-  {id:'publishable',type:'check',label:'Publishable: writing for this audience may leave the workspace',value:a?a.publishable:false}].concat(ks),'Save',function(v){
+  {id:'publishable',type:'check',label:'Publishable: mark writing for this audience as fit to share outside the workspace (a label shown on the output; Copy still works for every output)',value:a?a.publishable:false}].concat(ks),'Save',function(v){
   if(!v.name)throw new Error('Name the audience.');
   var kinds=KINDS.filter(function(k){return v['k_'+k[0]]}).map(function(k){return k[0]});if(!kinds.length)throw new Error('Include at least one kind.');
   var o={id:a?a.id:uid(),name:v.name,detail:v.detail,tone:v.tone,showUnchecked:v.showUnchecked,publishable:v.publishable,kinds:kinds.length===KINDS.length?[]:kinds};

@@ -827,8 +827,8 @@ function chatTools(){
    var k=okKind(a.kind);if(find(a.name))throw new Error('Already on the board.');
    var pre=KINDS.filter(function(y){return y[0]===k})[0][2],n=I.filter(function(i){return i.kind===k}).reduce(function(m,i){return Math.max(m,parseInt(String(i.ref).slice(1),10)||0)},0)+1;
    return put('items',uid(),{topic:T.id,kind:k,ref:pre+n,name:str(a.name),code:str(a.code),owner:str(a.owner),version:str(a.version),asOf:str(a.asOf),url:'',impact:'Medium',status:'not checked',key:false,own:false,note:str(a.note),definition:str(a.definition),aka:akaList(a.aka),createdAt:now()}).then(function(){return 'added as not checked'})}},
-  {name:'add_relationship',description:'Connect two existing items by name with a neutral verb (maps to, implements, supersedes, depends on, contains). Saved as my link. Always give why (one sentence). For maps to, give strength: exact, close, broader, narrower or related. Give sourceUrl when a source backs the link.',inputSchema:{type:'object',properties:{from:{type:'string'},label:{type:'string'},to:{type:'string'},strength:{type:'string'},why:{type:'string'},sourceUrl:{type:'string'}},required:['from','label','to','why']},execute:function(a){
-   var f=find(a.from),t=find(a.to);if(!f||!t)throw new Error('Both items must already exist. Add them first.');if(ORDER_WORDS.test(a.label||''))throw new Error('That label implies an order.');
+  {name:'add_relationship',description:'Connect two existing items by name with a neutral verb (maps to, implements, supersedes, depends on, contains). Saved as my link. why is required (one sentence). For maps to, give strength: exact, close, broader, narrower or related. Give sourceUrl when a source backs the link.',inputSchema:{type:'object',properties:{from:{type:'string'},label:{type:'string'},to:{type:'string'},strength:{type:'string'},why:{type:'string'},sourceUrl:{type:'string'}},required:['from','label','to','why']},execute:function(a){
+   if(!str(a.why))throw new Error('Give why: one sentence on the reason for this link.');var f=find(a.from),t=find(a.to);if(!f||!t)throw new Error('Both items must already exist. Add them first.');if(ORDER_WORDS.test(a.label||''))throw new Error('That label implies an order.');
    return put('relations',uid(),{topic:T.id,from:f.id,to:t.id,label:str(a.label),status:'my link',note:'added by assistant',strength:strengthOf(a.strength)?a.strength:'',why:str(a.why),sourceUrl:/^https:\/\//.test(str(a.sourceUrl))?str(a.sourceUrl):'',by:'claude',createdAt:now()}).then(function(){var w=relCheck(f,t,a.label,a.strength);return 'added as my link'+(w?'. Model warning: '+w:'')})}},
   {name:'add_plan',description:'Add a follow-up to the Plan.',inputSchema:{type:'object',properties:{priority:{type:'string'},action:{type:'string'},why:{type:'string'}},required:['action']},execute:function(a){return put('plans',uid(),{topic:T.id,pri:['High','Medium','Low'].indexOf(a.priority)>=0?a.priority:'Medium',action:str(a.action),why:str(a.why),where:'',when:'',status:'Open',note:'',createdAt:now()}).then(function(){return 'added'})}},
   {name:'research',description:'Run a live web search on one question. Returns a short finding, sources and suggested items. Sources are recorded automatically. Result is not checked.',inputSchema:{type:'object',properties:{question:{type:'string'}},required:['question']},execute:function(a){
@@ -1966,12 +1966,12 @@ function dataModel(){
  };
 }
 // Warn (never block) when a relationship breaks the model. Returns '' when it fits.
-function relCheck(a,b,label){
+function relCheck(a,b,label,strength){
  var v=String(label||'').toLowerCase().trim(),m=VERB_MODEL[v];
  if(!m)return 'The verb "'+label+'" is not in the model. Known verbs: '+VERBS.join(', ')+'.';
  if(m.sameKind&&a&&b&&a.kind!==b.kind)return '"'+v+'" joins things of the same kind, but this joins a '+a.kind+' to a '+b.kind+'.';
  if(a&&b&&a.id&&a.id===b.id)return 'An item cannot relate to itself.';
- if(m.strength&&arguments.length>3&&!strengthOf(arguments[3]))return '"maps to" should say how close the match is: '+STRENGTHS.map(function(s){return s[0]}).join(', ')+'.';
+ if(m.strength&&!strengthOf(strength))return '"'+v+'" should say how close the match is: '+STRENGTHS.map(function(s){return s[0]}).join(', ')+'.';
  return '';
 }
 function modelTool(){return {name:'get_model',description:'Read the data model: kinds of item and their fields, relationship verbs with meanings and inverses, the five mapping strengths, and the trust statuses. Read it before adding items or relationships.',inputSchema:{type:'object',properties:{}},execute:function(){return JSON.stringify(dataModel())}}}
@@ -2007,7 +2007,7 @@ function modelPanel(){
  if(!T)return;
  var m=topicModel(T),used=function(k){return I.some(function(i){return i.kind===k})},usedV=function(v){return R.some(function(r){return String(r.label).toLowerCase()===v})};
  var kinds=tbl(['Kind','Ref','Meaning',''],KINDS.map(function(k){var kf=KIND_FIELDS[k[0]]||{};return h('tr',null,td(h('b',{text:k[1]})),td(h('span',{class:'mono',text:k[2]})),td(kf.meaning||''),td(kf.custom?btn('Remove',guard(function(){if(used(k[0]))throw new Error('Items still use this kind. Move or delete them first.');return saveTopicModel({kinds:m.kinds.filter(function(x){return x.id!==k[0]}),verbs:m.verbs}).then(modelPanel)}),'danger'):h('span',{class:'small mute',text:'default'})))}));
- var verbs=tbl(['Verb','Reverse','Meaning',''],VERBS.map(function(v){var vm=VERB_MODEL[v]||{};return h('tr',null,td(h('b',{text:v})),td(vm.inverse||''),td(vm.meaning||'',vm.sameKind?h('div',{class:'small mute',text:'Same kind only'}):null,vm.strength?h('div',{class:'small mute',text:'Takes a match strength'}):null),td(vm.custom?btn('Remove',guard(function(){if(usedV(v))throw new Error('Relationships still use this verb.');return saveTopicModel({kinds:m.kinds,verbs:m.verbs.filter(function(x){return x.verb!==v})}).then(modelPanel)}),'danger'):h('span',{class:'small mute',text:'default'})))}));
+ var verbs=tbl(['Verb','Reverse','Meaning',''],VERBS.concat(Object.keys(VERB_MODEL).filter(function(k){return VERB_MODEL[k].inverseOnly&&VERBS.indexOf(k)<0})).map(function(v){var vm=VERB_MODEL[v]||{};return h('tr',null,td(h('b',{text:v})),td(vm.inverse||''),td(vm.meaning||'',vm.sameKind?h('div',{class:'small mute',text:'Same kind only'}):null,vm.strength?h('div',{class:'small mute',text:'Takes a match strength'}):null),td(vm.custom&&!vm.inverseOnly?btn('Remove',guard(function(){if(usedV(v))throw new Error('Relationships still use this verb.');return saveTopicModel({kinds:m.kinds,verbs:m.verbs.filter(function(x){return x.verb!==v})}).then(modelPanel)}),'danger'):h('span',{class:'small mute',text:vm.inverseOnly?'reverse of "'+vm.inverse+'"':'default'})))}));
  modal('Data model for '+T.name,h('div',{class:'stack'},
   h('p',{class:'small',text:'The kinds of thing this workspace tracks and the ways they connect. Claude reads this before it adds anything. Defaults apply to every workspace; what you add here applies to this one only.'}),
   h('h3',{text:'Kinds'}),kinds,h('div',{class:'row'},btn('Add kind',kindForm)),
@@ -2021,7 +2021,7 @@ function kindForm(){var m=topicModel(T);openForm('Add a kind',[
  if(!v.label)throw new Error('Name the kind.');var id=v.label.toLowerCase().replace(/[^a-z0-9]+/g,'-').replace(/^-|-$/g,'').replace(/s$/,'');
  var pre=String(v.prefix||v.label.charAt(0)).toUpperCase().replace(/[^A-Z]/g,'').slice(0,2);
  if(!id||!pre)throw new Error('Use letters in the name and the reference letter.');
- if(kindIds().indexOf(id)>=0)throw new Error('That kind already exists.');if(KINDS.some(function(k){return k[2]===pre}))throw new Error('Another kind already uses '+pre+'.');
+ if(kindIds().indexOf(id)>=0)throw new Error('A kind called "'+id+'" already exists. Singular and plural names count as the same kind.');if(KINDS.some(function(k){return k[2]===pre}))throw new Error('Another kind already uses '+pre+'.');
  return saveTopicModel({kinds:m.kinds.concat([{id:id,label:v.label,prefix:pre,meaning:v.meaning}]),verbs:m.verbs}).then(function(){setTimeout(modelPanel,50);return false})})}
 function verbForm(){var m=topicModel(T);openForm('Add a relationship verb',[
  {id:'verb',label:'Verb',placeholder:'is governed by',hint:'Neutral words. No order words such as then, next or before.'},
@@ -2289,7 +2289,7 @@ function staleWhy(o){
  var p=[];if(n)p.push(n+' changed');if(added)p.push(added+' new');if(gone)p.push(gone+' removed or out of scope');
  return p.length?'Facts '+p.join(', ')+' since it was written.':'';
 }
-function audSig(a){return JSON.stringify([a.detail,a.tone,a.kinds,a.showUnchecked,a.publishable])}
+function audSig(a){return JSON.stringify([a.name,a.detail,a.tone,a.kinds,a.showUnchecked,a.publishable])}
 function audForm(a){
  var ks=KINDS.map(function(k){return {id:'k_'+k[0],type:'check',label:'Include '+k[1].toLowerCase(),value:a?(!a.kinds||!a.kinds.length||a.kinds.indexOf(k[0])>=0):true}});
  openForm(a?'Edit audience':'Add audience',[
@@ -2297,7 +2297,7 @@ function audForm(a){
   {id:'detail',label:'Detail',type:'select',options:DETAIL,value:a?a.detail:'standard'},
   {id:'tone',label:'Tone and needs',type:'textarea',value:a?a.tone:'',hint:'What this reader cares about and how to write for them.'},
   {id:'showUnchecked',type:'check',label:'Include items that are not checked yet (they stay labelled)',value:a?a.showUnchecked:true},
-  {id:'publishable',type:'check',label:'Publishable: writing for this audience may leave the workspace',value:a?a.publishable:false}].concat(ks),'Save',function(v){
+  {id:'publishable',type:'check',label:'Publishable: mark writing for this audience as fit to share outside the workspace (a label shown on the output; Copy still works for every output)',value:a?a.publishable:false}].concat(ks),'Save',function(v){
   if(!v.name)throw new Error('Name the audience.');
   var kinds=KINDS.filter(function(k){return v['k_'+k[0]]}).map(function(k){return k[0]});if(!kinds.length)throw new Error('Include at least one kind.');
   var o={id:a?a.id:uid(),name:v.name,detail:v.detail,tone:v.tone,showUnchecked:v.showUnchecked,publishable:v.publishable,kinds:kinds.length===KINDS.length?[]:kinds};
