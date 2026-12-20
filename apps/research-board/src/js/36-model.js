@@ -33,12 +33,12 @@ function dataModel(){
  };
 }
 // Warn (never block) when a relationship breaks the model. Returns '' when it fits.
-function relCheck(a,b,label){
+function relCheck(a,b,label,strength){
  var v=String(label||'').toLowerCase().trim(),m=VERB_MODEL[v];
  if(!m)return 'The verb "'+label+'" is not in the model. Known verbs: '+VERBS.join(', ')+'.';
  if(m.sameKind&&a&&b&&a.kind!==b.kind)return '"'+v+'" joins things of the same kind, but this joins a '+a.kind+' to a '+b.kind+'.';
  if(a&&b&&a.id&&a.id===b.id)return 'An item cannot relate to itself.';
- if(m.strength&&arguments.length>3&&!strengthOf(arguments[3]))return '"maps to" should say how close the match is: '+STRENGTHS.map(function(s){return s[0]}).join(', ')+'.';
+ if(m.strength&&!strengthOf(strength))return '"'+v+'" should say how close the match is: '+STRENGTHS.map(function(s){return s[0]}).join(', ')+'.';
  return '';
 }
 function modelTool(){return {name:'get_model',description:'Read the data model: kinds of item and their fields, relationship verbs with meanings and inverses, the five mapping strengths, and the trust statuses. Read it before adding items or relationships.',inputSchema:{type:'object',properties:{}},execute:function(){return JSON.stringify(dataModel())}}}
@@ -74,7 +74,7 @@ function modelPanel(){
  if(!T)return;
  var m=topicModel(T),used=function(k){return I.some(function(i){return i.kind===k})},usedV=function(v){return R.some(function(r){return String(r.label).toLowerCase()===v})};
  var kinds=tbl(['Kind','Ref','Meaning',''],KINDS.map(function(k){var kf=KIND_FIELDS[k[0]]||{};return h('tr',null,td(h('b',{text:k[1]})),td(h('span',{class:'mono',text:k[2]})),td(kf.meaning||''),td(kf.custom?btn('Remove',guard(function(){if(used(k[0]))throw new Error('Items still use this kind. Move or delete them first.');return saveTopicModel({kinds:m.kinds.filter(function(x){return x.id!==k[0]}),verbs:m.verbs}).then(modelPanel)}),'danger'):h('span',{class:'small mute',text:'default'})))}));
- var verbs=tbl(['Verb','Reverse','Meaning',''],VERBS.map(function(v){var vm=VERB_MODEL[v]||{};return h('tr',null,td(h('b',{text:v})),td(vm.inverse||''),td(vm.meaning||'',vm.sameKind?h('div',{class:'small mute',text:'Same kind only'}):null,vm.strength?h('div',{class:'small mute',text:'Takes a match strength'}):null),td(vm.custom?btn('Remove',guard(function(){if(usedV(v))throw new Error('Relationships still use this verb.');return saveTopicModel({kinds:m.kinds,verbs:m.verbs.filter(function(x){return x.verb!==v})}).then(modelPanel)}),'danger'):h('span',{class:'small mute',text:'default'})))}));
+ var verbs=tbl(['Verb','Reverse','Meaning',''],VERBS.concat(Object.keys(VERB_MODEL).filter(function(k){return VERB_MODEL[k].inverseOnly&&VERBS.indexOf(k)<0})).map(function(v){var vm=VERB_MODEL[v]||{};return h('tr',null,td(h('b',{text:v})),td(vm.inverse||''),td(vm.meaning||'',vm.sameKind?h('div',{class:'small mute',text:'Same kind only'}):null,vm.strength?h('div',{class:'small mute',text:'Takes a match strength'}):null),td(vm.custom&&!vm.inverseOnly?btn('Remove',guard(function(){if(usedV(v))throw new Error('Relationships still use this verb.');return saveTopicModel({kinds:m.kinds,verbs:m.verbs.filter(function(x){return x.verb!==v})}).then(modelPanel)}),'danger'):h('span',{class:'small mute',text:vm.inverseOnly?'reverse of "'+vm.inverse+'"':'default'})))}));
  modal('Data model for '+T.name,h('div',{class:'stack'},
   h('p',{class:'small',text:'The kinds of thing this workspace tracks and the ways they connect. Claude reads this before it adds anything. Defaults apply to every workspace; what you add here applies to this one only.'}),
   h('h3',{text:'Kinds'}),kinds,h('div',{class:'row'},btn('Add kind',kindForm)),
@@ -88,7 +88,7 @@ function kindForm(){var m=topicModel(T);openForm('Add a kind',[
  if(!v.label)throw new Error('Name the kind.');var id=v.label.toLowerCase().replace(/[^a-z0-9]+/g,'-').replace(/^-|-$/g,'').replace(/s$/,'');
  var pre=String(v.prefix||v.label.charAt(0)).toUpperCase().replace(/[^A-Z]/g,'').slice(0,2);
  if(!id||!pre)throw new Error('Use letters in the name and the reference letter.');
- if(kindIds().indexOf(id)>=0)throw new Error('That kind already exists.');if(KINDS.some(function(k){return k[2]===pre}))throw new Error('Another kind already uses '+pre+'.');
+ if(kindIds().indexOf(id)>=0)throw new Error('A kind called "'+id+'" already exists. Singular and plural names count as the same kind.');if(KINDS.some(function(k){return k[2]===pre}))throw new Error('Another kind already uses '+pre+'.');
  return saveTopicModel({kinds:m.kinds.concat([{id:id,label:v.label,prefix:pre,meaning:v.meaning}]),verbs:m.verbs}).then(function(){setTimeout(modelPanel,50);return false})})}
 function verbForm(){var m=topicModel(T);openForm('Add a relationship verb',[
  {id:'verb',label:'Verb',placeholder:'is governed by',hint:'Neutral words. No order words such as then, next or before.'},
