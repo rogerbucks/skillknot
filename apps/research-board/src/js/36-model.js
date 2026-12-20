@@ -98,3 +98,51 @@ function verbForm(){var m=topicModel(T);openForm('Add a relationship verb',[
  var vb=v.verb.toLowerCase();if(!vb)throw new Error('Name the verb.');if(ORDER_WORDS.test(vb)||ORDER_WORDS.test(v.inverse))throw new Error('That implies an order. Use a neutral verb.');
  if(VERB_MODEL[vb])throw new Error('That verb already exists.');
  return saveTopicModel({kinds:m.kinds,verbs:m.verbs.concat([{verb:vb,inverse:v.inverse.toLowerCase(),meaning:v.meaning,sameKind:v.sameKind}])}).then(function(){setTimeout(modelPanel,50);return false})})}
+
+/* ---------- decision records (stream O, step 7: rationale) ---------- */
+// A decision records the question, the options with arguments for and against, which option
+// was chosen, why, and what follows from it (IBIS: issue, positions, arguments). Claude may
+// propose one as open; only a person marks it decided.
+function decsHere(){return (S.decs||[]).filter(function(d){return T&&d.topic===T.id}).sort(function(a,b){return (b.createdAt||0)-(a.createdAt||0)})}
+function optLines(v){return String(v||'').split('\n').map(function(l){return l.trim()}).filter(Boolean).slice(0,6).map(function(l){var p=l.split('|');return {text:p[0].trim(),pro:(p[1]||'').trim(),con:(p[2]||'').trim()}}).filter(function(o){return o.text})}
+function decForm(d){
+ openForm(d?'Edit decision':'Record a decision',[
+  {id:'question',label:'Question',value:d?d.question:'',placeholder:'Which framework do we map everything to?'},
+  {id:'options',label:'Options, one per line: option | for | against',type:'textarea',rows:5,value:d?(d.options||[]).map(function(o){return [o.text,o.pro,o.con].join(' | ')}).join('\n'):''},
+  {id:'context',label:'Context',type:'textarea',value:d?d.context||'':'',hint:'What made this a question now.'}],'Save',function(v){
+  if(!v.question)throw new Error('State the question.');var opts=optLines(v.options);if(opts.length<2)throw new Error('Give at least two options.');
+  var o={topic:T.id,question:v.question,options:opts,context:v.context,status:d?d.status:'open',chosen:d&&d.chosen!=null&&d.chosen<opts.length?d.chosen:null,why:d?d.why||'':'',effects:d?d.effects||'':'',by:d?d.by||'you':'you',createdAt:d?d.createdAt:now()};
+  return put('decisions',d?d.id:uid(),o);
+ });
+}
+function decideForm(d){
+ openForm('Decide: '+trunc(d.question,60),[
+  {id:'chosen',label:'Chosen option',type:'select',options:(d.options||[]).map(function(o,i){return [String(i),o.text]}),value:d.chosen!=null?String(d.chosen):'0'},
+  {id:'why',label:'Why',type:'textarea',value:d.why||'',hint:'The reason, in a sentence or two. This is the rationale people will read later.'},
+  {id:'effects',label:'What follows from it',type:'textarea',value:d.effects||''}],'Decide',function(v){
+  if(!v.why)throw new Error('Say why.');
+  return patch('decisions',d.id,{chosen:parseInt(v.chosen,10),why:v.why,effects:v.effects,status:'decided',decidedBy:S.me||'',decidedAt:today()});
+ });
+}
+VIEWS.decisions=function(){
+ if(!T)return noTopic();
+ var ds=decsHere(),open=ds.filter(function(d){return d.status==='open'});
+ var root=h('div',{class:'stack'});
+ root.append(sec('Decisions',h('p',{class:'sowhat',text:ds.length?(open.length+' open, '+(ds.length-open.length)+' decided. Each one keeps the options, the arguments and why one was chosen.'):'No decisions yet. Record one when a choice changes what the board says or how it is built.'}),
+  h('div',{class:'row'},btn('Record a decision',function(){decForm()}))));
+ ds.forEach(function(d){
+  root.append(h('section',{class:'card dec','data-id':d.id},
+   h('div',{class:'row'},h('h3',{text:d.question}),h('span',{class:'sp'}),d.status==='decided'?h('span',{class:'pill ok',text:'Decided'+(d.decidedAt?' '+d.decidedAt:'')}):(d.status==='superseded'?h('span',{class:'pill neu',text:'Superseded'}):h('span',{class:'pill todo',text:'Open'})),d.by==='claude'?h('span',{class:'pill gov',text:'proposed by Claude'}):null),
+   d.context?h('p',{class:'small mute',text:d.context}):null,
+   tbl(['Option','For','Against'],(d.options||[]).map(function(o,i){return h('tr',{class:d.chosen===i&&d.status==='decided'?'chosen':''},td(h('b',{text:(d.chosen===i&&d.status==='decided'?'\u2713 ':'')+o.text})),td(o.pro||'\u2013'),td(o.con||'\u2013'))})),
+   d.status==='decided'?h('p',null,h('b',{text:'Why: '}),d.why):null,d.effects?h('p',{class:'small'},h('b',{text:'What follows: '}),d.effects):null,
+   h('div',{class:'acts'},d.status!=='superseded'?btn(d.status==='decided'?'Change decision':'Decide',function(){decideForm(d)}):null,btn('Edit',function(){decForm(d)}),
+    d.status==='decided'?btn('Mark superseded',guard(function(){return patch('decisions',d.id,{status:'superseded'})})):null,
+    btn('Delete',function(){askConfirm('Delete decision','Delete this decision record? The rationale goes with it.','Delete',function(){return del('decisions',d.id)})},'danger'))));
+ });
+ return root;
+};
+function decisionTool(){return {name:'add_decision',description:'Propose an open decision record: the question, at least two options with arguments for and against, and context. Only the person can decide it.',inputSchema:{type:'object',properties:{question:{type:'string'},context:{type:'string'},options:{type:'array',items:{type:'object',properties:{text:{type:'string'},for:{type:'string'},against:{type:'string'}},required:['text']}}},required:['question','options']},execute:function(a){
+ var opts=(Array.isArray(a.options)?a.options:[]).slice(0,6).map(function(o){return {text:str(o&&o.text),pro:str(o&&o['for']),con:str(o&&o.against)}}).filter(function(o){return o.text});
+ if(!str(a.question))throw new Error('State the question.');if(opts.length<2)throw new Error('Give at least two options.');
+ return put('decisions',uid(),{topic:T.id,question:str(a.question),context:str(a.context),options:opts,status:'open',chosen:null,why:'',effects:'',by:'claude',createdAt:now()}).then(function(){return 'proposed as open; the person decides'})}}}

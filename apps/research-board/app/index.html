@@ -359,11 +359,11 @@ var RULES=[
 var KINDS=[['document','Documents and standards','D'],['framework','Frameworks and sources','F'],['term','Terms','T']];
 var VERBS=['contains','maps to','implements','supersedes','depends on','references','is part of'];
 var ORDER_WORDS=/\b(then|next|before|after|step|first|second|third|phase|precedes|followed)\b/i;
-var VIEWNAMES=['overview','nav','map','pages','containers','data','research','claude','review','outputs','plan','rules','how'];
+var VIEWNAMES=['overview','nav','map','pages','containers','data','research','claude','review','outputs','plan','decisions','rules','how'];
 /* ---------- state ---------- */
 var S={db:null,sample:null,limits:null,topics:[],items:[],rels:[],qs:[],plans:[],srcs:[],revs:[],els:[],lay:[],pgs:[],cns:[],cms:[],page:'',me:'',names:{},pres:[],navq:'',bev:[],feed:[],wseen:0,watch:(function(){try{return localStorage.getItem('rb.watch')!=='0'}catch(e){return true}})(),tmpPos:{},resv:{},multi:[],undo:null,fit:(window.innerWidth<700),sel:'',from:'',connect:false,topicId:null,view:'overview',running:{},loaded:{},hsig:'',raf:0,focus:'',dbNull:false,slow:false};
 var T,I,R,Q,P,SR,RV,EL,LY,PG,CN,CM;
-var COLL={topics:'topics',items:'items',rels:'relations',qs:'questions',plans:'plans',srcs:'sources',revs:'reviews',els:'boardels',lay:'layout',pgs:'pages',cns:'containers',cms:'comments',outs:'outputs'};
+var COLL={topics:'topics',items:'items',rels:'relations',qs:'questions',plans:'plans',srcs:'sources',revs:'reviews',els:'boardels',lay:'layout',pgs:'pages',cns:'containers',cms:'comments',outs:'outputs',decs:'decisions'};
 var toastT;
 function toast(m){var t=$('#toast');t.textContent=m;clearTimeout(toastT);toastT=setTimeout(function(){t.textContent=''},5000)}
 function now(){return Date.now()}
@@ -844,7 +844,7 @@ function completePass(){
  return round(1).then(function(){logLine('Done. '+tot.ans+' answered, '+tot.items+' items saved, '+tot.raised+' new questions added. Everything is "not checked": confirm at the owner\'s source in Master data and Findings.')})
   .catch(function(e){logLine('Stopped: '+((e&&e.message)||'error'));handleErr(e)}).then(function(){S.auto=false;render()});
 }
-var CHAT_PRE='You are the research assistant inside a research board app that follows a strict trust standard. You work on one topic. Use the tools to read the board and to change it: add_question, add_item, add_relationship, add_plan, add_note (a note on the board), and research (a live web search that records sources). get_board includes the person\'s own board notes and links: treat them as their working thoughts. Rules: never claim anything is official; everything you add is "not checked" or "my link" and the person confirms it at the owner\'s source. Keep the queue at or under '+CAP+' open questions. Name relationships with neutral verbs, never order words. Be brief, plain English, executive level. Use get_model to read the kinds, verbs and mapping strengths before adding items or links. Use get_standard to check what the research board standard says before advising on structure, labels, review or publishing. When you finish, say in two sentences what you changed and what is still unverified.';
+var CHAT_PRE='You are the research assistant inside a research board app that follows a strict trust standard. You work on one topic. Use the tools to read the board and to change it: add_question, add_item, add_relationship, add_plan, add_note (a note on the board), and research (a live web search that records sources). get_board includes the person\'s own board notes and links: treat them as their working thoughts. Rules: never claim anything is official; everything you add is "not checked" or "my link" and the person confirms it at the owner\'s source. Keep the queue at or under '+CAP+' open questions. Name relationships with neutral verbs, never order words. Be brief, plain English, executive level. Use add_decision to propose a choice for the person to make, with options and arguments for and against. Use get_model to read the kinds, verbs and mapping strengths before adding items or links. Use get_standard to check what the research board standard says before advising on structure, labels, review or publishing. When you finish, say in two sentences what you changed and what is still unverified.';
 function chatTools(){
  var find=findItem;
  return [
@@ -861,7 +861,7 @@ function chatTools(){
   {name:'research',description:'Run a live web search on one question. Returns a short finding, sources and suggested items. Sources are recorded automatically. Result is not checked.',inputSchema:{type:'object',properties:{question:{type:'string'}},required:['question']},execute:function(a){
    var p='Topic: '+T.name+'. Question: '+str(a.question)+'\nPrefer the owner\'s own source. State only what search supports; say what you could not confirm. Return ONLY JSON: '+SCHEMA;
    return S.sample(p,{webSearch:true,modelTier:'default',cache:false}).then(function(res){var r=normResult(parseJson(res.text),res);return Promise.all(r.sources.map(function(x){return addSource(x.url,x.title,x.owner,'search')})).then(function(){return JSON.stringify({finding:r.finding,owner:r.owner,version:r.version,date:r.date,confidence:r.confidence,couldNotConfirm:r.couldNot,sources:r.sources.map(function(x){return x.url}),items:r.items})})})}}
- ,noteTool(),stdTool(),modelTool()];
+ ,noteTool(),stdTool(),modelTool(),decisionTool()];
 }
 function sendChat(text,listEl){
  if(!text||S.busy||!S.sample)return;
@@ -2062,6 +2062,54 @@ function verbForm(){var m=topicModel(T);openForm('Add a relationship verb',[
  var vb=v.verb.toLowerCase();if(!vb)throw new Error('Name the verb.');if(ORDER_WORDS.test(vb)||ORDER_WORDS.test(v.inverse))throw new Error('That implies an order. Use a neutral verb.');
  if(VERB_MODEL[vb])throw new Error('That verb already exists.');
  return saveTopicModel({kinds:m.kinds,verbs:m.verbs.concat([{verb:vb,inverse:v.inverse.toLowerCase(),meaning:v.meaning,sameKind:v.sameKind}])}).then(function(){setTimeout(modelPanel,50);return false})})}
+
+/* ---------- decision records (stream O, step 7: rationale) ---------- */
+// A decision records the question, the options with arguments for and against, which option
+// was chosen, why, and what follows from it (IBIS: issue, positions, arguments). Claude may
+// propose one as open; only a person marks it decided.
+function decsHere(){return (S.decs||[]).filter(function(d){return T&&d.topic===T.id}).sort(function(a,b){return (b.createdAt||0)-(a.createdAt||0)})}
+function optLines(v){return String(v||'').split('\n').map(function(l){return l.trim()}).filter(Boolean).slice(0,6).map(function(l){var p=l.split('|');return {text:p[0].trim(),pro:(p[1]||'').trim(),con:(p[2]||'').trim()}}).filter(function(o){return o.text})}
+function decForm(d){
+ openForm(d?'Edit decision':'Record a decision',[
+  {id:'question',label:'Question',value:d?d.question:'',placeholder:'Which framework do we map everything to?'},
+  {id:'options',label:'Options, one per line: option | for | against',type:'textarea',rows:5,value:d?(d.options||[]).map(function(o){return [o.text,o.pro,o.con].join(' | ')}).join('\n'):''},
+  {id:'context',label:'Context',type:'textarea',value:d?d.context||'':'',hint:'What made this a question now.'}],'Save',function(v){
+  if(!v.question)throw new Error('State the question.');var opts=optLines(v.options);if(opts.length<2)throw new Error('Give at least two options.');
+  var o={topic:T.id,question:v.question,options:opts,context:v.context,status:d?d.status:'open',chosen:d&&d.chosen!=null&&d.chosen<opts.length?d.chosen:null,why:d?d.why||'':'',effects:d?d.effects||'':'',by:d?d.by||'you':'you',createdAt:d?d.createdAt:now()};
+  return put('decisions',d?d.id:uid(),o);
+ });
+}
+function decideForm(d){
+ openForm('Decide: '+trunc(d.question,60),[
+  {id:'chosen',label:'Chosen option',type:'select',options:(d.options||[]).map(function(o,i){return [String(i),o.text]}),value:d.chosen!=null?String(d.chosen):'0'},
+  {id:'why',label:'Why',type:'textarea',value:d.why||'',hint:'The reason, in a sentence or two. This is the rationale people will read later.'},
+  {id:'effects',label:'What follows from it',type:'textarea',value:d.effects||''}],'Decide',function(v){
+  if(!v.why)throw new Error('Say why.');
+  return patch('decisions',d.id,{chosen:parseInt(v.chosen,10),why:v.why,effects:v.effects,status:'decided',decidedBy:S.me||'',decidedAt:today()});
+ });
+}
+VIEWS.decisions=function(){
+ if(!T)return noTopic();
+ var ds=decsHere(),open=ds.filter(function(d){return d.status==='open'});
+ var root=h('div',{class:'stack'});
+ root.append(sec('Decisions',h('p',{class:'sowhat',text:ds.length?(open.length+' open, '+(ds.length-open.length)+' decided. Each one keeps the options, the arguments and why one was chosen.'):'No decisions yet. Record one when a choice changes what the board says or how it is built.'}),
+  h('div',{class:'row'},btn('Record a decision',function(){decForm()}))));
+ ds.forEach(function(d){
+  root.append(h('section',{class:'card dec','data-id':d.id},
+   h('div',{class:'row'},h('h3',{text:d.question}),h('span',{class:'sp'}),d.status==='decided'?h('span',{class:'pill ok',text:'Decided'+(d.decidedAt?' '+d.decidedAt:'')}):(d.status==='superseded'?h('span',{class:'pill neu',text:'Superseded'}):h('span',{class:'pill todo',text:'Open'})),d.by==='claude'?h('span',{class:'pill gov',text:'proposed by Claude'}):null),
+   d.context?h('p',{class:'small mute',text:d.context}):null,
+   tbl(['Option','For','Against'],(d.options||[]).map(function(o,i){return h('tr',{class:d.chosen===i&&d.status==='decided'?'chosen':''},td(h('b',{text:(d.chosen===i&&d.status==='decided'?'\u2713 ':'')+o.text})),td(o.pro||'\u2013'),td(o.con||'\u2013'))})),
+   d.status==='decided'?h('p',null,h('b',{text:'Why: '}),d.why):null,d.effects?h('p',{class:'small'},h('b',{text:'What follows: '}),d.effects):null,
+   h('div',{class:'acts'},d.status!=='superseded'?btn(d.status==='decided'?'Change decision':'Decide',function(){decideForm(d)}):null,btn('Edit',function(){decForm(d)}),
+    d.status==='decided'?btn('Mark superseded',guard(function(){return patch('decisions',d.id,{status:'superseded'})})):null,
+    btn('Delete',function(){askConfirm('Delete decision','Delete this decision record? The rationale goes with it.','Delete',function(){return del('decisions',d.id)})},'danger'))));
+ });
+ return root;
+};
+function decisionTool(){return {name:'add_decision',description:'Propose an open decision record: the question, at least two options with arguments for and against, and context. Only the person can decide it.',inputSchema:{type:'object',properties:{question:{type:'string'},context:{type:'string'},options:{type:'array',items:{type:'object',properties:{text:{type:'string'},for:{type:'string'},against:{type:'string'}},required:['text']}}},required:['question','options']},execute:function(a){
+ var opts=(Array.isArray(a.options)?a.options:[]).slice(0,6).map(function(o){return {text:str(o&&o.text),pro:str(o&&o['for']),con:str(o&&o.against)}}).filter(function(o){return o.text});
+ if(!str(a.question))throw new Error('State the question.');if(opts.length<2)throw new Error('Give at least two options.');
+ return put('decisions',uid(),{topic:T.id,question:str(a.question),context:str(a.context),options:opts,status:'open',chosen:null,why:'',effects:'',by:'claude',createdAt:now()}).then(function(){return 'proposed as open; the person decides'})}}}
 /* ---------- box editing and sizing (stream D) ----------
    Sizes for notes, items and group frames; snap magnets while moving or resizing;
    inline editing that grows the box and then restores it; double-click an edge to fit;
@@ -2565,7 +2613,7 @@ function draw(){
  var sig=S.topics.map(function(t){return t.id+t.name}).join('|')+'|'+S.topicId;
  if(sig!==S.hsig){S.hsig=sig;var sel=$('#topicSel');sel.replaceChildren.apply(sel,S.topics.slice().sort(function(a,b){return (a.createdAt||0)-(b.createdAt||0)}).map(function(t){return h('option',{value:t.id,text:t.name})}));sel.value=S.topicId||'';sel.disabled=!S.topics.length}
  var fails=T?checks().filter(function(c){return c.block&&!c.ok}).length:0,oq=T?openQs().length:0;
- var labels={overview:'Overview',nav:'Navigator',map:'Board',pages:'Pages',containers:'Containers',data:'Master data',research:'Research',claude:'Ask Claude',review:'Review',outputs:'Outputs',plan:'.Plan',rules:'.Rules',how:'How it works',settings:'Settings',docs:'App docs'};
+ var labels={overview:'Overview',nav:'Navigator',map:'Board',pages:'Pages',containers:'Containers',data:'Master data',research:'Research',claude:'Ask Claude',review:'Review',outputs:'Outputs',plan:'.Plan',decisions:'Decisions',rules:'.Rules',how:'How it works',settings:'Settings',docs:'App docs'};
  var tabs=$('#tabs');tabs.replaceChildren.apply(tabs,VIEWNAMES.map(function(v){
   var b=v==='research'&&oq?h('span',{class:'bd',text:oq}):(v==='review'&&fails?h('span',{class:'bd red',text:fails}):(v==='plan'&&P.length?h('span',{class:'bd',text:P.length}):null));
   return h('a',{href:'#'+v,'aria-current':S.view===v?'page':null},labels[v],b)}));
