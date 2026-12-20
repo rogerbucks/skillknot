@@ -196,7 +196,7 @@ function fieldsPanel(kind){
   h('p',{class:'small',text:'Every item has name, code, owner, version, date, source and note. Add fields here when a view needs them, for example start and end dates for a project plan.'}),
   fs.length?tbl(['Field','Type','Used by views as',''],fs.map(function(f){return h('tr',null,td(h('b',{text:f.label})),td((FTYPES.filter(function(t){return t[0]===f.type})[0]||['',f.type])[1]+(f.options&&f.options.length?': '+f.options.join(', '):'')),td(f.role||'\u2013'),td(btn('Remove',guard(function(){return removeField(kind,f.id).then(function(){setTimeout(function(){fieldsPanel(kind)},50)})}),'danger')))})):h('p',{class:'empty',text:'No extra fields.'}),
   h('h3',{text:'Add a field set'}),h('div',{class:'row'},Object.keys(FIELD_SETS).map(function(s){return btn(FIELD_SETS[s].label,guard(function(){return addFieldSet(kind,s).then(function(){setTimeout(function(){fieldsPanel(kind)},50)})}))})),
-  h('h3',{text:'Or one field'}),formEl([{id:'label',label:'Field name'},{id:'type',label:'Type',type:'select',options:FTYPES,value:'text'},{id:'options',label:'Choices (for a choice field)',placeholder:'Low, Medium, High'}],'Add field',function(v){return addField(kind,v).then(function(){setTimeout(function(){fieldsPanel(kind)},50);return false})})));
+  h('h3',{text:'Or one field'}),formEl([{id:'label',label:'Field name'},{id:'type',label:'Type',type:'select',options:FTYPES,value:'text'},{id:'options',label:'Choices (for a choice field)',placeholder:'Low, Medium, High'}],'Add field',function(v){return addField(kind,v).then(function(){setTimeout(function(){fieldsPanel(kind)},50);return false})}),propsSection(kind)));
 }
 // Form inputs for an item's extra fields, and reading them back.
 function extraInputs(kind,it){return extraFields(kind).map(function(f){var v=fval(it,f);
@@ -206,4 +206,49 @@ function extraInputs(kind,it){return extraFields(kind).map(function(f){var v=fva
  return {id:'x_'+f.id,label:f.label+(f.type==='percent'?' (0-100)':''),type:f.type==='date'?'date':(f.type==='text'?'text':'number'),value:v}})}
 function readExtra(kind,v){var o={};extraFields(kind).forEach(function(f){var x=v['x_'+f.id];if(f.type==='number'||f.type==='percent'){if(x===''||x==null)return;x=Number(x);if(isNaN(x))throw new Error(f.label+' must be a number.');if(f.type==='percent'&&(x<0||x>100))throw new Error(f.label+' must be 0 to 100.')}
  if(x===''||x==null)return;o[f.id]=x});return o}
-function extraLine(it){var p=extraFields(it.kind).filter(function(f){var v=fval(it,f);return v!==''&&v!==false}).map(function(f){var v=fval(it,f);if(f.type==='bool')return f.label;if(f.type==='item'){var x=itemById(v);return f.label+': '+(x?x.name:'?')}return f.label+': '+v+(f.type==='percent'?'%':'')});return p.length?p.join(' \u00b7 '):''}
+function extraLine(it){var p=extraFields(it.kind).filter(function(f){var v=fval(it,f);return v!==''&&v!==false}).map(function(f){var v=fval(it,f);if(f.type==='bool')return f.label;if(f.type==='item'){var x=itemById(v);return f.label+': '+(x?x.name:'?')}return f.label+': '+v+(f.type==='percent'?'%':'')});var pl=propLine(it);if(pl)p.push(pl);return p.length?p.join(' \u00b7 '):''}
+/* ---------- element properties (YAML-style metadata) ----------
+   Any item can carry free properties in `props`, written as simple YAML (key: value, lists as [a, b] or "- a" lines).
+   A key that names one of the kind's typed fields is stored in `f` and checked against its type, so properties
+   and fields are one list to the person. "Make a field" turns a property in use into a typed field. */
+var PROP_RESERVED=['name','code','owner','version','asof','url','note','definition','aka','kind','status','ref','id','topic'];
+function propKey(k){return String(k).trim()}
+/* Split a flow list on commas outside quotes. */
+function splitList(t){var out=[],cur='',q='';for(var i=0;i<t.length;i++){var c=t[i];if(q){cur+=c;if(c===q)q='';continue}if(c==='"'||c==="'"){q=c;cur+=c;continue}if(c===','){out.push(cur);cur='';continue}cur+=c}out.push(cur);return out}
+function propVal(s){s=String(s).trim();if(/^".*"$|^'.*'$/.test(s))return s.slice(1,-1);if(/^\[.*\]$/.test(s))return splitList(s.slice(1,-1)).map(function(x){return propVal(x)}).filter(function(x){return x!==''});
+ if(s==='true'||s==='false')return s==='true';if(/^-?\d+(\.\d+)?$/.test(s))return Number(s);return s}
+function parseProps(text){var o={},last=null;String(text||'').split(/\r?\n/).forEach(function(l,n){
+ if(!l.trim()||/^\s*#/.test(l))return;var li=/^\s+-\s+(.*)$/.exec(l)||/^-\s+(.*)$/.exec(l);
+ if(li){if(!last)throw new Error('Properties line '+(n+1)+': a list item needs a key above it.');if(!Array.isArray(o[last]))o[last]=o[last]===''?[]:[o[last]];o[last].push(propVal(li[1]));return}
+ var kv=/^([^:#\s][^:#]*?)\s*:\s*(.*)$/.exec(l);if(!kv)throw new Error('Properties line '+(n+1)+' is not "key: value".');
+ var k=propKey(kv[1]);if(PROP_RESERVED.indexOf(k.toLowerCase())>=0)throw new Error('"'+k+'" has its own box in this form.');if(Object.prototype.hasOwnProperty.call(o,k))throw new Error('"'+k+'" is there twice.');
+ o[k]=kv[2].trim()===''?'':propVal(kv[2]);last=k});return o}
+function yamlVal(v){if(Array.isArray(v))return '['+v.map(yamlVal).join(', ')+']';if(typeof v==='string'&&(/^\s|\s$|^[\[\]"'#-]|[:,]|^(true|false|-?\d+(\.\d+)?)$/.test(v)))return JSON.stringify(v);return String(v)}
+function propsText(it){var lines=[];
+ Object.keys((it&&it.props)||{}).forEach(function(k){lines.push(k+': '+yamlVal(it.props[k]))});return lines.join('\n')}
+/* Split parsed properties into typed fields (checked) and free properties. */
+function splitProps(kind,o){var fs=extraFields(kind),f={},p={};Object.keys(o).forEach(function(k){var low=k.toLowerCase(),fd=fs.filter(function(x){return x.id===low||x.label.toLowerCase()===low})[0],v=o[k];
+ if(!fd){p[k]=v;return}if(v===''||v==null)return;
+ if(fd.type==='number'||fd.type==='percent'){if(typeof v!=='number')throw new Error(fd.label+' must be a number.');if(fd.type==='percent'&&(v<0||v>100))throw new Error(fd.label+' must be 0 to 100.')}
+ else if(fd.type==='date'){if(!/^\d{4}-\d{2}-\d{2}$/.test(String(v)))throw new Error(fd.label+' must be a date like 2026-12-20.')}
+ else if(fd.type==='bool'){if(typeof v!=='boolean')throw new Error(fd.label+' must be true or false.')}
+ else if(fd.type==='select'){if(fd.options.indexOf(String(v))<0)throw new Error(fd.label+' must be one of: '+fd.options.join(', ')+'.')}
+ else if(fd.type==='item'){var x=findItem(String(v));if(!x)throw new Error(fd.label+': no item called "'+v+'".');v=x.id}
+ else if(fd.type==='url'){if(!/^https:\/\//.test(String(v)))throw new Error(fd.label+' must start with https://')}
+ f[fd.id]=Array.isArray(v)?v.join(', '):v});return {f:f,props:p}}
+function propLine(it){var p=(it&&it.props)||{};var ks=Object.keys(p);return ks.length?ks.map(function(k){var v=p[k];return k+': '+(Array.isArray(v)?v.join(', '):String(v))}).join(' \u00b7 '):''}
+/* Properties used by a kind's items that are not typed fields yet, with how many items use each. */
+function propsInUse(kind){var c={};I.filter(function(i){return i.kind===kind}).forEach(function(i){Object.keys(i.props||{}).forEach(function(k){c[k]=(c[k]||0)+1})});return c}
+function guessType(kind,k){var vs=I.filter(function(i){return i.kind===kind&&i.props&&i.props[k]!=null&&i.props[k]!==''}).map(function(i){return i.props[k]});
+ if(vs.length&&vs.every(function(v){return typeof v==='number'}))return 'number';if(vs.length&&vs.every(function(v){return typeof v==='boolean'}))return 'bool';
+ if(vs.length&&vs.every(function(v){return /^\d{4}-\d{2}-\d{2}$/.test(String(v))}))return 'date';if(vs.length&&vs.every(function(v){return /^https:\/\//.test(String(v))}))return 'url';return 'text'}
+function promoteProp(kind,k){var type=guessType(kind,k);return addField(kind,{label:k,type:type}).then(function(){var id=String(k).toLowerCase().replace(/[^a-z0-9]+/g,'');
+ return Promise.all(I.filter(function(i){return i.kind===kind&&i.props&&Object.prototype.hasOwnProperty.call(i.props,k)}).map(function(i){var p=Object.assign({},i.props),v=p[k];delete p[k];var f=Object.assign({},i.f||{});if(v!==''&&v!=null)f[id]=Array.isArray(v)?v.join(', '):v;return patch('items',i.id,{props:p,f:f})}))})}
+function propsSection(kind){var u=propsInUse(kind),ks=Object.keys(u);if(!ks.length)return null;
+ return h('div',null,h('h3',{text:'Properties in use'}),h('p',{class:'small mute',text:'Free properties on these items. Make one a field to check its values and let views use it.'}),
+  tbl(['Property','Items',''],ks.sort().map(function(k){return h('tr',null,td(h('b',{text:k})),td(String(u[k])),td(btn('Make a field',guard(function(){return promoteProp(kind,k).then(function(){setTimeout(function(){fieldsPanel(kind)},50)})}))))})))}
+/* Table columns: typed fields and properties that the rows use, in that order, at most 8. */
+function tableCols(rows){var its=rows.filter(function(r){return r.type!=='note'}),cols=[],seen={};
+ its.forEach(function(i){extraFields(i.kind).forEach(function(f){if(seen['f:'+f.label])return;if(its.some(function(x){return x.kind===i.kind&&fval(x,f)!==''}))(seen['f:'+f.label]=1,cols.push({label:f.label,get:function(r){var g=extraFields(r.kind).filter(function(y){return y.label===f.label})[0];if(!g)return '';var v=fval(r,g);if(g.type==='item'){var x=itemById(v);return x?x.name:''}if(g.type==='bool')return v?'yes':'';return String(v)+(g.type==='percent'&&v!==''?'%':'')}}))})});
+ its.forEach(function(i){Object.keys(i.props||{}).forEach(function(k){if(seen['p:'+k]||seen['f:'+k])return;seen['p:'+k]=1;cols.push({label:k,get:function(r){var v=(r.props||{})[k];return v==null?'':Array.isArray(v)?v.join(', '):String(v)}})})});
+ return cols.slice(0,8)}

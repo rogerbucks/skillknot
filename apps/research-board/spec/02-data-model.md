@@ -38,6 +38,8 @@ Where records live (one place at a time; sharing moves, never copies):
 
 Typed fields: a topic's model may hold `fields` {kind: [{id, label, type (text, number, date, percent, select, item, url, bool), values, role}]}, added one by one or from a set (plan, timeline, place, column). An item keeps their values in `f` {field id: value}. A view names the roles it needs (a plan needs start and end) and says why when the items lack them.
 
+Properties: any item may carry `props` {key: value}, free metadata written in the item form as a YAML subset (YAML 1.2 block mappings of scalars, flow lists `[a, b]` and block lists `- a`; no nesting, anchors or multi-line strings). Values keep their type: number, true or false, text, or a list. A key that names one of the kind's typed fields (by id or label, ignoring case) is stored in `f` and checked against the field's type instead, so fields and properties read as one list. Keys that have their own box (name, code, owner, version, asOf, url, note, definition, aka) are refused. Make a field turns a property in use into a typed field, guessing number, true or false, date, link or text from the values, and moves the values. Obsidian frontmatter keys that the import does not map to a box become properties.
+
 Imported records: an item or source brought in by a data source has `fromFeed` (feed id) and `ext` {feed, ref (its address in the source app, such as an obsidian:// link), hash, at}. Running a source again updates a record only when its hash changed and never changes trust status: everything arrives as not checked.
 
 Topic additions: `panel` [{id, name, audience}] is the reviewer panel. Per person, user settings may hold `sendTargets` [{id, name, server, tool, args}], the apps that Export can send to.

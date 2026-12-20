@@ -12,6 +12,7 @@ const {chromium}=require('./pw');const fs=require('fs'),path=require('path');
  console.log('items',JSON.stringify(await items()));
  console.log('links',JSON.stringify(await p.evaluate(()=>Object.values(__store.relations||{}).map(r=>[__store.items[r.from]&&__store.items[r.from].name,r.label,__store.items[r.to]&&__store.items[r.to].name,r.by]))));
  console.log('sources',JSON.stringify(await p.evaluate(()=>Object.values(__store.sources||{}).map(s=>s.url))));
+ console.log('props',JSON.stringify(await p.evaluate(()=>Object.values(__store.items).filter(i=>i.fromFeed&&i.props&&Object.keys(i.props).length).map(i=>[i.name,i.props]))));
  console.log('result',await p.evaluate(()=>Object.values(__store.feeds)[0].lastResult));
  // re-run: nothing changes
  await run();console.log('rerun',await p.evaluate(()=>Object.values(__store.feeds)[0].lastResult));

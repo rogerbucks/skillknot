@@ -40,6 +40,9 @@ function parseNote(path,text){
  var file=path.split('/').pop().replace(/\.md$/i,''),paras=body.replace(/^#.*$/mg,'').replace(/(^|\s)#[A-Za-z][\w\/-]*/g,'$1').split(/\n\s*\n/).map(function(p){return p.replace(/\s+/g,' ').trim()}).filter(Boolean);
  return {path:path,title:str(fm.title)||file,file:file,fm:fm,tags:tags,links:links,first:paras[0]||'',body:body};
 }
+/* Frontmatter keys the import does not map to its own boxes become the item's properties. */
+var FM_USED=['title','tags','kind','type','code','owner','version','definition','aliases','aka','source','url'];
+function fmProps(fm){var o={};Object.keys(fm||{}).forEach(function(k){if(FM_USED.indexOf(k)<0&&PROP_RESERVED.indexOf(k)<0)o[k]=typeof fm[k]==='string'?propVal(fm[k]):fm[k]});return o}
 function inFolders(path,fl){var p=path.split('/').slice(1).join('/');var dir=p.split('/').slice(0,-1).join('/');
  var under=function(list){return list.some(function(f){f=f.replace(/^\/|\/$/g,'');return dir===f||dir.indexOf(f+'/')===0})};
  if(fl.exclude&&fl.exclude.length&&under(fl.exclude))return false;return !(fl.folders&&fl.folders.length)||under(fl.folders)}
@@ -52,7 +55,7 @@ function importNotes(fd,files){
  return Promise.all(md.map(function(f){return f.text().then(function(t){return parseNote(f.webkitRelativePath||('x/'+f.name),t)})})).then(function(notes){
   notes=notes.filter(function(n){return passes(n,fd.filters||{})}).slice(0,500);
   return upsertRecords(fd,notes.map(function(n){var k=kindIds().indexOf(String(n.fm.kind||n.fm.type||'').toLowerCase())>=0?String(n.fm.kind||n.fm.type).toLowerCase():fd.kind;
-   return {ref:'obsidian://open?vault='+encodeURIComponent(vault)+'&file='+encodeURIComponent(n.path.split('/').slice(1).join('/').replace(/\.md$/i,'')),kind:k,name:n.title,code:str(n.fm.code),owner:str(n.fm.owner),version:str(n.fm.version),definition:str(n.fm.definition)||trunc(n.first,400),aka:akaList(n.fm.aliases||n.fm.aka),url:/^https:\/\//.test(str(n.fm.source||n.fm.url))?str(n.fm.source||n.fm.url):'',note:'From Obsidian: '+n.path,file:n.file,links:n.links,hash:hashOf(n.title+'|'+n.body+'|'+JSON.stringify(n.fm))}}),{vault:vault});
+   return {ref:'obsidian://open?vault='+encodeURIComponent(vault)+'&file='+encodeURIComponent(n.path.split('/').slice(1).join('/').replace(/\.md$/i,'')),kind:k,name:n.title,code:str(n.fm.code),owner:str(n.fm.owner),version:str(n.fm.version),definition:str(n.fm.definition)||trunc(n.first,400),aka:akaList(n.fm.aliases||n.fm.aka),url:/^https:\/\//.test(str(n.fm.source||n.fm.url))?str(n.fm.source||n.fm.url):'',note:'From Obsidian: '+n.path,props:fmProps(n.fm),file:n.file,links:n.links,hash:hashOf(n.title+'|'+n.body+'|'+JSON.stringify(n.fm))}}),{vault:vault});
  });
 }
 // --- shared: write imported records, update changed ones, link wikilinks ---
@@ -63,8 +66,9 @@ function upsertRecords(fd,recs,extra){
  recs.forEach(function(r){var old=byRef[r.ref]||null;
   if(!old){var dup=findItem(r.name);if(dup){idOf[r.file||r.name]=dup.id;same++;return}}
   if(old&&old.ext.hash===r.hash){idOf[r.file||r.name]=old.id;same++;return}
+  var sp=null;if(r.props){try{sp=splitProps(r.kind,r.props)}catch(e){sp={f:{},props:r.props}}}
   var pre=(KINDS.filter(function(k){return k[0]===r.kind})[0]||KINDS[0])[2],id=old?old.id:uid();idOf[r.file||r.name]=id;
-  var o={topic:T.id,kind:r.kind,ref:old?old.ref:pre+(++cnt[r.kind]),name:r.name,code:r.code||'',owner:r.owner||'',version:r.version||'',asOf:r.asOf||'',url:r.url||'',impact:old?old.impact:'Medium',status:'not checked',key:old?!!old.key:false,own:false,note:r.note,definition:r.definition||'',aka:r.aka||[],f:old?old.f||{}:{},ext:{feed:fd.id,ref:r.ref,hash:r.hash,at:today()},fromFeed:fd.id,createdAt:old?old.createdAt:now()};
+  var o={topic:T.id,kind:r.kind,ref:old?old.ref:pre+(++cnt[r.kind]),name:r.name,code:r.code||'',owner:r.owner||'',version:r.version||'',asOf:r.asOf||'',url:r.url||'',impact:old?old.impact:'Medium',status:'not checked',key:old?!!old.key:false,own:false,note:r.note,definition:r.definition||'',aka:r.aka||[],f:Object.assign({},old?old.f||{}:{},sp?sp.f:{}),props:sp?sp.props:(old&&old.props)||{},ext:{feed:fd.id,ref:r.ref,hash:r.hash,at:today()},fromFeed:fd.id,createdAt:old?old.createdAt:now()};
   if(old)changed++;else added++;jobs.push(put('items',id,o));if(o.url)jobs.push(addSource(o.url,o.name,o.owner,'linked'));
  });
  var links=0;recs.forEach(function(r){var a=idOf[r.file||r.name];(r.links||[]).forEach(function(t){var b=idOf[t]||(findItem(t)||{}).id;if(!a||!b||a===b)return;if(R.some(function(x){return x.from===a&&x.to===b}))return;links++;jobs.push(put('relations',uid(),{topic:T.id,from:a,to:b,label:'references',status:'my link',note:'linked in the source',why:'The source note links to it.',by:'import',createdAt:now()}))})});

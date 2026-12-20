@@ -632,10 +632,10 @@ function itemForm(kind,it){
   {id:'status',label:'Label',type:'select',options:[['not checked','Not checked'],['my link','My link (unofficial)']],value:it&&it.status==='my link'?'my link':'not checked',hint:'To mark official, use Confirm on the table. Changing details of an official item drops it back to not checked.'},
   {id:'key',type:'check',label:'Key item for the main use case (shows a star)',value:it&&it.key},
   {id:'own',type:'check',label:'My suggestion, not a standard',value:it&&it.own},
-  {id:'note',label:'Note',type:'textarea',value:it?(kind==='term'&&!it.definition?'':it.note):''}].concat(extraInputs(kind,it)),'Save',function(v){
+  {id:'note',label:'Note',type:'textarea',value:it?(kind==='term'&&!it.definition?'':it.note):''}].concat(extraInputs(kind,it),[{id:'props',label:'Properties (YAML: one "key: value" per line, lists as [a, b])',type:'textarea',rows:3,value:propsText(it)}]),'Save',function(v){var sp=splitProps(kind,parseProps(v.props));
   if(!v.name)throw new Error('Name is required.');var dup=findItem(v.name)||akaList(v.aka).map(findItem).filter(Boolean)[0];if(dup&&(!it||dup.id!==it.id))throw new Error('"'+dup.name+'" already uses that name. Edit it instead, or pick another name.');
   if(v.url&&!/^https:\/\//.test(v.url))throw new Error('The source link must start with https://');
-  var o={topic:T.id,kind:kind,name:v.name,code:v.code,owner:v.owner,version:v.version,asOf:v.asOf,url:v.url,impact:v.impact,key:v.key,own:v.own,note:v.note,definition:v.definition,aka:akaList(v.aka),f:readExtra(kind,v)};
+  var o={topic:T.id,kind:kind,name:v.name,code:v.code,owner:v.owner,version:v.version,asOf:v.asOf,url:v.url,impact:v.impact,key:v.key,own:v.own,note:v.note,definition:v.definition,aka:akaList(v.aka),f:Object.assign(readExtra(kind,v),sp.f),props:sp.props};
   if(it){var changed=['name','owner','version','asOf','url'].some(function(f){return String(it[f]||'')!==String(o[f]||'')});
    o.ref=it.ref;o.createdAt=it.createdAt;o.status=(it.status==='official'&&!changed)?'official':v.status;o.verifiedAt=o.status==='official'?it.verifiedAt:'';return put('items',it.id,o)}
   var n=I.filter(function(i){return i.kind===kind}).reduce(function(m,i){return Math.max(m,parseInt(String(i.ref).slice(1),10)||0)},0)+1;
@@ -852,10 +852,10 @@ function chatTools(){
  return [
   {name:'get_board',description:'Read the whole board: items, relationships, open questions, findings.',inputSchema:{type:'object',properties:{}},execute:function(){return boardJson()}},
   {name:'add_question',description:'Add a research question to the queue.',inputSchema:{type:'object',properties:{text:{type:'string'},why:{type:'string'}},required:['text']},execute:function(a){if(openQs().length>=CAP)throw new Error('Queue is full ('+CAP+').');return put('questions',uid(),{topic:T.id,text:str(a.text),why:str(a.why),state:'open',createdAt:now()}).then(function(){return 'added'})}},
-  {name:'add_item',description:'Add a master data item as not checked. kind is one of the kinds in get_model (document, framework, term, plus any this workspace added). Give a plain definition and any other names (aka) when you know them.',inputSchema:{type:'object',properties:{definition:{type:'string'},aka:{type:'array',items:{type:'string'}},kind:{type:'string'},name:{type:'string'},code:{type:'string'},owner:{type:'string'},version:{type:'string'},asOf:{type:'string'},note:{type:'string'}},required:['kind','name']},execute:function(a){
-   var k=okKind(a.kind);if(find(a.name))throw new Error('Already on the board.');
+  {name:'add_item',description:'Add a master data item as not checked. kind is one of the kinds in get_model (document, framework, term, plus any this workspace added). Give a plain definition and any other names (aka) when you know them. props holds other facts as key: value (a key that names one of the kind\'s fields in get_model is checked against its type).',inputSchema:{type:'object',properties:{props:{type:'object'},definition:{type:'string'},aka:{type:'array',items:{type:'string'}},kind:{type:'string'},name:{type:'string'},code:{type:'string'},owner:{type:'string'},version:{type:'string'},asOf:{type:'string'},note:{type:'string'}},required:['kind','name']},execute:function(a){
+   var k=okKind(a.kind);if(find(a.name))throw new Error('Already on the board.');var sp=splitProps(k,a.props&&typeof a.props==='object'?a.props:{});
    var pre=KINDS.filter(function(y){return y[0]===k})[0][2],n=I.filter(function(i){return i.kind===k}).reduce(function(m,i){return Math.max(m,parseInt(String(i.ref).slice(1),10)||0)},0)+1;
-   return put('items',uid(),{topic:T.id,kind:k,ref:pre+n,name:str(a.name),code:str(a.code),owner:str(a.owner),version:str(a.version),asOf:str(a.asOf),url:'',impact:'Medium',status:'not checked',key:false,own:false,note:str(a.note),definition:str(a.definition),aka:akaList(a.aka),createdAt:now()}).then(function(){return 'added as not checked'})}},
+   return put('items',uid(),{topic:T.id,kind:k,ref:pre+n,name:str(a.name),code:str(a.code),owner:str(a.owner),version:str(a.version),asOf:str(a.asOf),url:'',impact:'Medium',status:'not checked',key:false,own:false,note:str(a.note),definition:str(a.definition),aka:akaList(a.aka),f:sp.f,props:sp.props,createdAt:now()}).then(function(){return 'added as not checked'})}},
   {name:'add_relationship',description:'Connect two existing items by name with a neutral verb (maps to, implements, supersedes, depends on, contains). Saved as my link. why is required (one sentence). For maps to, give strength: exact, close, broader, narrower or related. Give sourceUrl when a source backs the link.',inputSchema:{type:'object',properties:{from:{type:'string'},label:{type:'string'},to:{type:'string'},strength:{type:'string'},why:{type:'string'},sourceUrl:{type:'string'}},required:['from','label','to','why']},execute:function(a){
    if(!str(a.why))throw new Error('Give why: one sentence on the reason for this link.');var f=find(a.from),t=find(a.to);if(!f||!t)throw new Error('Both items must already exist. Add them first.');if(ORDER_WORDS.test(a.label||''))throw new Error('That label implies an order.');
    return put('relations',uid(),{topic:T.id,from:f.id,to:t.id,label:str(a.label),status:'my link',note:'added by assistant',strength:strengthOf(a.strength)?a.strength:'',why:str(a.why),sourceUrl:/^https:\/\//.test(str(a.sourceUrl))?str(a.sourceUrl):'',by:'claude',createdAt:now()}).then(function(){var w=relCheck(f,t,a.label,a.strength);return 'added as my link'+(w?'. Model warning: '+w:'')})}},
@@ -2163,7 +2163,7 @@ function fieldsPanel(kind){
   h('p',{class:'small',text:'Every item has name, code, owner, version, date, source and note. Add fields here when a view needs them, for example start and end dates for a project plan.'}),
   fs.length?tbl(['Field','Type','Used by views as',''],fs.map(function(f){return h('tr',null,td(h('b',{text:f.label})),td((FTYPES.filter(function(t){return t[0]===f.type})[0]||['',f.type])[1]+(f.options&&f.options.length?': '+f.options.join(', '):'')),td(f.role||'\u2013'),td(btn('Remove',guard(function(){return removeField(kind,f.id).then(function(){setTimeout(function(){fieldsPanel(kind)},50)})}),'danger')))})):h('p',{class:'empty',text:'No extra fields.'}),
   h('h3',{text:'Add a field set'}),h('div',{class:'row'},Object.keys(FIELD_SETS).map(function(s){return btn(FIELD_SETS[s].label,guard(function(){return addFieldSet(kind,s).then(function(){setTimeout(function(){fieldsPanel(kind)},50)})}))})),
-  h('h3',{text:'Or one field'}),formEl([{id:'label',label:'Field name'},{id:'type',label:'Type',type:'select',options:FTYPES,value:'text'},{id:'options',label:'Choices (for a choice field)',placeholder:'Low, Medium, High'}],'Add field',function(v){return addField(kind,v).then(function(){setTimeout(function(){fieldsPanel(kind)},50);return false})})));
+  h('h3',{text:'Or one field'}),formEl([{id:'label',label:'Field name'},{id:'type',label:'Type',type:'select',options:FTYPES,value:'text'},{id:'options',label:'Choices (for a choice field)',placeholder:'Low, Medium, High'}],'Add field',function(v){return addField(kind,v).then(function(){setTimeout(function(){fieldsPanel(kind)},50);return false})}),propsSection(kind)));
 }
 // Form inputs for an item's extra fields, and reading them back.
 function extraInputs(kind,it){return extraFields(kind).map(function(f){var v=fval(it,f);
@@ -2173,7 +2173,52 @@ function extraInputs(kind,it){return extraFields(kind).map(function(f){var v=fva
  return {id:'x_'+f.id,label:f.label+(f.type==='percent'?' (0-100)':''),type:f.type==='date'?'date':(f.type==='text'?'text':'number'),value:v}})}
 function readExtra(kind,v){var o={};extraFields(kind).forEach(function(f){var x=v['x_'+f.id];if(f.type==='number'||f.type==='percent'){if(x===''||x==null)return;x=Number(x);if(isNaN(x))throw new Error(f.label+' must be a number.');if(f.type==='percent'&&(x<0||x>100))throw new Error(f.label+' must be 0 to 100.')}
  if(x===''||x==null)return;o[f.id]=x});return o}
-function extraLine(it){var p=extraFields(it.kind).filter(function(f){var v=fval(it,f);return v!==''&&v!==false}).map(function(f){var v=fval(it,f);if(f.type==='bool')return f.label;if(f.type==='item'){var x=itemById(v);return f.label+': '+(x?x.name:'?')}return f.label+': '+v+(f.type==='percent'?'%':'')});return p.length?p.join(' \u00b7 '):''}
+function extraLine(it){var p=extraFields(it.kind).filter(function(f){var v=fval(it,f);return v!==''&&v!==false}).map(function(f){var v=fval(it,f);if(f.type==='bool')return f.label;if(f.type==='item'){var x=itemById(v);return f.label+': '+(x?x.name:'?')}return f.label+': '+v+(f.type==='percent'?'%':'')});var pl=propLine(it);if(pl)p.push(pl);return p.length?p.join(' \u00b7 '):''}
+/* ---------- element properties (YAML-style metadata) ----------
+   Any item can carry free properties in `props`, written as simple YAML (key: value, lists as [a, b] or "- a" lines).
+   A key that names one of the kind's typed fields is stored in `f` and checked against its type, so properties
+   and fields are one list to the person. "Make a field" turns a property in use into a typed field. */
+var PROP_RESERVED=['name','code','owner','version','asof','url','note','definition','aka','kind','status','ref','id','topic'];
+function propKey(k){return String(k).trim()}
+/* Split a flow list on commas outside quotes. */
+function splitList(t){var out=[],cur='',q='';for(var i=0;i<t.length;i++){var c=t[i];if(q){cur+=c;if(c===q)q='';continue}if(c==='"'||c==="'"){q=c;cur+=c;continue}if(c===','){out.push(cur);cur='';continue}cur+=c}out.push(cur);return out}
+function propVal(s){s=String(s).trim();if(/^".*"$|^'.*'$/.test(s))return s.slice(1,-1);if(/^\[.*\]$/.test(s))return splitList(s.slice(1,-1)).map(function(x){return propVal(x)}).filter(function(x){return x!==''});
+ if(s==='true'||s==='false')return s==='true';if(/^-?\d+(\.\d+)?$/.test(s))return Number(s);return s}
+function parseProps(text){var o={},last=null;String(text||'').split(/\r?\n/).forEach(function(l,n){
+ if(!l.trim()||/^\s*#/.test(l))return;var li=/^\s+-\s+(.*)$/.exec(l)||/^-\s+(.*)$/.exec(l);
+ if(li){if(!last)throw new Error('Properties line '+(n+1)+': a list item needs a key above it.');if(!Array.isArray(o[last]))o[last]=o[last]===''?[]:[o[last]];o[last].push(propVal(li[1]));return}
+ var kv=/^([^:#\s][^:#]*?)\s*:\s*(.*)$/.exec(l);if(!kv)throw new Error('Properties line '+(n+1)+' is not "key: value".');
+ var k=propKey(kv[1]);if(PROP_RESERVED.indexOf(k.toLowerCase())>=0)throw new Error('"'+k+'" has its own box in this form.');if(Object.prototype.hasOwnProperty.call(o,k))throw new Error('"'+k+'" is there twice.');
+ o[k]=kv[2].trim()===''?'':propVal(kv[2]);last=k});return o}
+function yamlVal(v){if(Array.isArray(v))return '['+v.map(yamlVal).join(', ')+']';if(typeof v==='string'&&(/^\s|\s$|^[\[\]"'#-]|[:,]|^(true|false|-?\d+(\.\d+)?)$/.test(v)))return JSON.stringify(v);return String(v)}
+function propsText(it){var lines=[];
+ Object.keys((it&&it.props)||{}).forEach(function(k){lines.push(k+': '+yamlVal(it.props[k]))});return lines.join('\n')}
+/* Split parsed properties into typed fields (checked) and free properties. */
+function splitProps(kind,o){var fs=extraFields(kind),f={},p={};Object.keys(o).forEach(function(k){var low=k.toLowerCase(),fd=fs.filter(function(x){return x.id===low||x.label.toLowerCase()===low})[0],v=o[k];
+ if(!fd){p[k]=v;return}if(v===''||v==null)return;
+ if(fd.type==='number'||fd.type==='percent'){if(typeof v!=='number')throw new Error(fd.label+' must be a number.');if(fd.type==='percent'&&(v<0||v>100))throw new Error(fd.label+' must be 0 to 100.')}
+ else if(fd.type==='date'){if(!/^\d{4}-\d{2}-\d{2}$/.test(String(v)))throw new Error(fd.label+' must be a date like 2026-12-20.')}
+ else if(fd.type==='bool'){if(typeof v!=='boolean')throw new Error(fd.label+' must be true or false.')}
+ else if(fd.type==='select'){if(fd.options.indexOf(String(v))<0)throw new Error(fd.label+' must be one of: '+fd.options.join(', ')+'.')}
+ else if(fd.type==='item'){var x=findItem(String(v));if(!x)throw new Error(fd.label+': no item called "'+v+'".');v=x.id}
+ else if(fd.type==='url'){if(!/^https:\/\//.test(String(v)))throw new Error(fd.label+' must start with https://')}
+ f[fd.id]=Array.isArray(v)?v.join(', '):v});return {f:f,props:p}}
+function propLine(it){var p=(it&&it.props)||{};var ks=Object.keys(p);return ks.length?ks.map(function(k){var v=p[k];return k+': '+(Array.isArray(v)?v.join(', '):String(v))}).join(' \u00b7 '):''}
+/* Properties used by a kind's items that are not typed fields yet, with how many items use each. */
+function propsInUse(kind){var c={};I.filter(function(i){return i.kind===kind}).forEach(function(i){Object.keys(i.props||{}).forEach(function(k){c[k]=(c[k]||0)+1})});return c}
+function guessType(kind,k){var vs=I.filter(function(i){return i.kind===kind&&i.props&&i.props[k]!=null&&i.props[k]!==''}).map(function(i){return i.props[k]});
+ if(vs.length&&vs.every(function(v){return typeof v==='number'}))return 'number';if(vs.length&&vs.every(function(v){return typeof v==='boolean'}))return 'bool';
+ if(vs.length&&vs.every(function(v){return /^\d{4}-\d{2}-\d{2}$/.test(String(v))}))return 'date';if(vs.length&&vs.every(function(v){return /^https:\/\//.test(String(v))}))return 'url';return 'text'}
+function promoteProp(kind,k){var type=guessType(kind,k);return addField(kind,{label:k,type:type}).then(function(){var id=String(k).toLowerCase().replace(/[^a-z0-9]+/g,'');
+ return Promise.all(I.filter(function(i){return i.kind===kind&&i.props&&Object.prototype.hasOwnProperty.call(i.props,k)}).map(function(i){var p=Object.assign({},i.props),v=p[k];delete p[k];var f=Object.assign({},i.f||{});if(v!==''&&v!=null)f[id]=Array.isArray(v)?v.join(', '):v;return patch('items',i.id,{props:p,f:f})}))})}
+function propsSection(kind){var u=propsInUse(kind),ks=Object.keys(u);if(!ks.length)return null;
+ return h('div',null,h('h3',{text:'Properties in use'}),h('p',{class:'small mute',text:'Free properties on these items. Make one a field to check its values and let views use it.'}),
+  tbl(['Property','Items',''],ks.sort().map(function(k){return h('tr',null,td(h('b',{text:k})),td(String(u[k])),td(btn('Make a field',guard(function(){return promoteProp(kind,k).then(function(){setTimeout(function(){fieldsPanel(kind)},50)})}))))})))}
+/* Table columns: typed fields and properties that the rows use, in that order, at most 8. */
+function tableCols(rows){var its=rows.filter(function(r){return r.type!=='note'}),cols=[],seen={};
+ its.forEach(function(i){extraFields(i.kind).forEach(function(f){if(seen['f:'+f.label])return;if(its.some(function(x){return x.kind===i.kind&&fval(x,f)!==''}))(seen['f:'+f.label]=1,cols.push({label:f.label,get:function(r){var g=extraFields(r.kind).filter(function(y){return y.label===f.label})[0];if(!g)return '';var v=fval(r,g);if(g.type==='item'){var x=itemById(v);return x?x.name:''}if(g.type==='bool')return v?'yes':'';return String(v)+(g.type==='percent'&&v!==''?'%':'')}}))})});
+ its.forEach(function(i){Object.keys(i.props||{}).forEach(function(k){if(seen['p:'+k]||seen['f:'+k])return;seen['p:'+k]=1;cols.push({label:k,get:function(r){var v=(r.props||{})[k];return v==null?'':Array.isArray(v)?v.join(', '):String(v)}})})});
+ return cols.slice(0,8)}
 /* ---------- box editing and sizing (stream D) ----------
    Sizes for notes, items and group frames; snap magnets while moving or resizing;
    inline editing that grows the box and then restores it; double-click an edge to fit;
@@ -2373,10 +2418,10 @@ function rowDrag(c,vis,r,handle,wrap){
 function rowActs(c,vis,r,k){return canEditView(c)?h('div',{class:'acts'},btn('\u2191',function(){moveRow(c,vis,r.id,k-1)}),btn('\u2193',function(){moveRow(c,vis,r.id,k+1)}),btn('Hide',function(){guard(hideRow)(c,r.id,rowLabel(r))})):null}
 function viewFoot(c){var nh=(c.hidden||[]).length,ed=canEditView(c);return h('div',{class:'row',style:'margin-top:6px'},c.kind!=='kanban'?btn('Add row',function(){addRowForm(c)}):null,ed&&nh?btn('Show hidden ('+nh+')',guard(function(){var was=(c.hidden||[]).slice();return patch('containers',c.id,{hidden:[]}).then(function(){toastUndo('All rows show again.',function(){return patch('containers',c.id,{hidden:was})})})})):null,ed?h('span',{class:'small mute',text:'Drag \u2807 to reorder. Hold '+KEYN.force+' to move a row out to the board.'}):null)}
 function tableView(c,its,ns){
- var rows=orderRows(c,its.concat(ns||[])),wrap=h('div',{class:'tview'}),ts=c.tsize||{};if(ts.h)wrap.style.height=ts.h+'px';if(ts.w)wrap.style.width=ts.w+'px';
- var body=rows.length?rows.map(function(r,k){var hd=h('span',{class:'rh',title:'Drag to reorder','aria-hidden':'true',text:'\u2807'}),tr=h('tr',{'data-row':r.id},td(canEditView(c)?hd:null),td(r.type==='note'?r.text:nameCode(r)),td(r.type==='note'?'note':r.kind),td(r.type==='note'?'':pill(r.status)),td(rowActs(c,rows,r,k)));rowDrag(c,rows,r,hd,wrap);return tr})
-  :[h('tr',null,h('td',{colspan:5,class:'empty',text:'No rows yet.'}))];
- wrap.append(h('table',null,h('thead',null,h('tr',null,['','Name','Kind','Status',''].map(function(x){return h('th',{text:x})}))),h('tbody',null,body)));
+ var rows=orderRows(c,its.concat(ns||[])),pc=typeof tableCols==='function'?tableCols(rows):[],wrap=h('div',{class:'tview'}),ts=c.tsize||{};if(ts.h)wrap.style.height=ts.h+'px';if(ts.w)wrap.style.width=ts.w+'px';
+ var body=rows.length?rows.map(function(r,k){var hd=h('span',{class:'rh',title:'Drag to reorder','aria-hidden':'true',text:'\u2807'}),tr=h('tr',{'data-row':r.id},[td(canEditView(c)?hd:null),td(r.type==='note'?r.text:nameCode(r)),td(r.type==='note'?'note':r.kind),td(r.type==='note'?'':pill(r.status))].concat(pc.map(function(x){return td(r.type==='note'?'':x.get(r))}),[td(rowActs(c,rows,r,k))]));rowDrag(c,rows,r,hd,wrap);return tr})
+  :[h('tr',null,h('td',{colspan:5+pc.length,class:'empty',text:'No rows yet.'}))];
+ wrap.append(h('table',null,h('thead',null,h('tr',null,['','Name','Kind','Status'].concat(pc.map(function(x){return x.label}),['']).map(function(x){return h('th',{text:x})}))),h('tbody',null,body)));
  if(canEditView(c)&&window.ResizeObserver){var first=true,tm=0,ro=new ResizeObserver(function(){if(first){first=false;return}clearTimeout(tm);tm=setTimeout(function(){if(!wrap.isConnected){ro.disconnect();return}var nh={w:Math.round(wrap.offsetWidth),h:Math.round(wrap.offsetHeight)};if(nh.h!==ts.h||nh.w!==ts.w)patch('containers',c.id,{tsize:nh}).catch(handleErr)},700)});ro.observe(wrap)}
  return h('div',null,wrap,viewFoot(c));
 }
@@ -2666,6 +2711,9 @@ function parseNote(path,text){
  var file=path.split('/').pop().replace(/\.md$/i,''),paras=body.replace(/^#.*$/mg,'').replace(/(^|\s)#[A-Za-z][\w\/-]*/g,'$1').split(/\n\s*\n/).map(function(p){return p.replace(/\s+/g,' ').trim()}).filter(Boolean);
  return {path:path,title:str(fm.title)||file,file:file,fm:fm,tags:tags,links:links,first:paras[0]||'',body:body};
 }
+/* Frontmatter keys the import does not map to its own boxes become the item's properties. */
+var FM_USED=['title','tags','kind','type','code','owner','version','definition','aliases','aka','source','url'];
+function fmProps(fm){var o={};Object.keys(fm||{}).forEach(function(k){if(FM_USED.indexOf(k)<0&&PROP_RESERVED.indexOf(k)<0)o[k]=typeof fm[k]==='string'?propVal(fm[k]):fm[k]});return o}
 function inFolders(path,fl){var p=path.split('/').slice(1).join('/');var dir=p.split('/').slice(0,-1).join('/');
  var under=function(list){return list.some(function(f){f=f.replace(/^\/|\/$/g,'');return dir===f||dir.indexOf(f+'/')===0})};
  if(fl.exclude&&fl.exclude.length&&under(fl.exclude))return false;return !(fl.folders&&fl.folders.length)||under(fl.folders)}
@@ -2678,7 +2726,7 @@ function importNotes(fd,files){
  return Promise.all(md.map(function(f){return f.text().then(function(t){return parseNote(f.webkitRelativePath||('x/'+f.name),t)})})).then(function(notes){
   notes=notes.filter(function(n){return passes(n,fd.filters||{})}).slice(0,500);
   return upsertRecords(fd,notes.map(function(n){var k=kindIds().indexOf(String(n.fm.kind||n.fm.type||'').toLowerCase())>=0?String(n.fm.kind||n.fm.type).toLowerCase():fd.kind;
-   return {ref:'obsidian://open?vault='+encodeURIComponent(vault)+'&file='+encodeURIComponent(n.path.split('/').slice(1).join('/').replace(/\.md$/i,'')),kind:k,name:n.title,code:str(n.fm.code),owner:str(n.fm.owner),version:str(n.fm.version),definition:str(n.fm.definition)||trunc(n.first,400),aka:akaList(n.fm.aliases||n.fm.aka),url:/^https:\/\//.test(str(n.fm.source||n.fm.url))?str(n.fm.source||n.fm.url):'',note:'From Obsidian: '+n.path,file:n.file,links:n.links,hash:hashOf(n.title+'|'+n.body+'|'+JSON.stringify(n.fm))}}),{vault:vault});
+   return {ref:'obsidian://open?vault='+encodeURIComponent(vault)+'&file='+encodeURIComponent(n.path.split('/').slice(1).join('/').replace(/\.md$/i,'')),kind:k,name:n.title,code:str(n.fm.code),owner:str(n.fm.owner),version:str(n.fm.version),definition:str(n.fm.definition)||trunc(n.first,400),aka:akaList(n.fm.aliases||n.fm.aka),url:/^https:\/\//.test(str(n.fm.source||n.fm.url))?str(n.fm.source||n.fm.url):'',note:'From Obsidian: '+n.path,props:fmProps(n.fm),file:n.file,links:n.links,hash:hashOf(n.title+'|'+n.body+'|'+JSON.stringify(n.fm))}}),{vault:vault});
  });
 }
 // --- shared: write imported records, update changed ones, link wikilinks ---
@@ -2689,8 +2737,9 @@ function upsertRecords(fd,recs,extra){
  recs.forEach(function(r){var old=byRef[r.ref]||null;
   if(!old){var dup=findItem(r.name);if(dup){idOf[r.file||r.name]=dup.id;same++;return}}
   if(old&&old.ext.hash===r.hash){idOf[r.file||r.name]=old.id;same++;return}
+  var sp=null;if(r.props){try{sp=splitProps(r.kind,r.props)}catch(e){sp={f:{},props:r.props}}}
   var pre=(KINDS.filter(function(k){return k[0]===r.kind})[0]||KINDS[0])[2],id=old?old.id:uid();idOf[r.file||r.name]=id;
-  var o={topic:T.id,kind:r.kind,ref:old?old.ref:pre+(++cnt[r.kind]),name:r.name,code:r.code||'',owner:r.owner||'',version:r.version||'',asOf:r.asOf||'',url:r.url||'',impact:old?old.impact:'Medium',status:'not checked',key:old?!!old.key:false,own:false,note:r.note,definition:r.definition||'',aka:r.aka||[],f:old?old.f||{}:{},ext:{feed:fd.id,ref:r.ref,hash:r.hash,at:today()},fromFeed:fd.id,createdAt:old?old.createdAt:now()};
+  var o={topic:T.id,kind:r.kind,ref:old?old.ref:pre+(++cnt[r.kind]),name:r.name,code:r.code||'',owner:r.owner||'',version:r.version||'',asOf:r.asOf||'',url:r.url||'',impact:old?old.impact:'Medium',status:'not checked',key:old?!!old.key:false,own:false,note:r.note,definition:r.definition||'',aka:r.aka||[],f:Object.assign({},old?old.f||{}:{},sp?sp.f:{}),props:sp?sp.props:(old&&old.props)||{},ext:{feed:fd.id,ref:r.ref,hash:r.hash,at:today()},fromFeed:fd.id,createdAt:old?old.createdAt:now()};
   if(old)changed++;else added++;jobs.push(put('items',id,o));if(o.url)jobs.push(addSource(o.url,o.name,o.owner,'linked'));
  });
  var links=0;recs.forEach(function(r){var a=idOf[r.file||r.name];(r.links||[]).forEach(function(t){var b=idOf[t]||(findItem(t)||{}).id;if(!a||!b||a===b)return;if(R.some(function(x){return x.from===a&&x.to===b}))return;links++;jobs.push(put('relations',uid(),{topic:T.id,from:a,to:b,label:'references',status:'my link',note:'linked in the source',why:'The source note links to it.',by:'import',createdAt:now()}))})});

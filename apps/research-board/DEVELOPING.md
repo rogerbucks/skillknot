@@ -30,7 +30,7 @@ The app ships as one file, `app/index.html`, because a Claude artifact is one pa
 | 31 links | Links to other Claude artifacts, Docs and pages. |
 | 33 sharing | Private storage per person, the Share dialog, moving old shared data, and the shared copy for named people. |
 | 35 workspaces | Split part of a workspace into a new one, merge workspaces, with preview and Undo (stream F). |
-| 36 model | The data model as data: kinds, verbs with meanings and inverses, mapping strengths, the get_model tool, relationship warnings, typed field sets per kind and decision records (stream O). |
+| 36 model | The data model as data: kinds, verbs with meanings and inverses, mapping strengths, the get_model tool, relationship warnings, typed field sets per kind, element properties (YAML-style, with table columns through tableCols in 37) and decision records (stream O). |
 | 37 box edit | Box sizes, snap magnets, resize, fit to content, inline editing, drag modifier keys, Undo toasts, table, list and Kanban editing (stream D). |
 | 38 outputs | Audiences per workspace and the Outputs view: writing per audience, built-from tracking, stale badges, rebuild only what is stale, and the reviewer panel's feedback (stream O). |
 | 39 settings | User, workspace and app settings, presets, the pinned navigator default. |

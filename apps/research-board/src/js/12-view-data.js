@@ -26,10 +26,10 @@ function itemForm(kind,it){
   {id:'status',label:'Label',type:'select',options:[['not checked','Not checked'],['my link','My link (unofficial)']],value:it&&it.status==='my link'?'my link':'not checked',hint:'To mark official, use Confirm on the table. Changing details of an official item drops it back to not checked.'},
   {id:'key',type:'check',label:'Key item for the main use case (shows a star)',value:it&&it.key},
   {id:'own',type:'check',label:'My suggestion, not a standard',value:it&&it.own},
-  {id:'note',label:'Note',type:'textarea',value:it?(kind==='term'&&!it.definition?'':it.note):''}].concat(extraInputs(kind,it)),'Save',function(v){
+  {id:'note',label:'Note',type:'textarea',value:it?(kind==='term'&&!it.definition?'':it.note):''}].concat(extraInputs(kind,it),[{id:'props',label:'Properties (YAML: one "key: value" per line, lists as [a, b])',type:'textarea',rows:3,value:propsText(it)}]),'Save',function(v){var sp=splitProps(kind,parseProps(v.props));
   if(!v.name)throw new Error('Name is required.');var dup=findItem(v.name)||akaList(v.aka).map(findItem).filter(Boolean)[0];if(dup&&(!it||dup.id!==it.id))throw new Error('"'+dup.name+'" already uses that name. Edit it instead, or pick another name.');
   if(v.url&&!/^https:\/\//.test(v.url))throw new Error('The source link must start with https://');
-  var o={topic:T.id,kind:kind,name:v.name,code:v.code,owner:v.owner,version:v.version,asOf:v.asOf,url:v.url,impact:v.impact,key:v.key,own:v.own,note:v.note,definition:v.definition,aka:akaList(v.aka),f:readExtra(kind,v)};
+  var o={topic:T.id,kind:kind,name:v.name,code:v.code,owner:v.owner,version:v.version,asOf:v.asOf,url:v.url,impact:v.impact,key:v.key,own:v.own,note:v.note,definition:v.definition,aka:akaList(v.aka),f:Object.assign(readExtra(kind,v),sp.f),props:sp.props};
   if(it){var changed=['name','owner','version','asOf','url'].some(function(f){return String(it[f]||'')!==String(o[f]||'')});
    o.ref=it.ref;o.createdAt=it.createdAt;o.status=(it.status==='official'&&!changed)?'official':v.status;o.verifiedAt=o.status==='official'?it.verifiedAt:'';return put('items',it.id,o)}
   var n=I.filter(function(i){return i.kind===kind}).reduce(function(m,i){return Math.max(m,parseInt(String(i.ref).slice(1),10)||0)},0)+1;
