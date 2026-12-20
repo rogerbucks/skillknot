@@ -13,14 +13,14 @@ const {chromium}=require('./pw');const fs=require('fs');
  // shift-select i1,i2 and group
  let g=await p.$$('g.nd');let a=await g[0].boundingBox(),c=await g[1].boundingBox();
  await p.keyboard.down('Shift');await p.mouse.click(a.x+20,a.y+20);await p.waitForTimeout(200);g=await p.$$('g.nd');c=await g[1].boundingBox();await p.mouse.click(c.x+20,c.y+20);await p.keyboard.up('Shift');await p.waitForTimeout(300);
- await p.click('button:has-text("Group 2 selected")');await p.fill('#f_label','NIST');await p.click('dialog button[type=submit]');await p.waitForTimeout(500);
+ await p.click('button:has-text("Group (2)")');await p.fill('#f_label','NIST');await p.click('dialog button[type=submit]');await p.waitForTimeout(500);
  const gr=await p.$('g.grp');const gb=await gr.boundingBox();console.log('group',!!gr);
  await p.mouse.move(gb.x+8,gb.y+8);await p.mouse.down();await p.mouse.move(gb.x+108,gb.y+58,{steps:6});await p.mouse.up();await p.waitForTimeout(500);
  console.log('after group drag',JSON.stringify([__l=await p.evaluate(()=>[__store.layout.t1_i1,__store.layout.t1_i2].map(l=>[l.x,l.y]))]));
  // tidy whole board (hierarchy expected)
  await p.click('button:text-is("Tidy up")');await p.waitForTimeout(500);console.log('toast',await p.textContent('#toast'));
  // comment on note
- const nn=await p.$('g.note');const nb=await nn.boundingBox();await p.mouse.click(nb.x+30,nb.y+30);await p.waitForTimeout(300);
+ const nn=await p.$('g.note');const nb=await nn.boundingBox();await p.mouse.click(nb.x+30,nb.y+30);await p.waitForTimeout(600);
  await p.fill('dialog .cmbox textarea','Needs a source');await p.click('dialog .cmbox button');await p.waitForTimeout(600);
  await p.keyboard.press('Escape');await p.waitForTimeout(300);console.log('badge',await p.$$eval('g.cmb',x=>x.length));
  // navigator

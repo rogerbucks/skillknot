@@ -1,10 +1,33 @@
 /* ---------- shell ---------- */
 function save(){try{localStorage.setItem('rb.topic',S.topicId||'')}catch(e){}}
-function go(v){if(location.hash==='#'+v){draw()}else location.hash=v}
-function readHash(){var v=(location.hash||'').slice(1);S.view=VIEWNAMES.indexOf(v)>=0?v:'overview'}
+/* ---------- routing (stream A): the hash records where you are, so browser Back and Forward work.
+ Form: view[-t<topic>][-p<page>][-s<selected>], e.g. #pages-tab12-pcd34-sef56. Plain letters, digits
+ and hyphens only, as Claude artifacts pass on nothing else. Old links such as #map still work. */
+function go(v){S.view=VIEWNAMES.indexOf(v)>=0?v:'overview';S.focus='';draw();window.scrollTo(0,0)}
+function hashId(x){return typeof x==='string'&&/^[A-Za-z0-9]+$/.test(x)}
+function stateHash(){var v=S.view,p=[v];if(hashId(S.topicId))p.push('t'+S.topicId);if(v==='pages'&&hashId(S.page))p.push('p'+S.page);if((v==='map'||v==='pages')&&hashId(S.sel))p.push('s'+S.sel);return p.join('-')}
+function readHash(){
+ var parts=(location.hash||'').slice(1).split('-'),v=parts[0],t='',pg='',sl='';
+ S.view=VIEWNAMES.indexOf(v)>=0?v:'overview';
+ parts.slice(1).forEach(function(x){var k=x.charAt(0),val=x.slice(1);if(!hashId(val))return;if(k==='t')t=val;else if(k==='p')pg=val;else if(k==='s')sl=val});
+ if(t&&t!==S.topicId){S.wantTopic=t;if(S.topics.some(function(x){return x.id===t})){S.topicId=t;save()}}
+ if(pg)S.page=pg;
+ S.sel=sl;S.hashed=location.hash.slice(1);
+}
+/* after every draw: a change you made adds a history entry; one that came from the address
+ (Back, Forward, a tab link) or from start-up only rewrites the current entry */
+function syncHash(){
+ var want=stateHash(),cur=(location.hash||'').slice(1);if(want===cur)return;
+ /* filling in a default (the topic or page picked when none was named) is not a move of yours */
+ var was=(S.hashed||'').split('-'),now_=want.split('-'),gone=was.filter(function(x){return now_.indexOf(x)<0}),added=now_.filter(function(x){return was.indexOf(x)<0});
+ var auto=S.fromHash||!S.hashed||(!gone.length&&added.every(function(x){return /^[tp]/.test(x)}));
+ S.hashed=want;S.ownHash=want;
+ if(auto){try{history.replaceState(null,'','#'+want)}catch(e){location.replace('#'+want)}}else location.hash=want;
+}
 function render(){if(S.raf)return;S.raf=requestAnimationFrame(function(){S.raf=0;draw()})}
 function pick(){
  var list=S.topics;
+ if(S.wantTopic&&list.some(function(t){return t.id===S.wantTopic})){S.topicId=S.wantTopic;S.wantTopic='';save()}
  if(S.topicId&&!list.some(function(t){return t.id===S.topicId}))S.topicId=null;
  if(!S.topicId&&list.length){var sv='';try{sv=localStorage.getItem('rb.topic')||''}catch(e){}S.topicId=list.some(function(t){return t.id===sv})?sv:list.slice().sort(function(a,b){return (a.createdAt||0)-(b.createdAt||0)})[0].id}
  T=list.find(function(t){return t.id===S.topicId})||null;
@@ -23,9 +46,10 @@ function draw(){
   var b=v==='research'&&oq?h('span',{class:'bd',text:oq}):(v==='review'&&fails?h('span',{class:'bd red',text:fails}):(v==='plan'&&P.length?h('span',{class:'bd',text:P.length}):null));
   return h('a',{href:'#'+v,'aria-current':S.view===v?'page':null},labels[v],b)}));
  var ban=$('#banner'),notes=[];
- if(S.dbNull)notes.push('Storage is not available in this view, so nothing can be saved. Sign in to Claude and reopen.');
+ if(S.dbNull)notes.push(S.noUser?'Your private storage needs you signed in to Claude. Sign in and reopen.':'Storage is not available in this view, so nothing can be saved. Sign in to Claude and reopen.');
  else if(S.slow)notes.push('Your data may be out of date: the store has not answered yet.');
  ban.replaceChildren.apply(ban,notes.map(function(n){return h('div',{class:'banner',text:n,style:'margin-bottom:12px'})}));
+ shareBanner(ban);shareLabel();
  var ae=document.activeElement;
  beat();var hn=$('#hereNow');if(hn){var hp=hereNow();hn.textContent=hp.length?'Here now: '+hp.map(function(p){return S.names[p.id]||'Someone'}).join(', '):''}
  if(S.view==='claude'&&ae&&ae.id==='chatIn')return;
@@ -33,10 +57,11 @@ function draw(){
  if(ae&&ae.id==='sideq'&&S.view!=='map'&&S.view!=='pages'){drawSide();return}
  var y=window.scrollY,root=$('#view');root.replaceChildren(VIEWS[S.view]());window.scrollTo(0,y);
  document.title='Research board app';drawSide();
+ if(S.loaded.topics)syncHash();S.fromHash=false;
 }
-$('#topicSel').addEventListener('change',function(e){S.topicId=e.target.value;S.focus='';save();render()});
+$('#topicSel').addEventListener('change',function(e){S.topicId=e.target.value;S.focus='';S.sel='';S.page='';save();render()});
 $('#newTopic').addEventListener('click',newTopic);
-window.addEventListener('hashchange',function(){readHash();S.focus='';render();window.scrollTo(0,0)});
+window.addEventListener('hashchange',function(){if((location.hash||'').slice(1)===S.ownHash){S.ownHash='';return}S.ownHash='';readHash();S.fromHash=true;S.focus='';if(dlg.open)dlg.close();render();window.scrollTo(0,0)});
 dlg.addEventListener('close',function(){render()});
 
 function start(prev){
@@ -47,17 +72,8 @@ function start(prev){
  if(!C||!C.use){S.dbNull=true;draw();return}
  C.use('db').then(function(db){
   if(!db){S.dbNull=true;draw();return}
-  S.db=db;
-  var slow=setTimeout(function(){S.slow=true;render()},10000),n=0,total=Object.keys(COLL).length;
-  Object.keys(COLL).forEach(function(k){
-   db.collection(COLL[k]).onSnapshot(function(snap){
-    S[k]=snap.docs.map(function(d){var o=d.data()||{};return Object.assign({},o,{id:d.id})});
-    if(!S.loaded[k]){S.loaded[k]=1;n++;if(n>=total){clearTimeout(slow);S.slow=false}}
-    render();
-   },function(e){toast('Could not read '+COLL[k]+'.');});
-  });
+  return startStores(db).then(startPeople);
  }).catch(function(){S.dbNull=true;draw()});
- startPeople();
  C.use('sample').then(function(sm){
   S.sample=sm||null;
   if(sm&&sm.limits){return Promise.resolve(sm.limits()).then(function(l){S.limits=l||{}},function(){S.limits={}})}

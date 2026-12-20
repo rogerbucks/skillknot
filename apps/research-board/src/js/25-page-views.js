@@ -12,6 +12,8 @@ function renderView(c,view){
  if(view==='board')return cBody(Object.assign({},c,{kind:'board'}));
  if(view==='spatial')return cBody(c);
  var its=E.items,ns=E.notes;
+ if(view==='table')return tableView(c,its,ns);
+ if(view==='list')return listView(c,its,ns);
  if(!its.length&&!ns.length)return h('p',{class:'empty',text:'Nothing here yet.'});
  if(view==='graph'){var ids={};its.forEach(function(i){ids[i.id]=1});var rs=R.filter(function(r){return ids[r.from]&&ids[r.to]});return its.length?h('div',{class:'gview'},mapSvg(its,rs)):h('p',{class:'empty',text:'No items to draw.'})}
  if(view==='outline'){
