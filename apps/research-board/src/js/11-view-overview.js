@@ -29,9 +29,13 @@ function relForm(r){
   {id:'label',label:'Relationship',value:r?r.label:'maps to',hint:'For example: '+VERBS.join(', ')+'.'},
   {id:'to',label:'To',type:'select',options:opts,value:r?r.to:(opts[1]?opts[1][0]:'')},
   {id:'status',label:'Label',type:'select',options:[['my link','My link (unofficial)'],['official','Official (published by the owner)']],value:r?r.status:'my link',hint:'Only choose Official if the owner publishes this mapping.'},
-  {id:'note',label:'Note or source',value:r?r.note:''}],'Save',function(v){
+  {id:'strength',label:'How close is the match? (for "maps to")',type:'select',options:[['','Not set']].concat(STRENGTHS.map(function(s){return [s[0],s[1]+': '+s[2]]})),value:r?r.strength||'':''},
+  {id:'why',label:'Why',type:'textarea',value:r?r.why||'':'',hint:'The reason for this link, in a sentence.'},
+  {id:'sourceUrl',label:'Source that backs it',type:'url',value:r?r.sourceUrl||'':'',placeholder:'https://'},
+  {id:'note',label:'Note',value:r?r.note:''}],'Save',function(v){
+  if(v.sourceUrl&&!/^https:\/\//.test(v.sourceUrl))throw new Error('The source link must start with https://');
   if(!v.label)throw new Error('Name the relationship.');if(v.from===v.to)throw new Error('Pick two different items.');
   if(ORDER_WORDS.test(v.label))throw new Error('That label implies an order. Use a neutral verb unless the source defines one.');
-  var id=r?r.id:uid();return put('relations',id,{topic:T.id,from:v.from,to:v.to,label:v.label,status:v.status,note:v.note,createdAt:r?r.createdAt:now()});
+  var id=r?r.id:uid();return put('relations',id,{topic:T.id,from:v.from,to:v.to,label:v.label,status:v.status,note:v.note,strength:String(v.label).toLowerCase()==='maps to'?v.strength:'',why:v.why,sourceUrl:v.sourceUrl,by:r?(r.by||'you'):'you',createdAt:r?r.createdAt:now()});
  });
 }
