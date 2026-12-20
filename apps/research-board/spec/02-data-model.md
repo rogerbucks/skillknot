@@ -4,7 +4,7 @@ All records carry `topic` (workspace id), `createdAt` and `updatedAt` (epoch ms)
 
 | Collection | Fields |
 | --- | --- |
-| topics | name, w5 {who, what, when, where, why, how}, asOf, reviewedOn, rules [{pri, text, why}], ruleOrder [rule keys], reviewers, model {kinds [{id, label, prefix, meaning}], verbs [{verb, inverse, meaning, sameKind}]} (this workspace's own kinds and verbs, added to the defaults) |
+| topics | name, w5 {who, what, when, where, why, how}, asOf, reviewedOn, rules [{pri, text, why}], ruleOrder [rule keys], reviewers, model {kinds [{id, label, prefix, meaning}], verbs [{verb, inverse, meaning, sameKind}]} (this workspace's own kinds and verbs, added to the defaults), audiences [{id, name, detail (brief, standard, full), tone, kinds [kind ids; empty means all], showUnchecked, publishable}] |
 | items | kind, ref (D1, F2...), name, code, owner, version, asOf, url, impact (High, Medium, Low), status, key (star), own (own suggestion), note, definition (plain-English meaning), aka [other names and acronyms, at most 12], fromNote, verifiedAt, copyOf (when made by copying) |
 | relations | from, to (item ids), label, status, note, strength (for maps to: exact, close, broader, narrower, related), why (the reason for the link), sourceUrl (https source that backs it), by (you or claude) |
 | questions | text, why, state (open, answered, dropped), result {finding, owner, version, date, confidence, couldNot, sources, items, newQuestions}, fstatus |
@@ -16,6 +16,7 @@ All records carry `topic` (workspace id), `createdAt` and `updatedAt` (epoch ms)
 | pages | name (leading `.` means internal), parent, at (order), containers [ids], views {containerId: view kind} |
 | containers | name, kind (board, table, list, kanban, spatial), filter {kind, status}; order [row ids], hidden [row ids], tsize {w, h}; spatial: sp {x, y, flipX, flipY, zoom} (an old `swap: true` is read as the two fields swapped), pins {itemId: {x, y}} |
 | comments | target (element id), text, by, uid, mentions [user ids or `claude`], resolved, resolvedBy, resolvedAt |
+| outputs | audience (id), name, text, why, builtFrom {items {id: updatedAt}, rels {id: updatedAt}}, audSig (the audience settings it was written for), builtAt, by, publishable |
 | presence | per user: topic, view, at |
 
 Sharing fields: `sharedBy` (user id) and `sharedAt` on records in the shared store; a topic shared in part has a name-only stub there (`stub: true`). A topic may hold `instance {url, at, sentAt}`, the link to its shared copy for named people. Records in a shared copy carry `syncedAt`.
