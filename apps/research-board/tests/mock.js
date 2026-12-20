@@ -31,5 +31,6 @@ window.__calls=[];
  // embed: tests set window.__embedInput before load, push later input with __sendInput, read replies in __emitted
  window.__emitted=[];var inl=[];window.__sendInput=function(x){inl.forEach(function(f){f(x)})};
  var embed={input:function(){return window.__embedInput||null},onInput:function(f){inl.push(f)},emit:function(o){window.__emitted.push(JSON.parse(JSON.stringify(o)))}};
- window.claude={use:function(n){return Promise.resolve(n==='db'?db:(n==='user'?user:(n==='embed'?embed:sample)))}};
+ window.__saved=[];var downloads={save:function(r){window.__saved.push({filename:r.filename,data:String(r.data)});return Promise.resolve({status:'saved'})}};
+ window.claude={use:function(n){return Promise.resolve(n==='db'?db:(n==='user'?user:(n==='embed'?embed:(n==='downloads'?downloads:sample))))}};
 })();
