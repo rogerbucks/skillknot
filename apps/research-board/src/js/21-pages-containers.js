@@ -44,7 +44,7 @@ function cBody(c){
  if(c.kind==='board'){
   return h('div',null,h('div',{class:'row'},
    h('button',{class:'btn small',type:'button',onclick:function(){var p=freeSlot(allBoxes(null,ctx),null);noteForm(null,p.x,p.y,ctx)},text:'Add note'}),
-   h('button',{class:'btn small'+(S.connect?' primary':''),type:'button',onclick:function(){S.connect=!S.connect;S.from='';render()},text:S.connect?'Click two boxes':'Connect'}),bringSel(ctx),tidyBar(ctx)),boardSvg(ctx));
+   h('button',{class:'btn small'+(S.connect?' primary':''),type:'button',onclick:function(){S.connect=!S.connect;S.from='';render()},text:S.connect?'Click two boxes':'Connect'}),cmAddBtn(ctx),bringSel(ctx),tidyBar(ctx)),boardSvg(ctx));
  }
  if(c.kind==='spatial')return spatialBody(c);
  if(c.kind==='kanban'){
@@ -77,6 +77,7 @@ VIEWS.pages=function(){
   root.append(h('div',{class:'row'},h('h2',{text:pg.name,style:'margin:0'}),/^\./.test(pg.name)?pill('my link'):null,h('span',{class:'sp'}),addSel,h('button',{class:'btn',type:'button',onclick:function(){cForm(null,pg)},text:'New container'})));
   var hiddenHere=ids.filter(function(cid){return pHidden(pg.id,cid)});
   if(hiddenHere.length)root.append(h('p',{class:'small mute hidnote'},hiddenHere.length+' hidden from your view: ',h('button',{class:'btn small',type:'button',onclick:function(){savePview(pg.id,{hidden:[]})},text:'Show'}),' (others still see them)'));
+  root.append(cmPageStrip(pg));
   ids.forEach(function(cid){var c=cById(cid);if(!c||pHidden(pg.id,cid))return;var folded=pCollapsed(pg.id,cid);
    var vsel=h('select',{'aria-label':'Show as','class':'small'},viewsFor(c).map(function(v){return h('option',{value:v,text:'Show as: '+VIEWKINDS[v]})}));vsel.value=viewOf(pg,c);vsel.addEventListener('change',function(){var vs=Object.assign({},pg.views||{});vs[cid]=vsel.value;patch('pages',pg.id,{views:vs}).catch(handleErr)});
    root.append(sec(c.name,h('div',{class:'row small mute',style:'margin-bottom:8px'},h('button',{type:'button',class:'caret','aria-expanded':folded?'false':'true','aria-label':(folded?'Expand ':'Collapse ')+c.name,onclick:function(){savePview(pg.id,{collapsed:toggleIn(pview(pg.id).collapsed,cid)})},text:folded?'\u25b8':'\u25be'}),(c.kind==='board'?'Board, owns its notes':CKINDS.filter(function(k){return k[0]===c.kind})[0][1])+(pagesShowing(cid).length>1?' \u00b7 also on '+pagesShowing(cid).filter(function(p){return p.id!==pg.id}).map(function(p){return p.name}).join(', '):''),h('span',{class:'sp'}),

@@ -15,7 +15,7 @@ All records carry `topic` (workspace id), `createdAt` and `updatedAt` (epoch ms)
 | layout | key `<topic>_<item>` or `<topic>_<container>_<item>`; item, container, x, y, w, h (optional size), by (you, auto, claude) |
 | pages | name (leading `.` means internal), parent, at (order), containers [ids], views {containerId: view kind} |
 | containers | name, kind (board, table, list, kanban, spatial), filter {kind, status}; order [row ids], hidden [row ids], tsize {w, h}; spatial: sp {x, y, flipX, flipY, zoom} (an old `swap: true` is read as the two fields swapped), pins {itemId: {x, y}} |
-| comments | target (element id), text, by, uid, mentions [user ids or `claude`], resolved, resolvedBy, resolvedAt |
+| comments | target (element, container, page id, or `main` for the Board tab), text, title?, display? (`icon`, `link`, `card`), pin? (true for a pinned comment), x?, y? (board pins), parent? (root id of a pinned thread), by, uid, mentions [user ids or `claude`], resolved, resolvedBy, resolvedAt. See 13. |
 | outputs | audience (id), name, text, why, builtFrom {items {id: updatedAt}, rels {id: updatedAt}}, audSig (the audience settings it was written for), builtAt, by, publishable |
 | decisions | topic, question, options [{text, pros, cons}], status (open, decided, superseded), choice, why, decidedBy, decidedAt, by (you or claude), supersededBy |
 | feedback | topic, target {type (item, rel or output), id}, targetVer (the target's updatedAt when given), reviewer (panel id), kind (agree, disagree, unclear, missing, wrong), text, at |

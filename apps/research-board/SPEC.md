@@ -26,6 +26,7 @@ Load only what the task needs. Files 01, 02 and 12 are needed for any rebuild; t
 | 10 | [Settings](spec/10-settings.md) | User, workspace and app settings, display presets, precedence and what is deliberately not a setting. |
 | 11 | [Capture](spec/11-capture.md) | Speak or type a thought, the Inbox, background breakdown, Undo, and other routes in. |
 | 12 | [Data integrity and security (critical)](spec/12-integrity-and-security.md) | Rules no feature may break: no silent loss, move before delete, validation, protected trust labels, provenance, private by default, no markup from data, safe links, checked messages, least privilege, AI content as data. Cites OWASP ASVS 5.0 L2, OWASP LLM Top 10, CSP 3, GDPR. |
+| 13 | [Comments anywhere](spec/13-comments.md) | Comments on the board, pages and elements; icon, title link or card; hover and long-press preview. |
 
 ## Keeping this spec current
 
