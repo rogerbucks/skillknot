@@ -48,16 +48,16 @@ function cBody(c){
  }
  if(c.kind==='spatial')return spatialBody(c);
  if(c.kind==='kanban'){
-  return h('div',{class:'kanban'},STAGES.map(function(st){var rows=P.filter(function(p){return (p.stage||'Backlog')===st});
-   return h('div',{class:'kcol'},h('h3',{text:st+' ('+rows.length+')'}),rows.map(function(p){var i=STAGES.indexOf(st);
-    return h('div',{class:'kcard'},h('div',{class:'small mute',text:(p.pri||'Medium')+' priority'}),h('p',{text:p.action}),h('div',{class:'acts'},
+  var kb=h('div',{class:'kanban'},STAGES.map(function(st){var rows=P.filter(function(p){return (p.stage||'Backlog')===st});
+   return h('div',{class:'kcol','data-stage':st},h('h3',{text:st+' ('+rows.length+')'}),rows.map(function(p){var i=STAGES.indexOf(st);
+    return h('div',{class:'kcard','data-id':p.id,title:'Drag to another column to change its stage'},h('div',{class:'small mute',text:(p.pri||'Medium')+' priority'}),h('p',{text:p.action}),h('div',{class:'acts'},
      i>0?btn('\u2190',function(){patch('plans',p.id,{stage:STAGES[i-1]}).catch(handleErr)}):null,
      i<STAGES.length-1?btn('\u2192',function(){patch('plans',p.id,{stage:STAGES[i+1]}).catch(handleErr)}):btn('Remove',function(){askConfirm('Remove done row','Done rows are removed from .Plan. Remove it?','Remove',function(){return del('plans',p.id)})},'danger')))}))}));
+  kanbanDrag(kb);return kb;
  }
  var its=itemsIn(ctx);
- if(!its.length)return h('p',{class:'empty',text:'No items match this view yet.'});
- if(c.kind==='list')return h('ul',null,its.map(function(i){return h('li',null,nameCode(i),' ',pill(i.status))}));
- return tbl(['Name','Kind','Status'],its.map(function(i){return h('tr',null,td(nameCode(i)),td(i.kind),td(pill(i.status)))}));
+ if(c.kind==='list')return listView(c,its,[]);
+ return tableView(c,its,[]);
 }
 VIEWS.pages=function(){
  if(!T)return noTopic();
@@ -76,7 +76,7 @@ VIEWS.pages=function(){
   ids.forEach(function(cid){var c=cById(cid);if(!c)return;
    var vsel=h('select',{'aria-label':'Show as','class':'small'},viewsFor(c).map(function(v){return h('option',{value:v,text:'Show as: '+VIEWKINDS[v]})}));vsel.value=viewOf(pg,c);vsel.addEventListener('change',function(){var vs=Object.assign({},pg.views||{});vs[cid]=vsel.value;patch('pages',pg.id,{views:vs}).catch(handleErr)});
    root.append(sec(c.name,h('div',{class:'row small mute',style:'margin-bottom:8px'},(c.kind==='board'?'Board, owns its notes':CKINDS.filter(function(k){return k[0]===c.kind})[0][1])+(pagesShowing(cid).length>1?' \u00b7 also on '+pagesShowing(cid).filter(function(p){return p.id!==pg.id}).map(function(p){return p.name}).join(', '):''),h('span',{class:'sp'}),
-     vsel,btn('Comments ('+cmFor(c.id).length+')',function(){modal(c.name,commentsUI(c.id,'container "'+c.name+'"'))}),c.builtin?null:btn('Edit',function(){cForm(c)}),btn('Hide from page',function(){patch('pages',pg.id,{containers:ids.filter(function(x){return x!==cid})}).catch(handleErr)})),renderView(c,viewOf(pg,c))));
+     vsel,btn('Comments ('+cmFor(c.id).length+')',function(){modal(c.name,commentsUI(c.id,'container "'+c.name+'"'))}),c.builtin?null:btn('Edit',function(){cForm(c)}),ids.length>1?btn('\u2191',function(){moveBlock(pg,cid,-1)}):null,ids.length>1?btn('\u2193',function(){moveBlock(pg,cid,1)}):null,btn('Hide from page',function(){hideBlock(pg,cid)})),renderView(c,viewOf(pg,c))));
   });
   if(!ids.length)root.append(h('p',{class:'empty',text:'This page shows no containers yet.'}));
  }

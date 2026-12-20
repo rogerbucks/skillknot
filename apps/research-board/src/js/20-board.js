@@ -1,7 +1,7 @@
 /* ---------- interactive board ---------- */
 var NW=190,NH=56,TW=190;
 function wrapText(t,n,max){var w=String(t||'').split(/\s+/),L=[],c='';w.forEach(function(x){if((c+' '+x).trim().length>n){if(c)L.push(c);c=x}else c=(c+' '+x).trim()});if(c)L.push(c);if(L.length>max){L=L.slice(0,max);L[max-1]=trunc(L[max-1]+' \u2026',n)}return L}
-function noteH(n){return 26+wrapText(n.text,26,8).length*17}
+function noteH(n){return noteBoxH(n)}
 function lkey(id,c){return c&&c.cid!=='main'?T.id+'_'+c.cid+'_'+id:T.id+'_'+id}
 function layOf(id,c){var k=lkey(id,c);return LY.find(function(l){return l.id===k})}
 function inC(e,c){return (e.container||'main')===(c?c.cid:'main')}
@@ -10,8 +10,8 @@ function itemsIn(c){var f=c&&c.filter||{};if(!c||c.view||c.cid==='main'||!c.cid|
 function matchF(i,f){f=f||{};return (!f.kind||i.kind===f.kind)&&(!f.status||(i.status||'not checked')===f.status)}
 var MAIN={cid:'main',filter:{}};
 function boxOf(id,c){
- c=c||MAIN;var it=itemById(id);if(it){var l=layOf(id,c)||S.tmpPos[lkey(id,c)]||{x:24,y:24};return {x:l.x,y:l.y,w:NW,h:NH,kind:'item',o:it}}
- var n=EL.find(function(e){return e.id===id&&e.type==='note'});if(n)return {x:n.x,y:n.y,w:TW,h:noteH(n),kind:'note',o:n};
+ c=c||MAIN;var it=itemById(id);if(it){var l=layOf(id,c)||S.tmpPos[lkey(id,c)]||{x:24,y:24};var z=itemSize(l);return {x:l.x,y:l.y,w:z.w,h:z.h,kind:'item',o:it}}
+ var n=EL.find(function(e){return e.id===id&&e.type==='note'});if(n)return {x:n.x,y:n.y,w:noteW(n),h:noteBoxH(n),kind:'note',o:n};
  var gr=EL.find(function(e){return e.id===id&&e.type==='group'});if(gr)return groupBox(gr,c);
  return null;
 }
@@ -53,42 +53,55 @@ function boardSvg(c){
  var svg=s('svg',{class:'board',width:maxX,height:maxY,viewBox:vb,role:'img','aria-label':'Research board. Double-click to add a note. Drag anything to move it.'});
  svg.append(s('defs',null,s('marker',{id:'ahb',viewBox:'0 0 10 10',refX:9,refY:5,markerWidth:7,markerHeight:7,orient:'auto-start-reverse'},s('path',{class:'ah',d:'M0 0 L10 5 L0 10 z'}))));
  var gl=s('g',null);svg.append(gl);
- groupsIn(c).map(function(gr){return {gr:gr,gb:groupBox(gr,c)}}).filter(function(x){return x.gb}).sort(function(a,b){return b.gb.w*b.gb.h-a.gb.w*a.gb.h}).forEach(function(x){var gr=x.gr,gb=x.gb;if(!gb)return;gl.append(s('g',{class:'grp drag'+(S.sel===gr.id?' sel':''),'data-id':gr.id,transform:'translate('+gb.x+' '+gb.y+')'},s('rect',{x:0,y:0,width:gb.w,height:gb.h,rx:12}),s('text',{x:12,y:20,'font-size':12.5,'font-weight':600},trunc(gr.label,40)),cmBadge(gr.id,gb.w)))});
+ groupsIn(c).map(function(gr){return {gr:gr,gb:groupBox(gr,c)}}).filter(function(x){return x.gb}).sort(function(a,b){return b.gb.w*b.gb.h-a.gb.w*a.gb.h}).forEach(function(x){var gr=x.gr,gb=x.gb;if(!gb)return;gl.append(s('g',{class:'grp drag'+(S.sel===gr.id?' sel':''),'data-id':gr.id,transform:'translate('+gb.x+' '+gb.y+')'},s('rect',{x:0,y:0,width:gb.w,height:gb.h,rx:12}),s('text',{x:12,y:20,'font-size':12.5,'font-weight':600},truncPx(gr.label,gb.w-40,12.5,true)),cmBadge(gr.id,gb.w),edgeHandles(gb.w,gb.h,'group')))});
  var eg=s('g',null);svg.append(eg);
  R.forEach(function(r){if(!inb[r.from]||!inb[r.to])return;var a=boxOf(r.from,c),b=boxOf(r.to,c);if(a&&b&&a.kind==='item'&&b.kind==='item')eg.append(edgeEl(a,b,r.label,r.status==='official'?'':'dash','r:'+r.id))});
  EL.forEach(function(e){if(e.type!=='link'||!inb[e.from]||!inb[e.to])return;var a=boxOf(e.from,c),b=boxOf(e.to,c);if(a&&b){var g=edgeEl(a,b,e.label,'dot'+(S.sel==='l:'+e.id?' sel':''),'l:'+e.id);g.addEventListener('click',function(ev){ev.stopPropagation();S.sel='l:'+e.id;render()});eg.append(g)}});
  boxes.forEach(function(b){
   var id=b.o.id,g,selc=(S.sel===id||S.from===id?' sel':'')+(S.multi.indexOf(id)>=0?' msel':'')+(focusDim(b.o)?' dim':'');
-  if(b.kind==='item'){var it=b.o,st={'official':'ok','my link':'link'}[it.status]||'todo';
-   g=s('g',{class:'nd drag '+st+selc,'data-id':id,transform:'translate('+b.x+' '+b.y+')'},s('rect',{x:0,y:0,width:NW,height:NH,rx:10}),
-    s('text',{x:12,y:24,'font-size':13,'font-weight':600},trunc(it.name,24)),s('text',{class:'code',x:12,y:43,'font-size':11.5},trunc((it.code||it.kind)+(it.version?'  v'+it.version:''),28)),
-    it.key?s('text',{x:NW-18,y:22,'font-size':14},'\u2605'):null,cmBadge(id,NW),s('title',null,nameCode(it)+' \u00b7 '+(it.status||'not checked')));
-  }else{var n=b.o,L=wrapText(n.text,26,8);
-   g=s('g',{class:'note drag '+(n.by==='claude'?'cl':'me')+selc,'data-id':id,transform:'translate('+b.x+' '+b.y+')'},s('rect',{x:0,y:0,width:TW,height:b.h,rx:6}),
-    s('text',{class:'code',x:10,y:16,'font-size':10.5},(n.by==='claude'?'Claude':whoName(n.uid))+(n.itemId?' \u2192 item':'')),
-    L.map(function(l,k){return s('text',{x:10,y:34+k*17,'font-size':13},l)}),cmBadge(id,TW));
-  }
+  if(b.kind==='item'){var st={'official':'ok','my link':'link'}[b.o.status]||'todo';g=itemG(b,st+selc)}else g=noteG(b,selc);
   svg.append(g);
  });
  var drag=null;
+ function others(d){var skip={};skip[d.id]=1;(d.mem||[]).forEach(function(m){skip[m.id]=1});return boardBoxes(c).concat(groupsIn(c).map(function(gr){return groupBox(gr,c)})).filter(function(x){return x&&!skip[x.o.id]})}
  svg.addEventListener('pointerdown',function(e){
-  var g=e.target.closest('.drag');if(!g)return;var id=g.getAttribute('data-id'),b=boxOf(id,c),p=svgPt(svg,e);
-  drag={id:id,g:g,dx:p.x-b.x,dy:p.y-b.y,x:b.x,y:b.y,moved:false};if(b.kind==='group')drag.mem=leaves(b.o).concat(subGroups(b.o).map(function(x){return x.id})).map(function(m){var mb=boxOf(m,c),mg=svg.querySelector('.drag[data-id="'+m+'"]');return mb&&mg?{id:m,kind:mb.kind,x:mb.x,y:mb.y,g:mg}:null}).filter(Boolean);S.dragging=true;svg.setPointerCapture(e.pointerId);
+  if(e.target.closest('foreignObject'))return;
+  var g=e.target.closest('.drag');if(!g)return;var id=g.getAttribute('data-id'),b=boxOf(id,c),p=svgPt(svg,e),hz=e.target.closest('.rsz');
+  drag={id:id,g:g,b:b,p0:p,dx:p.x-b.x,dy:p.y-b.y,x:b.x,y:b.y,moved:false,edge:hz?hz.getAttribute('data-edge'):'',tol:SNAP*svgScale(svg)};
+  if(!drag.edge&&b.kind==='group')drag.mem=leaves(b.o).concat(subGroups(b.o).map(function(x){return x.id})).map(function(m){var mb=boxOf(m,c),mg=svg.querySelector('.drag[data-id="'+m+'"]');return mb&&mg?{id:m,kind:mb.kind,x:mb.x,y:mb.y,g:mg}:null}).filter(Boolean);
+  drag.oth=others(drag);S.dragging=true;svg.setPointerCapture(e.pointerId);
  });
- svg.addEventListener('pointermove',function(e){if(!drag)return;var p=svgPt(svg,e),x=Math.max(0,Math.round(p.x-drag.dx)),y=Math.max(0,Math.round(p.y-drag.dy));if(Math.abs(x-drag.x)+Math.abs(y-drag.y)>3)drag.moved=true;drag.nx=x;drag.ny=y;drag.g.setAttribute('transform','translate('+x+' '+y+')');if(drag.mem)drag.mem.forEach(function(m){m.g.setAttribute('transform','translate('+(m.x+x-drag.x)+' '+(m.y+y-drag.y)+')')})});
+ svg.addEventListener('pointermove',function(e){if(!drag)return;var d=drag,p=svgPt(svg,e),mode=dragMode(e),ddx=p.x-d.p0.x,ddy=p.y-d.p0.y;if(Math.abs(ddx)+Math.abs(ddy)>3)d.moved=true;if(!d.moved)return;
+  var b=d.b,r,res;
+  if(d.edge){var E=d.edge;r={x:b.x,y:b.y,w:b.w,h:b.h};if(E.indexOf('r')>=0)r.w=b.w+ddx;if(E.indexOf('b')>=0)r.h=b.h+ddy;if(E==='l'){r.x=b.x+ddx;r.w=b.w-ddx}if(E==='t'){r.y=b.y+ddy;r.h=b.h-ddy}
+   res=mode==='free'?{r:r,guides:[]}:snapRect(r,d.oth,E,d.tol);r=res.r;var mw=MINW[b.kind],mh=MINH[b.kind];
+   if(r.w<mw){if(E==='l')r.x=b.x+b.w-mw;r.w=mw}if(r.h<mh){if(E==='t')r.y=b.y+b.h-mh;r.h=mh}r.x=Math.max(0,r.x);r.y=Math.max(0,r.y);
+   d.r=r;d.g.setAttribute('transform','translate('+r.x+' '+r.y+')');var rc=d.g.querySelector('rect');rc.setAttribute('width',r.w);rc.setAttribute('height',r.h);placeHandles(d.g,r.w,r.h);
+   drawGuides(svg,res.guides,b.kind==='group'?[]:previewFrames(d.id,r,c));dragHint(e,'resize',Math.round(r.w)+' \u00d7 '+Math.round(r.h));return}
+  if(e.shiftKey&&mode!=='copy'){if(Math.abs(ddx)>Math.abs(ddy))ddy=0;else ddx=0}
+  r={x:b.x+ddx,y:b.y+ddy,w:b.w,h:b.h};res=mode==='free'?{r:r,guides:[]}:snapRect(r,d.oth,'all',d.tol);
+  var x=Math.max(0,Math.round(res.r.x)),y=Math.max(0,Math.round(res.r.y));d.nx=x;d.ny=y;d.mode=mode;
+  d.g.setAttribute('transform','translate('+x+' '+y+')');if(d.mem)d.mem.forEach(function(m){m.g.setAttribute('transform','translate('+(m.x+x-d.x)+' '+(m.y+y-d.y)+')')});
+  drawGuides(svg,res.guides,mode==='free'||mode==='copy'?[]:previewFrames(d.id,{x:x,y:y,w:b.w,h:b.h},c));dragHint(e,mode);
+ });
  svg.addEventListener('pointerup',function(e){
-  if(!drag)return;var d=drag;drag=null;S.dragging=false;if(d.moved)S.skipClick=true;
-  if(!d.moved){S.skipClick=true;if(e.shiftKey||e.metaKey||e.ctrlKey){var mi=S.multi.indexOf(d.id);if(mi>=0)S.multi.splice(mi,1);else S.multi.push(d.id);render();return}clickBox(d.id,c);return}
-  var b=boxOf(d.id,c);
-  if(b.kind==='group'){Promise.all((d.mem||[]).filter(function(m){return m.kind!=='group'}).map(function(m){return moveBox(m.id,m.kind,Math.max(0,m.x+d.nx-d.x),Math.max(0,m.y+d.ny-d.y),c)})).catch(handleErr);regroup(d.id,d.nx+b.w/2,d.ny+18,c);render();return}
-  if(b.kind==='item'){var k=lkey(d.id,c);S.tmpPos[k]={x:d.nx,y:d.ny};put('layout',k,{topic:T.id,item:d.id,container:c.cid,x:d.nx,y:d.ny,by:'you'}).catch(handleErr)}
-  else patch('boardels',d.id,{x:d.nx,y:d.ny}).catch(handleErr);
-  regroup(d.id,d.nx+b.w/2,d.ny+b.h/2,c);
+  if(!drag)return;var d=drag;drag=null;S.dragging=false;clearGuides(svg);dragHint(null);if(d.moved)S.skipClick=true;
+  if(!d.moved){S.skipClick=true;if(e.shiftKey||e.metaKey||e.ctrlKey){var mi=S.multi.indexOf(d.id);if(mi>=0)S.multi.splice(mi,1);else S.multi.push(d.id);render();return}
+   if(S.connect){clickBox(d.id,c);return}
+   var t=now(),lt=S.lastTap;clearTimeout(S.tapT);
+   if(lt&&lt.id===d.id&&t-lt.t<400){S.lastTap=null;S.boxDbl=t;if(lt.edge||d.edge)fitBox(d.id,c);else inlineEdit(svg,d.id,c);return}
+   S.lastTap={id:d.id,t:t,edge:!!d.edge};S.tapT=setTimeout(function(){S.lastTap=null;clickBox(d.id,c)},300);return}
+  var b=d.b,mode=dragMode(e);
+  if(d.edge){if(d.r)resizeTo(d.id,c,d.r,d.edge).then(function(){if(b.kind==='group')clearSoon(d.id,c)}).catch(handleErr);render();return}
+  if(mode==='copy'&&b.kind!=='group'){copyBox(b,d.nx,d.ny,c).catch(handleErr);render();return}
+  if(b.kind==='group'){Promise.all((d.mem||[]).filter(function(m){return m.kind!=='group'}).map(function(m){return moveBox(m.id,m.kind,Math.max(0,m.x+d.nx-d.x),Math.max(0,m.y+d.ny-d.y),c)})).catch(handleErr);if(mode!=='free')regroup(d.id,d.nx+b.w/2,d.ny+18,c);render();return}
+  moveBox(d.id,b.kind,d.nx,d.ny,c).catch(handleErr);
+  if(mode!=='free')regroup(d.id,d.nx+b.w/2,d.ny+b.h/2,c);
   render();
  });
- svg.addEventListener('pointercancel',function(){drag=null;S.dragging=false;render()});
+ svg.addEventListener('pointercancel',function(){drag=null;S.dragging=false;clearGuides(svg);dragHint(null);render()});
  svg.addEventListener('click',function(e){if(S.skipClick){S.skipClick=false;return}if(!e.target.closest('.drag')&&!e.target.closest('.bedge')&&(S.sel||S.from||S.multi.length)){S.sel='';S.from='';S.multi=[];render()}});
- svg.addEventListener('dblclick',function(e){if(e.target.closest('.drag')||e.target.closest('.bedge'))return;var p=svgPt(svg,e);noteForm(null,Math.round(p.x-TW/2),Math.round(p.y-20),c)});
+ svg.addEventListener('dblclick',function(e){if(e.target.closest('.drag')||e.target.closest('.bedge')||now()-(S.boxDbl||0)<600)return;var p=svgPt(svg,e);noteForm(null,Math.round(p.x-TW/2),Math.round(p.y-20),c)});
  var wrap=h('div',{class:'boardwrap'+(S.fit?' fit':'')},svg);return h('div',{class:'bstage'},wrap,S.fit||!boxes.length?null:miniMap(wrap,svg,c));
 }
 function clickBox(id,c){
@@ -100,7 +113,7 @@ function clickBox(id,c){
  }
  S.sel=id;render();
  var b=boxOf(id,c);if(!b)return;
- if(b.kind==='note')noteForm(b.o,0,0,c);else {var it=b.o;modal(nameCode(it),h('div',null,h('p',null,pill(it.status),' ',it.kind+(it.owner?' \u00b7 '+it.owner:'')+(it.version?' \u00b7 v'+it.version:'')),it.note?h('p',{text:it.note}):null,commentsUI(it.id,it.name),h('div',{class:'frow'},h('button',{class:'btn',type:'button',onclick:function(){dlg.close()},text:'Close'}),h('button',{class:'btn primary',type:'button',onclick:function(){dlg.close();itemForm(it)},text:'Edit item'}))))}
+ if(b.kind==='note')noteForm(b.o,0,0,c);else {var it=b.o;modal(nameCode(it),h('div',null,h('p',null,pill(it.status),' ',it.kind+(it.owner?' \u00b7 '+it.owner:'')+(it.version?' \u00b7 '+vTxt(it.version):'')),it.note?h('p',{text:it.note}):null,commentsUI(it.id,it.name),h('div',{class:'frow'},h('button',{class:'btn',type:'button',onclick:function(){dlg.close()},text:'Close'}),h('button',{class:'btn primary',type:'button',onclick:function(){dlg.close();itemForm(it.kind,it)},text:'Edit item'}))))}
 }
 function noteForm(n,x,y,c){
  c=c||MAIN;
@@ -109,7 +122,7 @@ function noteForm(n,x,y,c){
   if(n){if(v.text===n.text)return;return patch('boardels',n.id,{text:v.text}).then(function(){bev('You edited a note: "'+trunc(v.text,140)+'" (note '+n.id+')')})}
   var id=uid();return put('boardels',id,{topic:T.id,type:'note',container:c.cid,uid:S.me||'',text:v.text,x:Math.max(0,x||40),y:Math.max(0,y||40),by:'you',createdAt:now()}).then(function(){bev('You added a note'+(c.cid!=='main'?' on board "'+cName(c.cid)+'"':'')+': "'+trunc(v.text,140)+'" (note '+id+')')});
  });
- modal(n?'Note':'New note',h('div',null,f,n?commentsUI(n.id,'note'):null,n?h('div',{class:'frow',style:'margin-top:8px'},h('button',{class:'btn danger small',type:'button',onclick:function(){dlg.close();askConfirm('Delete note','Remove this note and its links from the board?','Delete',function(){return delNote(n)})},text:'Delete note'})):null));
+ modal(n?'Note':'New note',h('div',null,f,n?commentsUI(n.id,'note'):null,n?h('div',{class:'frow',style:'margin-top:8px'},h('button',{class:'btn small',type:'button',onclick:function(){moveToForm(n)},text:'Move to another board\u2026'}),h('button',{class:'btn danger small',type:'button',onclick:function(){dlg.close();askConfirm('Delete note','Remove this note and its links from the board?','Delete',function(){return delNote(n)})},text:'Delete note'})):null));
  var t=dlg.querySelector('textarea');if(t)t.focus();
 }
 function delNote(n){var ls=EL.filter(function(e){return e.type==='link'&&(e.from===n.id||e.to===n.id)});return Promise.all(ls.map(function(l){return del('boardels',l.id)})).then(function(){return del('boardels',n.id)}).then(function(){S.sel='';bev('You deleted a note: "'+trunc(n.text,100)+'"')})}
@@ -172,12 +185,12 @@ VIEWS.map=function(){
   h('button',{class:'btn',type:'button',onclick:function(){linkForm(true,MAIN)},text:'Add link'}),
   h('button',{class:'btn'+(S.connect?' primary':''),type:'button','aria-pressed':S.connect?'true':'false',onclick:function(){S.connect=!S.connect;S.from='';render()},text:S.connect?(S.from?'Now click the second box':'Click the first box'):'Connect two boxes'}),
   h('button',{class:'btn',type:'button',onclick:function(){itemForm()},text:'Add item'}),
-  S.sel&&S.sel.slice(0,2)==='l:'?h('button',{class:'btn danger',type:'button',onclick:function(){var id=S.sel.slice(2);S.sel='';del('boardels',id).then(function(){bev('You removed a link between two boxes')}).catch(handleErr)},text:'Delete selected link'}):null,
+  h('button',{class:'btn danger',type:'button',disabled:!(S.sel&&S.sel.slice(0,2)==='l:'),title:'Click a dotted link on the board first',onclick:function(){var id=S.sel.slice(2);S.sel='';del('boardels',id).then(function(){bev('You removed a link between two boxes')}).catch(handleErr)},text:'Delete link'}),
   h('button',{class:'btn',type:'button',onclick:function(){S.fit=!S.fit;render()},text:S.fit?'Actual size':'Fit to screen'}),
   tidyBar(MAIN),
   h('span',{class:'sp'}),
   h('label',{class:'chk'},h('input',{type:'checkbox',checked:S.watch,onchange:function(e){S.watch=e.target.checked;try{localStorage.setItem('rb.watch',S.watch?'1':'0')}catch(x){}if(S.watch)queueWatch();render()}}),'Claude follows the board'));
- root.append(sec('Board',h('p',{class:'sowhat',text:'Your working space. Double-click anywhere (or use Add note) to add a note, drag anything to move it, and connect boxes to relate them. Shift-click boxes to select several, then Tidy up lines them up by the standard. Claude reads each change as you make it and turns notes into items and questions beside them. Everything stays where you put it.'}),
+ root.append(sec('Board',h('p',{class:'sowhat',text:'Double-click empty space to add a note, or a box to edit it in place. Drag to move: boxes snap to neighbours ('+KEYN.free+' places freely, '+KEYN.copy+' copies). Drag an edge to resize; double-click it to fit. Shift-click to select several, then Group or Tidy up. Claude reads each change and adds items and questions beside your notes.'}),
   tb,boardSvg(MAIN),h('div',{style:'margin-top:10px'},legend(),h('span',{class:'legend'},h('span',null,h('i',{class:'note'}),'Your note'),h('span',null,h('i',{class:'cl'}),'Claude\'s note'),h('span',null,h('i',{class:'dot'}),'Board link (not a relationship)')))));
  root.append(sec('Claude on the board',
   !S.sample?h('p',{class:'banner',text:'Claude is not available in this view.'}):!S.watch?h('p',{class:'mute',text:'Paused. Turn on "Claude follows the board" to have Claude react to each change.'}):h('p',{class:'small mute',text:S.wbusy?'Reading your latest change\u2026':'Waiting for your next change. Claude reacts about 4 seconds after you stop editing.'}),
