@@ -4,7 +4,7 @@
  Workspace settings live on the topic record (topic.settings), so they move with it when it is shared or split.
  App settings are one shared document, app/settings. Everyone reads it; only the app owner can change it here.
  Precedence where two levels set the same thing: workspace, then user, then app, then the built-in default. */
-var USER_DEF={pinNav:true,watch:true,openView:'last',exportFmt:'md',textSize:'normal',motion:'device',contrast:'device',minimap:true,topTabs:false};
+var USER_DEF={pinNav:true,watch:true,openView:'last',exportFmt:'md',textSize:'normal',motion:'device',contrast:'device',minimap:true,topTabs:false,boardBar:'open',boardView:{},pageView:{}};
 /* presets are named by need, never by diagnosis; each choice still saves on its own (lesson from the earlier ThoughtKnot) */
 var PRESETS=[['Standard',{textSize:'normal',motion:'device',contrast:'device',minimap:true}],['Easier to read',{textSize:'large',contrast:'more',motion:'device',minimap:true}],['Fewer distractions',{motion:'less',minimap:false,textSize:'normal',contrast:'device'}]];
 var APP_DEF={newUserPinNav:true,newUserView:'overview'};

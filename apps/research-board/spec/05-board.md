@@ -21,6 +21,14 @@
 - **Modifier keys**, the same in every drag, named in a hint beside the pointer: none = the default for that container (snap; join or leave a group by where the centre lands); Ctrl or Cmd = place exactly: no snapping and no change of group; Option or Alt = force the move (out of a table, see 06); Option+Shift = a real copy, a new note or item marked "copy, not checked" with a "copy of" link back and a warning that it can drift from the original (standard section 19); Shift = add to the selection on click, or keep the drag on one axis. Dragging never deletes data. Every drop that changes membership, copies or hides names the result in a toast with Undo.
 - **Move to another board** (note dialog): changes the owning board; the note keeps its id, comments and links, and its links move with it. A note never leaves its board by dragging: the canvas extends instead.
 
+## View controls (stream H)
+
+- **Toolbar** above the board: Select, Lasso, Pan, Zoom out, the zoom level, Zoom in, Fit, 100% and Minimise. Zoom steps: 25, 33, 50, 67, 80, 100, 125, 150 and 200%. Fit shows every box. Minimise folds the bar to one button; the choice is a user setting (`boardBar`).
+- **Select** (default tool): dragging on empty space picks every box the rectangle touches. **Lasso**: drawing around boxes picks every box whose centre is inside the shape. Shift, Cmd or Ctrl adds to what is already picked. Shift-click still picks one box at a time. The freehand pointer capture (`freehand()`) is shared with freehand drawing.
+- **Pan**: dragging moves the view around the board.
+- **Hide**: with boxes picked, Hide takes them out of your own view of that board; links to them are hidden too. "N hidden, show" brings them all back; Undo works right after. Nothing is deleted and other people still see them. Saved per person and per board in user settings (`boardView`).
+- **Links**: double-click a board link, or focus it and press Enter, to edit its label. The same dialog can **split** the link: a new note goes in the middle with the given text, and two links (from, note) and (note, to) keep the label; the old link is removed. The split runs as one journaled change and has Undo. Relationships between items keep their verbs from the data model and are edited in Master data.
+
 ## Standards that apply
 
 Where a published standard covers a behaviour, it is cited here and only the exceptions are spelled out.
