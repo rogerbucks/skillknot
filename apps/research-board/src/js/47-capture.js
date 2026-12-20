@@ -24,6 +24,7 @@ function capsWaiting(){return capsHere().filter(function(c){return c.state==='ne
 function capTitle(c){return c.title||trunc(String(c.text||'').replace(/\s+/g,' '),60)}
 /* the to-do that stands for a capture's breakdown; made again if it was removed */
 function capPlan(c,f){
+ f=Object.assign({at:{k:'el',id:c.id}},f);
  var ex=c.plan&&P.find(function(p){return p.id===c.plan});
  if(ex)return patch('plans',ex.id,f).then(function(){return ex.id});
  var id=c.plan||uid();
@@ -37,7 +38,7 @@ function saveCapture(text,via){
  var id=uid(),pid=uid(),c={topic:T.id,text:text,via:via||'typed',by:'you',uid:S.me||'',state:'new',plan:pid,made:[],createdAt:now()};
  /* the words and their to-do are saved together, or not at all */
  var ops=[];capNew(ops,'captures',id,c);
- capNew(ops,'plans',pid,{topic:T.id,pri:'Medium',action:'Break down: "'+trunc(text.replace(/\s+/g,' '),60)+'"',why:'Captured thought, not taken apart yet',where:'Inbox',when:'',status:'Open',note:'Claude breaks it down in the background while the app is open.',capture:id,createdAt:now()});
+ capNew(ops,'plans',pid,{topic:T.id,pri:'Medium',action:'Break down: "'+trunc(text.replace(/\s+/g,' '),60)+'"',why:'Captured thought, not taken apart yet',where:'Inbox',when:'',status:'Open',note:'Claude breaks it down in the background while the app is open.',capture:id,at:{k:'el',id:id},createdAt:now()});
  return capRunOps(ops,'capture a thought','you').then(function(){c.id=id;(S.caps=S.caps||[]).push(c);bev('You captured a thought ('+text.length+' characters)');kickCaps();return id});
 }
 /* ---------- the dialog: one text box, a mic where dictation is offered ---------- */
@@ -144,7 +145,7 @@ function capRun(c){
   return capRunOps(r.ops,'break down a thought','ai').then(function(){
    return asSrcSafe('you',function(){
     var n=r.made.length;
-    return capPlan(c,{action:'Review what Claude made from: "'+trunc(b.title||capTitle(c),60)+'"',why:n+' new record'+(n===1?'':'s')+', all not checked until you confirm them',note:'',where:'Inbox'});
+    return capPlan(c,{action:'Review what Claude made from: "'+trunc(b.title||capTitle(c),60)+'"',why:n+' new record'+(n===1?'':'s')+', all not checked until you confirm them',note:'',where:'Inbox',also:r.made.filter(function(m){return m.c==='pages'}).map(function(m){return {k:'page',id:m.id,sub:false}})});
    });
   });
  }).catch(function(e){
@@ -176,7 +177,7 @@ function capUndo(c){
   if(!same){kept.push(m);return}
   var p=storePath(m.c,o._home||topicHome(o.topic))+'/'+o.id;ops.push({del:p,undo:{set:p,data:bare(o)}});n++});
  var cur=capRec('captures',c.id)||c;capUpd(ops,'captures',cur,{state:'undone',made:kept,undoneAt:now()});
- return capRunOps(ops,'undo a breakdown','you').then(function(){return capPlan(c,{action:'Break down: "'+trunc(capTitle(c),60)+'"',why:'Breakdown undone'+(kept.length?'; '+kept.length+' changed record'+(kept.length===1?' was':'s were')+' kept':''),note:''})})
+ return capRunOps(ops,'undo a breakdown','you').then(function(){return capPlan(c,{action:'Break down: "'+trunc(capTitle(c),60)+'"',also:[],why:'Breakdown undone'+(kept.length?'; '+kept.length+' changed record'+(kept.length===1?' was':'s were')+' kept':''),note:''})})
   .then(function(){toast('Removed '+n+' record'+(n===1?'':'s')+(kept.length?'. Kept '+kept.length+' you had changed.':'.'))});
 }
 /* running again first takes back what an earlier, unfinished run made, so nothing is made twice */
@@ -209,8 +210,8 @@ VIEWS.inbox=function(){
   if(c.state==='new'&&!auto&&S.sample)acts.push(btn('Break down now',guard(function(){CAPQ.busy=true;return capRun(c).then(function(){CAPQ.busy=false})})));
   if(c.state==='failed'||c.state==='undone')acts.push(btn('Break down again',guard(function(){return capAgain(c)})));
   acts.push(btn('Delete',guard(function(){return capDelete(c)})));
-  root.append(h('section',{class:'card cap','data-state':c.state||'new'},
-   h('div',{class:'row'},h('b',{text:capTitle(c)}),h('span',{class:'sp'}),h('span',{class:'pill '+(c.state==='failed'?'bad':(c.state==='done'?'todo':'link')),text:CAP_STATE[c.state]||c.state})),
+  root.append(h('section',{class:'card cap','data-state':c.state||'new','data-id':/^[A-Za-z0-9]+$/.test(c.id)?c.id:''},
+   h('div',{class:'row'},h('b',{text:capTitle(c)}),h('span',{class:'sp'}),planBadge({k:'el',id:c.id}),h('span',{class:'pill '+(c.state==='failed'?'bad':(c.state==='done'?'todo':'link')),text:CAP_STATE[c.state]||c.state})),
    h('p',{class:'small mute',text:(c.via==='voice'?'Spoken':(c.via==='claude-app'||c.via==='chat'?'From Claude':'Typed'))+' \u00b7 '+new Date(c.createdAt||0).toLocaleString()}),
    c.summary?h('p',{text:c.summary}):null,
    (c.made||[]).length?h('p',{class:'small',text:'Made: '+capMade(c)+'.'}):null,
@@ -220,6 +221,7 @@ VIEWS.inbox=function(){
    h('details',null,h('summary',{text:'Your words'}),h('p',{class:'capText',text:c.text||''})),
    h('div',{class:'acts'},acts)));
  });
+ if(S.capFocus){var fid=S.capFocus;S.capFocus='';setTimeout(function(){var el=document.querySelector('section.cap[data-id="'+fid+'"]');if(el){el.scrollIntoView({block:'center'})}},0)}
  return root;
 };
 /* ---------- wiring: header button, tab label and badge, start the queue ---------- */
@@ -236,3 +238,14 @@ draw=function(){
  if(a&&!a.firstChild){var n=T?capsWaiting().length:0;a.append('Inbox');if(n)a.append(h('span',{class:'bd',text:n}))}
  if(S.loaded&&S.loaded.caps)setTimeout(kickCaps,0);
 };
+/* ---------- .Plan anchors (stream N): a capture's to-do is anchored to the capture itself (k:'el', id = capture id);
+ the Review to-do also lists the pages the breakdown made (also: [{k:'page',id}]), so their badges count it.
+ These wrap 45's lookups by name, as 45 wraps others, so neither module edits the other. ---------- */
+function capById(id){return (S.caps||[]).find(function(c){return c.id===id})}
+var elLabelBeforeCapture=elLabel;
+elLabel=function(id){var c=capById(id);return c?'Thought "'+trunc(capTitle(c),40)+'"':elLabelBeforeCapture(id)};
+var openTargetBeforeCapture=openTarget;
+openTarget=function(id){var c=capById(id);if(c){S.capFocus=id;go('inbox');return}return openTargetBeforeCapture(id)};
+var plansAtBeforeCapture=plansAt;
+plansAt=function(pl,all){var base=plansAtBeforeCapture(pl,all),ids={};base.forEach(function(r){ids[r.id]=1});
+ return base.concat(P.filter(function(r){return !ids[r.id]&&(all||planOpen(r))&&Array.isArray(r.also)&&r.also.some(function(a){return covers(a,pl)})}))};
