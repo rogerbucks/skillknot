@@ -46,5 +46,7 @@ window.__calls=[];
  var dictation={start:function(){dset('listening');return Promise.resolve()},stop:function(){if(dst!=='idle')dset('idle','stopped');return Promise.resolve()},active:function(){return dst!=='idle'},
   onPartial:function(f){dl.p.push(f);return function(){dl.p.splice(dl.p.indexOf(f),1)}},onFinal:function(f){dl.f.push(f);return function(){dl.f.splice(dl.f.indexOf(f),1)}},onState:function(f){dl.s.push(f);return function(){dl.s.splice(dl.s.indexOf(f),1)}}};
  window.__dictSay=function(t){dl.p.forEach(function(f){f({text:t})});dl.p.forEach(function(f){f({text:''})});dl.f.forEach(function(f){f({text:t})})};
- window.claude={use:function(n){return Promise.resolve(n==='dictation'?(window.__noDict?null:dictation):(n==='db'?db:(n==='user'?user:(n==='embed'?embed:(n==='downloads'?downloads:(n==='mcp'?mcp:(n==='sample'?sample:null)))))))}};
+ // assets: uploads become blob: URLs; tests read __uploads
+ window.__uploads=[];var assets={upload:function(b){var id='as'+(window.__uploads.length+1);window.__uploads.push({id:id,type:b.type,size:b.size});return Promise.resolve({id:id,url:URL.createObjectURL(b),sizeBytes:b.size,contentType:b.type})}};
+ window.claude={use:function(n){return Promise.resolve(n==='dictation'?(window.__noDict?null:dictation):(n==='db'?db:(n==='user'?user:(n==='embed'?embed:(n==='downloads'?downloads:(n==='mcp'?mcp:(n==='sample'?sample:(n==='assets'?assets:null))))))))}};
 })();

@@ -1,0 +1,10 @@
+cut-off change rolled back true true 0
+bad link refused: url must be an https:// link.
+bad trust label refused: Unknown trust label: approved
+no workspace refused: A items record must belong to a workspace.
+good save saved rev 1
+stale save refused: Someone else saved a newer version of this. You are now seeing their copy: make your change again. | kept Changed elsewhere
+after reload save saved rev 6
+AI marks official refused: Only a person can mark something official.
+person marks official saved
+errors []

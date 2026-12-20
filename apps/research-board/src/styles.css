@@ -114,3 +114,32 @@ g.plb rect{fill:var(--todobg);stroke:var(--todo)}
 g.plb text{fill:var(--todo)}
 .planat{margin-top:10px;border-top:1px solid var(--line);padding-top:8px}
 .planf label{display:inline-flex;gap:4px;align-items:center}
+/* one navigation (stream J): the side bar lists every view; tabs only when asked for */
+body.one-nav #tabs{display:none}
+.focusv .card.focused{padding:12px}
+/* board view controls (stream H) */
+.bstage{position:relative}
+.bbar{position:sticky;top:0;z-index:3;display:flex;flex-wrap:wrap;gap:4px;align-items:center;padding:4px;margin-bottom:6px;background:var(--card,#fff);border:1px solid var(--line,#ddd);border-radius:8px;width:max-content;max-width:100%}
+.bbar.mini{padding:2px}
+.bbar .bsep{width:1px;height:20px;background:var(--line,#ddd);margin:0 2px}
+.bbar .bz{min-width:3.2em;text-align:center}
+.marq{fill:rgba(37,99,235,.08);stroke:#2563eb;stroke-dasharray:4 3;pointer-events:none}
+.boardwrap.pantool,.boardwrap.pantool svg{cursor:grab}
+.boardwrap.panning,.boardwrap.panning svg{cursor:grabbing}
+.bedge:focus-visible .edge{stroke-width:3}
+.hidnote{margin:0}
+/* images and SVG pictures (stream K) */
+svg .imgbox rect{fill:var(--panel);stroke:var(--line);stroke-width:1}
+svg .imgbox.sel rect{stroke:var(--accent);stroke-width:3}
+svg .imgbox .imgerr{display:none;fill:var(--mute)}
+svg .imgbox.broken .imgerr{display:block}
+svg .imgbox.dim{opacity:.22}
+.imgfocus .imgstage{display:flex;justify-content:center;background:var(--neu);border-radius:8px;padding:10px;margin-bottom:6px}
+.imgfocus .imgpv{max-width:100%;height:auto;touch-action:none;cursor:crosshair}
+.imgfocus .cropsh{fill:rgba(0,0,0,.45)}
+.imgfocus .cropr{fill:none;stroke:#fff;stroke-width:2;stroke-dasharray:6 4}
+.imgfocus input[type=number]{width:5.5em}
+.imgfocus h3{margin:14px 0 6px;font-size:15px}
+.imgfocus .swatches .sw{display:flex;flex-direction:column;align-items:center;gap:2px}
+.imgstrip{margin-top:10px}
+.imgthumb{display:flex;flex-direction:column;align-items:center;gap:4px;background:var(--panel);border:1px solid var(--line);border-radius:8px;padding:6px;cursor:pointer;color:inherit}

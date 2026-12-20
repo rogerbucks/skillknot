@@ -2,7 +2,7 @@
 const {chromium,out:OUT}=require('./pw');const fs=require('fs');
 (async()=>{fs.writeFileSync(OUT+'/index.html',fs.readFileSync(require('path').join(__dirname,'..','app','index.html'),'utf8').replace('<script>','<script src="mock.js"></script><script>'));
  const b=await chromium.launch({executablePath:process.env.CHROME||undefined});const errs=[];
- const p=await b.newPage({viewport:{width:1366,height:900}});p.on('pageerror',e=>errs.push(e.message));
+ const p=await b.newPage({viewport:{width:1366,height:900}});/* this test drives the top tabs, which are a setting since stream J */await p.addInitScript(()=>{if(!localStorage.getItem('rb.user'))localStorage.setItem('rb.user',JSON.stringify({topTabs:true}))});p.on('pageerror',e=>errs.push(e.message));
 const seed=()=>p.evaluate(()=>{const S=__store;S.topics.t2={name:'Other topic',createdAt:9};S.pages={p1:{topic:'t1',name:'First page',containers:[],at:1},p2:{topic:'t1',name:'Second page',containers:[],at:2}};S.layout={t1_i1:{topic:'t1',item:'i1',x:200,y:200}};['topics','pages','layout'].forEach(__emit)});
  const where=async()=>{await p.waitForTimeout(350);return (await p.evaluate(()=>location.hash))+' view='+await p.evaluate(()=>document.querySelector('#tabs a[aria-current]')?.textContent)};
  await p.goto('file://'+OUT+'/index.html#map');await seed();console.log('start',await where(),'history',await p.evaluate(()=>history.length));
