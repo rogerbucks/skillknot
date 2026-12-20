@@ -47,10 +47,27 @@ function guardWrite(c,id,o,partial){
  if(!ex||!ref||!ref.get){o.rev=held+1;return Promise.resolve(o)}
  return ref.get().then(function(sn){
   var cur=sn&&sn.exists?(sn.data()||{}):null;
-  if(cur&&(cur.rev||0)>held){render();throw IntegrityError('Someone else saved a newer version of this. You are now seeing their copy: make your change again.','stale')}
   if(partial&&!cur)throw IntegrityError('That record was deleted elsewhere.','stale');
+  if(cur&&(cur.rev||0)>held)return mergeStale(c,ex,cur,o,partial);
   o.rev=held+1;return o;
  },function(e){if(e&&e.integrity)throw e;o.rev=held+1;return o});
+}
+/* a save made from an older copy: merge field by field when the two sets of edits don't touch
+ the same field (three-way: the copy this page held, the stored newer copy, and this edit).
+ Refused, with the fields named, only when both sides changed the same field differently. */
+var META={updatedAt:1,rev:1,_home:1,id:1};
+function same(a,b){return JSON.stringify(a===undefined?null:a)===JSON.stringify(b===undefined?null:b)}
+function mergeStale(c,base,cur,mine,partial){
+ var keys={};Object.keys(mine).forEach(function(k){keys[k]=1});if(!partial)Object.keys(base).forEach(function(k){keys[k]=1});
+ var changed=Object.keys(keys).filter(function(k){return !META[k]&&!same(mine[k],base[k])});
+ var clash=changed.filter(function(k){return !same(cur[k],base[k])&&!same(cur[k],mine[k])});
+ if(clash.length){render();throw IntegrityError('Someone else changed '+clash.join(', ')+' at the same time. You are now seeing their copy: make your change again.','stale')}
+ var out;
+ if(partial){out={};changed.forEach(function(k){out[k]=mine[k]})}
+ else{out=Object.assign({},cur);delete out._home;delete out.id;changed.forEach(function(k){if(mine[k]===undefined)delete out[k];else out[k]=mine[k]})}
+ out.updatedAt=mine.updatedAt||now();out.rev=(cur.rev||0)+1;
+ if(changed.length)toast('Saved, and merged with a newer change someone else made.');
+ return out;
 }
 /* ---------- change journal ---------- */
 /* journal lives in the person's private store as an extra collection (a collection path has an odd number of parts) */
