@@ -1,5 +1,9 @@
 # ThoughtKnot (research board app)
 
+> **Moved.** The app's code now lives in the ThoughtKnot repository, as the package
+> [`packages/research`](https://github.com/rogerbucks/thoughtknot/tree/main/packages/research). This folder is frozen
+> as of the last app merge here. Open new app changes there, not here.
+
 ThoughtKnot is this app's product name. What the earlier ThoughtKnot taught it is in [THOUGHTKNOT-LESSONS.md](THOUGHTKNOT-LESSONS.md).
 
 A single-file Claude artifact that runs the research whiteboard standard as a working app, instead of a canvas that has to be hand-built and hand-checked.
