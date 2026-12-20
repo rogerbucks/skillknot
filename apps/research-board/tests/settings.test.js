@@ -18,12 +18,12 @@ const {chromium}=require('./pw');const fs=require('fs');
  console.log('sections',await p.$$eval('#view h2',x=>x.map(y=>y.textContent)));
  const nums=await p.$$('#view input[type=number]');await nums[0].fill('5');await nums[0].press('Tab');await p.waitForTimeout(400);
  console.log('workspace cap saved',await p.evaluate(()=>__store.topics.t1.settings&&__store.topics.t1.settings.cap));
- await p.goto('file://'+OUT+'/index.html#research');await p.waitForTimeout(400);console.log('queue says',(await p.textContent('#view')).match(/\d+ of \d+ open/)[0]);
- await p.goto('file://'+OUT+'/index.html#settings');await p.waitForTimeout(400);
+ await p.goto('file://'+OUT+'/index.html#research');await p.waitForFunction(()=>/\d+ of \d+ open/.test(document.querySelector('#view').textContent));console.log('queue says',(await p.textContent('#view')).match(/\d+ of \d+ open/)[0]);
+ await p.goto('file://'+OUT+'/index.html#settings');await p.waitForSelector('#view select');
  const sels=await p.$$('#view select');await sels[1].selectOption('csv');await p.waitForTimeout(300);
  await p.goto('file://'+OUT+'/index.html#overview');await p.waitForTimeout(400);await p.click('button:text-is("Export")');
  console.log('export primary',await p.$eval('dialog .btn.primary',x=>x.textContent));
  // display preset: one click sets several choices, each saved on its own
- await p.goto('file://'+OUT+'/index.html#settings');await p.waitForTimeout(400);await p.click('button:text-is("Easier to read")');await p.waitForTimeout(300);
+ await p.goto('file://'+OUT+'/index.html#settings');await p.waitForSelector('#view select');await p.click('button:text-is("Easier to read")');await p.waitForTimeout(300);
  console.log('preset',await p.evaluate(()=>{const u=JSON.parse(localStorage.getItem('rb.user'));return [u.textSize,u.contrast,document.body.classList.contains('ts-large'),document.body.classList.contains('more-contrast')].join(' ')}),'view still',await p.evaluate(()=>location.hash.split('-')[0]));
  console.log('errors',errs);await b.close()})();
