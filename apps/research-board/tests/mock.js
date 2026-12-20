@@ -1,0 +1,21 @@
+window.__calls=[];
+(function(){
+ var store={},subs={};
+ function emit(c){(subs[c]||[]).forEach(function(cb){cb({docs:Object.keys(store[c]||{}).map(function(id){return {id:id,data:function(){return JSON.parse(JSON.stringify(store[c][id]))}}})})})}
+ function doc(path){var p=path.split('/'),c=p[0],id=p[1];store[c]=store[c]||{};return {
+  set:function(o){store[c][id]=JSON.parse(JSON.stringify(o));setTimeout(function(){emit(c)});return Promise.resolve()},
+  update:function(o){Object.assign(store[c][id],o);setTimeout(function(){emit(c)});return Promise.resolve()},
+  delete:function(){delete store[c][id];setTimeout(function(){emit(c)});return Promise.resolve()}}}
+ window.__store=store;window.__emit=emit;
+ store.topics={t1:{name:'Test topic',createdAt:1,w5:{}}};
+ store.items={i1:{topic:'t1',kind:'framework',ref:'F1',name:'NIST CSF',code:'CSF',status:'not checked'}};
+ var db={doc:doc,collection:function(c){return {onSnapshot:function(cb){subs[c]=subs[c]||[];subs[c].push(cb);setTimeout(function(){emit(c)});return function(){}}}}};
+ var sample=function(msgs,opts){window.__calls.push({msgs:msgs,tools:(opts.tools||[]).map(function(t){return t.name})});
+  var tools={};(opts.tools||[]).forEach(function(t){tools[t.name]=t});
+  var txt=typeof msgs==='string'?msgs:msgs[msgs.length-1].content;
+  var m=/note ([a-z0-9]+)\)/.exec(txt);
+  if(tools.derive_item&&m)return Promise.all([tools.derive_item.execute({noteId:m[1],kind:'document',name:'ISO 27001',code:'ISO/IEC 27001'}),tools.derive_item.execute({noteId:m[1],kind:'framework',name:'CCM',code:'CCM'})]).then(function(r){return {text:'Added ISO 27001 beside your note. '+r}});
+  return Promise.resolve({text:'Nothing to add.'})};
+ var user={id:function(){return Promise.resolve('u1')},profiles:function(ids){var o={};ids.forEach(function(i){o[i]={name:i==='u2'?'Sam':'Alex'}});return Promise.resolve(o)}};
+ window.claude={use:function(n){return Promise.resolve(n==='db'?db:(n==='user'?user:sample))}};
+})();

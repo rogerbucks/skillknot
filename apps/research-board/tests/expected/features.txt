@@ -1,0 +1,13 @@
+groups drawn 2
+inner members ["i1","i2","i3"]
+side visible true
+dimmed 2 side pages WorkspacesTest topicOther topicBoardOpen the BoardPagesSpatial pageContainersMain board  BoardSpace  Spatial1 matching elements: open in Navigator
+nav other true foryou true
+spatial boxes 3
+swap {"x":"kind","y":"status","swap":true,"flipX":false,"flipY":false,"zoom":1}
+pins {"i1":{"x":392,"y":298}}
+item dialog has comments true
+resolved true
+links true
+phone drawer true
+errors []

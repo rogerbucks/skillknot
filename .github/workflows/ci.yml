@@ -27,6 +27,8 @@ jobs:
       - run: python3 -m unittest discover -s scripts
       - name: Research board versions
         run: python3 apps/research-board/rebuild.py --check
+      - name: Research board app build
+        run: python3 apps/research-board/build.py --check
       # A fork's pull request gets no secrets, so only this repo's own runs must hold the word list.
       - env:
           LEAK_TERMS: ${{ secrets.LEAK_TERMS }}
