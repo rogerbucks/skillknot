@@ -37,6 +37,10 @@
 - **Focus.** One image in a wide dialog (Back or Escape returns to the board): the whole picture with the crop frame; drag on it to choose what to keep, or type left, top, width and height in per cent; Apply crop (the box keeps its width and takes the cropped proportions) or Reset crop. Cropping only hides: the original stays saved. Size on the board: width and height fields with Keep proportions, the keyboard alternative to dragging an edge. Name and description. For an editable SVG: one field per text run and one colour picker per distinct plain colour (attributes, `style` and `<style>` hex colours); saving changes only the words and colours changed and refuses a result over 100 KB. Replace picture, Open the original, Comments, Delete. Every save, replace and delete has Undo; deleting an image and its links is one `runOps` change (spec/12), rolled back in full if a write fails.
 - **Claude follows images too.** Adding, describing, cropping, resizing and editing an image are board events with the name and description, and `get_board` lists images (name, description, kind, source link, cropped or not). Claude does not see the pixels.
 
+## Freehand drawing
+
+Drawing on a board and turning a drawing into notes and links: see [14 Freehand drawing](14-freehand-drawing.md).
+
 ## Standards that apply
 
 Where a published standard covers a behaviour, it is cited here and only the exceptions are spelled out.
