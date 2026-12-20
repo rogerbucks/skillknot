@@ -23,7 +23,11 @@ const {chromium}=require('./pw');const fs=require('fs'),path=require('path');
  console.log('in use',JSON.stringify(await p.$$eval('dialog tr',r=>r.map(x=>x.textContent).filter(t=>/Make a field/.test(t)))));
  await p.click('dialog tr:has-text("pages") button:text-is("Make a field")');await p.waitForTimeout(700);
  console.log('promoted',JSON.stringify(await p.evaluate(()=>[(__store.topics.t1.model.fields.framework||[]).map(f=>[f.id,f.type]),__store.items.i1.f,Object.keys(__store.items.i1.props)])));
- await p.keyboard.press('Escape');
+ console.log('revs',JSON.stringify(await p.evaluate(()=>[__store.topics.t1.rev,__store.items.i1.rev])));
+ await p.keyboard.press('Escape');await p.click('#toast button:text-is("Undo")');await p.waitForTimeout(600);
+ console.log('undone',JSON.stringify(await p.evaluate(()=>[(__store.topics.t1.model.fields.framework||[]).map(f=>f.id),__store.items.i1.f,Object.keys(__store.items.i1.props)])));
+ await p.click('button:text-is("Data model")');await p.waitForTimeout(200);await p.click('dialog tr:has-text("Frameworks") button:has-text("Fields")');await p.waitForTimeout(200);
+ await p.click('dialog tr:has-text("pages") button:text-is("Make a field")');await p.waitForTimeout(700);await p.keyboard.press('Escape');
  // table columns
  await p.evaluate(()=>{const S=__store;S.containers={k1:{topic:'t1',name:'All items',kind:'table',filter:{}}};S.pages={p1:{topic:'t1',name:'Summary',containers:['k1'],at:1}};['containers','pages'].forEach(__emit)});
  await p.goto('file://'+OUT+'/index.html#pages');await p.waitForTimeout(600);

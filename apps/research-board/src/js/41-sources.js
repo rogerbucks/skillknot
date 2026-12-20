@@ -61,7 +61,7 @@ function importNotes(fd,files){
 // --- shared: write imported records, update changed ones, link wikilinks ---
 function upsertRecords(fd,recs,extra){
  var byRef={};I.forEach(function(i){if(i.ext&&i.ext.feed===fd.id)byRef[i.ext.ref]=i});
- var cnt={},added=0,changed=0,same=0,jobs=[],idOf={};
+ var cnt={},added=0,changed=0,same=0,jobs=[],idOf={},srcNew={};
  KINDS.forEach(function(k){cnt[k[0]]=I.filter(function(i){return i.kind===k[0]}).reduce(function(m,i){return Math.max(m,parseInt(String(i.ref).replace(/^[A-Z]+/,''),10)||0)},0)});
  recs.forEach(function(r){var old=byRef[r.ref]||null;
   if(!old){var dup=findItem(r.name);if(dup){idOf[r.file||r.name]=dup.id;same++;return}}
@@ -69,10 +69,13 @@ function upsertRecords(fd,recs,extra){
   var sp=null;if(r.props){try{sp=splitProps(r.kind,r.props)}catch(e){sp={f:{},props:r.props}}}
   var pre=(KINDS.filter(function(k){return k[0]===r.kind})[0]||KINDS[0])[2],id=old?old.id:uid();idOf[r.file||r.name]=id;
   var o={topic:T.id,kind:r.kind,ref:old?old.ref:pre+(++cnt[r.kind]),name:r.name,code:r.code||'',owner:r.owner||'',version:r.version||'',asOf:r.asOf||'',url:r.url||'',impact:old?old.impact:'Medium',status:'not checked',key:old?!!old.key:false,own:false,note:r.note,definition:r.definition||'',aka:r.aka||[],f:Object.assign({},old?old.f||{}:{},sp?sp.f:{}),props:sp?sp.props:(old&&old.props)||{},ext:{feed:fd.id,ref:r.ref,hash:r.hash,at:today()},fromFeed:fd.id,createdAt:old?old.createdAt:now()};
-  if(old)changed++;else added++;jobs.push(put('items',id,o));if(o.url)jobs.push(addSource(o.url,o.name,o.owner,'linked'));
+  if(old)changed++;else added++;jobs.push(old?opReplace('items',old,o):opNew('items',T.id,id,o));
+  if(/^https:\/\//.test(o.url)&&!SR.some(function(x){return x.url===o.url})&&!srcNew[o.url]){var sid=uid();srcNew[o.url]=1;jobs.push(opNew('sources',T.id,sid,{topic:T.id,url:o.url,title:o.name||o.url,owner:o.owner||'',how:'linked',createdAt:now()}))}
  });
- var links=0;recs.forEach(function(r){var a=idOf[r.file||r.name];(r.links||[]).forEach(function(t){var b=idOf[t]||(findItem(t)||{}).id;if(!a||!b||a===b)return;if(R.some(function(x){return x.from===a&&x.to===b}))return;links++;jobs.push(put('relations',uid(),{topic:T.id,from:a,to:b,label:'references',status:'my link',note:'linked in the source',why:'The source note links to it.',by:'import',createdAt:now()}))})});
- return Promise.all(jobs).then(function(){var cfg=Object.assign({},fd.config||{},extra||{});return patch('feeds',fd.id,{lastRun:now(),lastCount:added+changed,config:cfg,lastResult:added+' new, '+changed+' changed, '+same+' unchanged or already here, '+links+' links'})}).then(function(){toast(fd.name+': '+added+' new, '+changed+' changed, '+links+' links. All not checked.')});
+ var links=0;recs.forEach(function(r){var a=idOf[r.file||r.name];(r.links||[]).forEach(function(t){var b=idOf[t]||(findItem(t)||{}).id;if(!a||!b||a===b)return;if(R.some(function(x){return x.from===a&&x.to===b}))return;links++;jobs.push(opNew('relations',T.id,uid(),{topic:T.id,from:a,to:b,label:'references',status:'my link',note:'linked in the source',why:'The source note links to it.',by:'import',createdAt:now()}))})});
+ var cfg=Object.assign({},fd.config||{},extra||{}),cur=(S.feeds||[]).find(function(x){return x.id===fd.id})||fd;
+ jobs.push(opUpd('feeds',cur,{lastRun:now(),lastCount:added+changed,config:cfg,lastResult:added+' new, '+changed+' changed, '+same+' unchanged or already here, '+links+' links'}));
+ return opsRun(jobs,fd.name+': '+added+' new, '+changed+' changed, '+links+' links. All not checked')
 }
 // --- web and app: Claude picks out records from what the source returns ---
 var FEED_SCHEMA='{"items":[{"kind":"one of the workspace kinds","name":"name first","code":"","owner":"","version":"","definition":"plain English, one sentence","aka":["other names"],"url":"https://... where it is stated"}]}';
