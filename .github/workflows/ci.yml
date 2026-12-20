@@ -20,6 +20,8 @@ jobs:
           persist-credentials: false
           fetch-depth: 0
       - run: python3 -m unittest discover -s scripts
+      - name: Research board versions
+        run: python3 apps/research-board/rebuild.py --check
       # A fork's pull request gets no secrets, so only this repo's own runs must hold the word list.
       - env:
           LEAK_TERMS: ${{ secrets.LEAK_TERMS }}
@@ -46,8 +48,8 @@ jobs:
         run: npx --yes markdownlint-cli2@0.24.0 '**/*.md'
       - name: Python
         run: |
-          pipx run ruff==0.17.3 check scripts plugins
-          pipx run ruff==0.17.3 format --check scripts plugins
+          pipx run ruff==0.17.3 check scripts plugins apps
+          pipx run ruff==0.17.3 format --check scripts plugins apps apps
       - name: Shell
         run: shellcheck .githooks/pre-push .githooks/pre-commit
       - name: Workflow syntax

@@ -17,5 +17,5 @@ else
 fi
 
 cd "$top"
-ruff check scripts plugins
-ruff format --check scripts plugins
+ruff check scripts plugins apps
+ruff format --check scripts plugins apps

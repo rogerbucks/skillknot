@@ -77,6 +77,13 @@ so you can install only the ones you want.
   time, a cap that warns when a session runs long or costly, and a reminder to hand off before
   stopping. **Claude Code only**
 
+### Apps
+
+- **Research board app** ([apps/research-board](apps/research-board/README.md)): a working app
+  for the research whiteboard standard, with the standard itself and the generator that draws the
+  whiteboard from it. A CI check fails when the app or the board falls out of step with the
+  standard. **Built for Claude artifacts**
+
 ### Tools for one app
 
 - **`obsidian-canvas`:** build and verify Obsidian canvas files that read as an argument, and work
