@@ -1,8 +1,0 @@
-{
-  "name": "gauntlet",
-  "description": "Improve one existing item against a stated bar, inside a spending cap",
-  "author": {
-    "name": "rogerbucks"
-  },
-  "license": "MPL-2.0"
-}

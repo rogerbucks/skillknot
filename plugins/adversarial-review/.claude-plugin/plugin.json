@@ -1,8 +1,5 @@
 {
   "name": "adversarial-review",
-  "description": "Hostile expert-panel review of one or more items against audiences, styles, standards and obligations, by region",
-  "author": {
-    "name": "rogerbucks"
-  },
-  "license": "MPL-2.0"
+  "description": "Two-tier privacy-gated adversarial reviewer for code, PRs, architecture, comms, and plans.",
+  "version": "2.0.0"
 }

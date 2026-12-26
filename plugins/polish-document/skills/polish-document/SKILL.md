@@ -96,8 +96,7 @@ most chat surfaces do not render Mermaid.
 ## Pass 5: hand off
 
 If the document is long enough that nobody will read it whole (about ten sections or more), or
-several audiences will read it, it needs a single source with derived versions. **That is the
-`document-bundle` skill's job.** Say so and stop.
+several audiences will read it, flag it for splitting into focused docs or a summary plus appendix.
 
 ## Where the result goes
 

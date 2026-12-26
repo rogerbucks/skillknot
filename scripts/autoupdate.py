@@ -37,7 +37,7 @@ STATE = Path.home() / ".local" / "state" / "skillknot"
 SHARE = Path.home() / ".local" / "share" / "skillknot"
 AGENT_FILE = Path.home() / "Library" / "LaunchAgents" / f"{LABEL}.plist"
 # Every plugin here with a hooks folder. scripts/test_autoupdate.py fails if one is missing.
-HOOK_PLUGINS = frozenset({"claude-code-guards", "claude-code-session-meter"})
+HOOK_PLUGINS = frozenset()
 
 
 def run(command, timeout=300):

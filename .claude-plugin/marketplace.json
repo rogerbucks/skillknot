@@ -1,120 +1,39 @@
 {
   "name": "skillknot",
-  "description": "Reusable skills for AI coding agents",
+  "description": "Lean cross-AI library of reusable skills (innovate, adversarial-review, handoff, ownership-map, taxonomy-review, polish-document).",
   "owner": {
-    "name": "rogerbucks",
-    "url": "https://github.com/rogerbucks"
+    "name": "rogerbucks"
   },
   "plugins": [
     {
       "name": "adversarial-review",
       "source": "./plugins/adversarial-review",
-      "description": "Hostile expert-panel review of one or more items against audiences, styles, standards and obligations, by region"
-    },
-    {
-      "name": "capability-ladder",
-      "source": "./plugins/capability-ladder",
-      "description": "When a task exposes a missing capability: check what exists, pick the cheapest fix, propose before installing"
-    },
-    {
-      "name": "chart-picker",
-      "source": "./plugins/chart-picker",
-      "description": "Pick the chart that answers the reader's question, keep it honest, and make it readable by everyone, including colour-blind readers"
-    },
-    {
-      "name": "claude-code-context-advisor",
-      "source": "./plugins/claude-code-context-advisor",
-      "description": "Read a Claude Code session's record and advise on context: big files read whole, repeat reads, heavy output, when to compact or start fresh, and when a subagent or cheaper model would do"
-    },
-    {
-      "name": "claude-code-guards",
-      "source": "./plugins/claude-code-guards",
-      "description": "Claude Code hooks that ask before pushes, destructive commands and connector sends, keep secrets out of reach, flag prompt injection, plus a hardened settings template"
-    },
-    {
-      "name": "claude-code-session-meter",
-      "source": "./plugins/claude-code-session-meter",
-      "description": "A Claude Code status line for branch, unpushed work, context, cost and time, plus a cap that warns when a session runs long or costly, and a handoff reminder"
-    },
-    {
-      "name": "context-budget",
-      "source": "./plugins/context-budget",
-      "description": "Measure an agent setup's always-loaded context and hook latency against budgets, and fix by relocating"
-    },
-    {
-      "name": "design-brief",
-      "source": "./plugins/design-brief",
-      "description": "Turn a vague request into a one-page design brief: audience, job, limits and a test of done, agreed before anything is built"
-    },
-    {
-      "name": "document-bundle",
-      "source": "./plugins/document-bundle",
-      "description": "Keep one source document and derive every audience version from it, so copies never drift"
-    },
-    {
-      "name": "gauntlet",
-      "source": "./plugins/gauntlet",
-      "description": "Improve one existing item against a stated bar, inside a spending cap"
+      "description": "Two-tier privacy-gated adversarial reviewer for code, PRs, architecture, comms, and plans."
     },
     {
       "name": "handoff",
       "source": "./plugins/handoff",
-      "description": "End a working session with nothing left only in the chat: sweep, persist, release, verify, report"
+      "description": "Sweep decisions, findings, and next steps from chat to disk before compacting or ending a session."
     },
     {
-      "name": "model-picker",
-      "source": "./plugins/model-picker",
-      "description": "Match each task to the cheapest AI model and effort level that can do it well, and say what that saves"
-    },
-    {
-      "name": "obsidian-canvas",
-      "source": "./plugins/obsidian-canvas",
-      "description": "Build, lay out and verify Obsidian canvas files that read as an argument, not a picture"
+      "name": "innovate",
+      "source": "./plugins/innovate",
+      "description": "Kill-a-Step, Reuse-First, and 3-lens reframe loop for non-trivial design problems."
     },
     {
       "name": "ownership-map",
       "source": "./plugins/ownership-map",
-      "description": "Trace who ultimately controls a company, what else they hold, and where interests align"
+      "description": "Trace ultimate corporate control, sister assets, and aligned interests from public sources."
     },
     {
       "name": "polish-document",
       "source": "./plugins/polish-document",
-      "description": "Turn a rough capture into a professional document: gaps first, then review, format and diagrams"
-    },
-    {
-      "name": "private-words",
-      "source": "./plugins/private-words",
-      "description": "Keep private words out of a repo, with the list held only where the user chooses"
-    },
-    {
-      "name": "read-only-researcher",
-      "source": "./plugins/read-only-researcher",
-      "description": "Research web questions and report sourced findings, without acting or sending anything"
-    },
-    {
-      "name": "research-board",
-      "source": "./plugins/research-board",
-      "description": "Run a research board where the records are the source of truth, every whiteboard is a generated view, and only a person's Confirm makes a finding official"
-    },
-    {
-      "name": "slide-storyline",
-      "source": "./plugins/slide-storyline",
-      "description": "Turn a topic, notes or data into a deck storyline: one headline claim per slide, evidence under it, built to survive a skim"
+      "description": "Turn rough notes into structured documents: gaps first, review, format, then diagrams."
     },
     {
       "name": "taxonomy-review",
       "source": "./plugins/taxonomy-review",
-      "description": "Review a folder or category structure and recommend merges and splits, without moving anything"
-    },
-    {
-      "name": "threat-model",
-      "source": "./plugins/threat-model",
-      "description": "A plain-English threat model for a feature, process, vendor or plan: what could go wrong, how likely, how bad, and the cheapest fixes first"
-    },
-    {
-      "name": "verdict-first",
-      "source": "./plugins/verdict-first",
-      "description": "A verdict-first, low-filler reply style for readers who skim, with a Claude Code output style"
+      "description": "Measure folder or tag structures and propose merges or splits without moving files unasked."
     }
   ]
 }
