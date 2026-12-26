@@ -1,8 +1,0 @@
-{
-  "name": "claude-code-guards",
-  "description": "Claude Code hooks that ask before pushes, destructive commands and connector sends, keep secrets out of reach, flag prompt injection, plus a hardened settings template",
-  "author": {
-    "name": "rogerbucks"
-  },
-  "license": "MPL-2.0"
-}

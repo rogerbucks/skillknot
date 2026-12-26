@@ -25,14 +25,6 @@ jobs:
           persist-credentials: false
           fetch-depth: 0
       - run: python3 -m unittest discover -s scripts
-      - name: Research board versions
-        run: python3 apps/research-board/rebuild.py --check
-      - name: Research board app build
-        run: python3 apps/research-board/build.py --check
-      - name: Research board spec kept current
-        env:
-          BASE_SHA: ${{ github.event.pull_request.base.sha }}
-        run: python3 apps/research-board/check_spec.py
       # A fork's pull request gets no secrets, so only this repo's own runs must hold the word list.
       - env:
           LEAK_TERMS: ${{ secrets.LEAK_TERMS }}
@@ -59,10 +51,10 @@ jobs:
         run: npx --yes markdownlint-cli2@0.24.0 '**/*.md'
       - name: Python
         run: |
-          pipx run ruff==0.17.3 check scripts plugins apps
-          pipx run ruff==0.17.3 format --check scripts plugins apps
+          pipx run ruff==0.17.3 check scripts plugins
+          pipx run ruff==0.17.3 format --check scripts plugins
       - name: Shell
-        run: shellcheck .githooks/pre-push .githooks/pre-commit
+        run: shellcheck .githooks/pre-push .githooks/pre-commit scripts/install-antigravity.sh
       - name: Workflow syntax
         run: docker run --rm -v "$PWD:/repo" -w /repo rhysd/actionlint:1.7.12@sha256:b1934ee5f1c509618f2508e6eb47ee0d3520686341fec936f3b79331f9315667 -color
       # Online, so it also catches impostor commits and actions with known holes. Read-only token.

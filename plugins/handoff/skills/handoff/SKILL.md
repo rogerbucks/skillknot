@@ -120,4 +120,11 @@ Lead with what the user reads first:
 **Never claim more than was done.** If a step was skipped, say so. The user will trust this
 report when they come back and cannot remember.
 
+## Compaction order
+
+When a conversation gets long in Antigravity or any multi-agent harness, run **`handoff` first**
+and **compact (`/compact`) second**. Compaction shrinks chat memory, which can drop nuance from
+earlier turns; `handoff` writes decisions, open questions, and next steps to durable files on disk
+first so compaction stays lossless.
+
 Sources: [references/sources.md](references/sources.md).

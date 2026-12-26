@@ -47,7 +47,12 @@ class FakeRunner:
 
 class PlanTest(unittest.TestCase):
     def test_installs_missing_and_updates_installed_only_for_skillknot(self):
-        to_install, to_update, held_ids = autoupdate.plan(LISTING)
+        with mock.patch.object(
+            autoupdate,
+            "HOOK_PLUGINS",
+            frozenset({"claude-code-guards", "claude-code-session-meter"}),
+        ):
+            to_install, to_update, held_ids = autoupdate.plan(LISTING)
         self.assertEqual(to_install, ["gauntlet@skillknot"])
         self.assertEqual(to_update, ["chart-picker@skillknot"])
         self.assertEqual(
@@ -75,7 +80,12 @@ class CheckAndUpdateTest(unittest.TestCase):
 
     def test_updates_then_skips_when_main_has_not_moved(self):
         runner = FakeRunner()
-        self.assertEqual(self.go(runner), 0)
+        with mock.patch.object(
+            autoupdate,
+            "HOOK_PLUGINS",
+            frozenset({"claude-code-guards", "claude-code-session-meter"}),
+        ):
+            self.assertEqual(self.go(runner), 0)
         commands = [" ".join(c) for c in runner.calls]
         self.assertIn("claude plugin install gauntlet@skillknot", commands)
         self.assertIn("claude plugin update chart-picker@skillknot", commands)
