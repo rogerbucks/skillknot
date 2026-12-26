@@ -32,8 +32,9 @@ Keep personal voice samples, house standards, and default folder paths outside t
 ./scripts/install-antigravity.sh
 ```
 
-Copies each skill under `plugins/*/skills/*` into `~/.gemini/config/skills/<name>/` while
-preserving existing user-local overlay files inside those folders.
+Copies each skill under `plugins/*/skills/*` (`SKILL.md` and any files under `references/`) into
+`~/.gemini/config/skills/<name>/`. Existing files are skipped by default; pass `--force` to
+overwrite them. Nothing under `~/.config/skillknot/` is modified.
 
 ## Checks
 

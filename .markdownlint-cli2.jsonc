@@ -7,5 +7,5 @@
     "MD036": false
   },
   // Test fixtures copy real notes (an Obsidian vault), so they keep their own shape.
-  "ignores": ["node_modules", "apps/research-board/tests/fixtures/**"]
+  "ignores": ["node_modules"]
 }

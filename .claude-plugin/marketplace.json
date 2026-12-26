@@ -2,7 +2,8 @@
   "name": "skillknot",
   "description": "Lean cross-AI library of reusable skills (innovate, adversarial-review, handoff, ownership-map, taxonomy-review, polish-document).",
   "owner": {
-    "name": "rogerbucks"
+    "name": "rogerbucks",
+    "url": "https://github.com/rogerbucks"
   },
   "plugins": [
     {
