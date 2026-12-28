@@ -1,6 +1,6 @@
 ---
 name: handoff
-description: Use when the user is finishing, wrapping up or closing a working session, asks whether it is safe to stop, or before a long gap in the work. Sweeps the conversation for decisions, findings, next steps and open questions still only in chat, writes them where they belong, releases anything held, cleans up test files, and reports what the next session should pick up.
+description: Use when the user is finishing, wrapping up or closing a working session, asks whether it is safe to stop, or before a long gap in the work. Sweeps the conversation for decisions, findings, next steps and open questions still only in chat, writes them where they belong, releases anything held, cleans up test files, reports what the next session should pick up, checks for open threads or unsaved changes/commits, and asks the user how to close out.
 license: MPL-2.0
 compatibility: Works with any agent that can read and write the user's files or notes. Needs no scripts. Reads an optional personal file for where things are kept.
 ---
@@ -17,7 +17,7 @@ and any checker to run. Without them, ask the user once where tasks and decision
 offer a sensible default: a `decisions/` and a `tasks/` folder in the project.
 
 ```text
-0 Scope -> 1 Sweep -> 2 Filter -> 3 Mark the source -> 4 Release -> 5 Clean up -> 6 Verify -> 7 Report
+0 Scope -> 1 Sweep -> 2 Filter -> 3 Mark the source -> 4 Release -> 5 Clean up -> 6 Verify -> 7 Report -> 8 Close out
 ```
 
 ## 0. Name the scope, and stay inside it
@@ -119,6 +119,27 @@ Lead with what the user reads first:
 
 **Never claim more than was done.** If a step was skipped, say so. The user will trust this
 report when they come back and cannot remember.
+
+## 8. Check close-out state and ask direction
+
+Before ending the session, check for anything still open or unsaved inside the scope:
+
+- **Version control:** uncommitted edits, untracked files, stashes, unpushed commits, or open
+  branches and pull requests
+- **Open threads and drafts:** active sub-threads, unsaved notes, partial drafts, or pending
+  saves in other tools
+
+Report what still needs to be saved or closed out, then **ask the user which direction they
+want to take** using these four choices:
+
+1. **Save** — commit, push, or save the pending changes now
+2. **Further work** — keep the thread open and continue working
+3. **Log an additional action** — record a follow-up task to deal with later
+4. **Other** — let the user specify another direction
+
+**Never list "Discard" as an option.** Discarding work is rarely what the user wants and should
+never be suggested as a default choice. If the user genuinely wants to discard something,
+**Other** lets them say so explicitly.
 
 ## Compaction order
 
