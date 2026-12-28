@@ -12,8 +12,9 @@ on the `v1-claude-archive` Git tag.
   a local OpenAI-compatible model and cloud-safe Tier 2 items to an isolated strong subagent. Covers
   code/PR/architecture, email/comms (using an optional `~/.config/skillknot/voice.md` overlay), and
   strategic plans.
-- `handoff` — Sweeps decisions, findings, open questions, and next steps from chat to disk before
-  closing a session or running compaction (`handoff` first, then compact second).
+- `handoff` — Sweeps decisions, findings, open questions, and next steps from chat to disk, syncs
+  docs for consistency, verifies, reports, checks close-out state, and confirms before committing,
+  pushing, or updating any linked GitHub Project (`handoff` first, then compact second).
 - `ownership-map` — Climbs corporate registries to ultimate control, maps sister assets, and
   separates aligned interest from proven coordination.
 - `taxonomy-review` — Measures folder, category, or tag balance and proposes merges or splits
