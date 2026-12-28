@@ -13,9 +13,8 @@ on the `v1-claude-archive` Git tag.
   code/PR/architecture, email/comms (using an optional `~/.config/skillknot/voice.md` overlay), and
   strategic plans.
 - `handoff` — Sweeps decisions, findings, open questions, and next steps from chat to disk, syncs
-  docs for consistency, verifies, auto-commits and pushes in-scope work to GitHub (updating any
-  linked GitHub Project), and reports before closing a session or compacting (`handoff` first,
-  then compact second).
+  docs for consistency, verifies, reports, checks close-out state, and confirms before committing,
+  pushing, or updating any linked GitHub Project (`handoff` first, then compact second).
 - `ownership-map` — Climbs corporate registries to ultimate control, maps sister assets, and
   separates aligned interest from proven coordination.
 - `taxonomy-review` — Measures folder, category, or tag balance and proposes merges or splits

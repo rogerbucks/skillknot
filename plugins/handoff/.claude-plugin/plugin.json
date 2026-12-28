@@ -1,6 +1,6 @@
 {
   "name": "handoff",
-  "description": "End a working session with nothing left only in the chat: sweep, sync docs, verify, commit/push & update linked GitHub project, report",
+  "description": "End a working session with nothing left only in the chat: sweep, sync docs, verify, report, and confirm before committing/pushing",
   "author": {
     "name": "rogerbucks"
   },

@@ -1,8 +1,8 @@
 ---
 name: handoff
-description: Use when the user is finishing, wrapping up or closing a working session, asks whether it is safe to stop, or before a long gap in the work. Sweeps the conversation for decisions, findings, next steps and open questions still only in chat, writes them where they belong, releases anything held, cleans up test files, updates docs for consistency, verifies the build, auto-commits and pushes outstanding in-scope changes to GitHub (updating any linked GitHub Project items), and reports what the next session should pick up.
+description: Use when the user is finishing, wrapping up or closing a working session, asks whether it is safe to stop, or before a long gap in the work. Sweeps the conversation for decisions, findings, next steps and open questions still only in chat, writes them where they belong, releases anything held, cleans up test files, updates docs for consistency, verifies the build, reports what the next session should pick up, checks close-out state, and confirms before committing, pushing, or updating linked GitHub Project items.
 license: MPL-2.0
-compatibility: Works with any agent that can read and write the user's files or notes. Needs no scripts. Reads an optional personal file for where things are kept.
+compatibility: Core workflow works with any agent that can read and write the user's files or notes; needs no scripts. Optional commit, push, PR, and GitHub Project updates require git, the gh CLI, remote credentials, and GitHub Project write access. Reads an optional personal overlay at ~/.config/skillknot/handoff.md.
 ---
 
 # handoff: end a session with nothing left only in the chat
@@ -17,7 +17,7 @@ and any checker to run. Without them, ask the user once where tasks and decision
 offer a sensible default: a `decisions/` and a `tasks/` folder in the project.
 
 ```text
-0 Scope -> 1 Sweep -> 2 Filter -> 3 Mark -> 4 Release -> 5 Clean up -> 6 Sync docs -> 7 Verify -> 8 Commit, push & sync project -> 9 Report & close out
+0 Scope -> 1 Sweep -> 2 Filter -> 3 Mark -> 4 Release -> 5 Clean up -> 6 Sync docs -> 7 Verify -> 8 Report -> 9 Confirm & close out
 ```
 
 ## 0. Name the scope, and stay inside it
@@ -116,32 +116,15 @@ session is false comfort.
 - **If something is genuinely broken, fix it before you finish,** unless another session owns
   it. Then record that it is in flight and whose it is, and say the red light is not yours
 
-## 8. Commit, push and update linked GitHub project
-
-Do not leave verified in-scope work stranded in the working tree:
-
-- **Auto-commit outstanding in-scope changes** (code, docs, decisions, and tasks) using the
-  repository's commit rules (branch workflow, commit message style, sign-off or noreply address).
-  Leave unrelated or out-of-scope changes untouched and note them in the report. Never commit
-  secrets, local scratch files, or generated junk
-- **Push to the remote repository** (and open or update a pull request when the repository works
-  through PRs or protects its default branch). Never force-push or bypass failing checks or guards
-- **Update any linked GitHub Project, issues, or PRs:** move completed items to **Done**, link
-  the commit or PR, and add or update any follow-up items created in step 1
-- **If a commit, push, PR, or project update is blocked** (failing check, merge conflict, missing
-  auth, or guard refusal), stop on that action, report the exact blocker, and do not work around it
-
-## 9. Report honestly and close out
+## 8. Report honestly
 
 Lead with what the user reads first:
 
 - **The scope**, in one line
-- **What was committed, pushed, and updated** (commit hashes, branch or PR link, docs updated,
-  and linked GitHub Project items moved to Done)
 - **The next tasks, as a bullet list, one task per bullet, identifier first,** each with what
   finishing it would unblock. Say plainly when a task unblocks nothing. **Never shorten an
   identifier,** because a shortened one cannot be searched for
-- **What you wrote, and where,** as links
+- **What you wrote and updated** (decisions, tasks, and docs), as links
 - **What you deliberately left,** named as choices. Say they are written down and undecided,
   not about to be lost
 - **What is waiting on someone else,** with dates
@@ -150,13 +133,34 @@ Lead with what the user reads first:
 **Never claim more than was done.** If a step was skipped or blocked, say so. The user will trust
 this report when they come back and cannot remember.
 
-Finally, check for any remaining **open threads, unsaved notes, partial drafts, or blocked
-actions** outside what was just pushed. If anything still needs a decision, ask the user which
-direction they want to take:
+## 9. Check close-out state and confirm before saving or pushing
 
-1. **Further work** — keep the thread open and continue working
-2. **Log an additional action** — record a follow-up task to deal with later
-3. **Other** — let the user specify another direction
+Before ending the session, inspect everything still open or unsaved inside the scope:
+
+- **Version control:** exact uncommitted edits, untracked files inside scope, stashes, unpushed
+  commits, target branch/remote, and open pull requests. Verify that no secrets, scratch files,
+  or out-of-scope changes are included
+- **Linked tracker / GitHub Project:** any linked issues, PRs, or GitHub Project items ready to
+  move to **Done** or needing follow-up items
+- **Open threads and drafts:** active sub-threads, unsaved notes, partial drafts, or pending
+  saves in other tools
+
+**Never commit, push, open/update a PR, or modify a remote GitHub Project without explicit
+confirmation** (unless the user's personal overlay at `~/.config/skillknot/handoff.md` explicitly
+opts into unattended save/push for their own workflow).
+
+List what would be committed, pushed, or updated, then **ask the user which direction they want
+to take** using these four choices:
+
+1. **Save** — commit in-scope changes (following the repo's branch, commit, and sign-off rules),
+   push to the remote / open or update a PR, and update any linked GitHub Project items
+2. **Further work** — keep the thread open and continue working
+3. **Log an additional action** — record a follow-up task to deal with later
+4. **Other** — let the user specify another direction
+
+If the user chooses **Save** (or opted in via their personal overlay) and a commit, push, PR, or
+project update is blocked (failing check, merge conflict, missing auth/scope, or guard refusal),
+**stop on that action, report the exact blocker, and never force-push or bypass guards.**
 
 **Never list "Discard" as an option.** Discarding work is rarely what the user wants and should
 never be suggested as a default choice. If the user genuinely wants to discard something,
