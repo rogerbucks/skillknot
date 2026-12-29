@@ -50,6 +50,12 @@ for skill_dir in "${REPO_ROOT}"/plugins/*/skills/*; do
       copy_file "${ref_file}" "${dest}/references/${rel}"
     done < <(find "${skill_dir}/references" -type f -print0 | sort -z)
   fi
+  if [ -d "${skill_dir}/scripts" ]; then
+    while IFS= read -r -d '' script_file; do
+      rel="${script_file#"${skill_dir}/scripts/"}"
+      copy_file "${script_file}" "${dest}/scripts/${rel}"
+    done < <(find "${skill_dir}/scripts" -type f -print0 | sort -z)
+  fi
   echo "Processed: ${skill_name} -> ${dest}"
 done
 
