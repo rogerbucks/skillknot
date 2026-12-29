@@ -1,6 +1,7 @@
 {
   "name": "taxonomy-review",
   "description": "Review a folder or category structure and recommend merges and splits, without moving anything",
+  "version": "1.0.0",
   "author": {
     "name": "rogerbucks"
   },

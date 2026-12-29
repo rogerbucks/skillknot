@@ -109,6 +109,56 @@ class DocSynthPipelineTests(unittest.TestCase):
         self.assertEqual(manifest["counts"]["blocked_privacy"], 2)
         self.assertEqual(manifest["counts"]["blocked_hidden_chars"], 1)
 
+    def test_preflight_blocks_cf_hidden_chars_and_allows_zwj_emoji(self):
+        (self.in_dir / "clean.md").write_text(
+            "Plain readable note.\n", encoding="utf-8"
+        )
+        (self.in_dir / "emoji.md").write_text(
+            "Family: \U0001f468\u200d\U0001f469\u200d\U0001f467\n",
+            encoding="utf-8",
+        )
+
+        rc_clean = doc_synth.main(
+            [
+                "preflight",
+                "--input",
+                str(self.in_dir),
+                "--out-dir",
+                str(self.out_dir),
+                "--quiet",
+            ]
+        )
+        self.assertEqual(rc_clean, 0)
+        clean_manifest = json.loads(
+            (self.out_dir / "manifest.json").read_text(encoding="utf-8")
+        )
+        self.assertEqual(clean_manifest["counts"]["ready_docs"], 2)
+        self.assertEqual(clean_manifest["counts"]["blocked_hidden_chars"], 0)
+
+        (self.in_dir / "zwsp.md").write_text("Hi\u200bthere\n", encoding="utf-8")
+        (self.in_dir / "rlo.md").write_text("Normal\u202eText\n", encoding="utf-8")
+
+        rc_blocked = doc_synth.main(
+            [
+                "preflight",
+                "--input",
+                str(self.in_dir),
+                "--out-dir",
+                str(self.out_dir),
+                "--quiet",
+            ]
+        )
+        self.assertEqual(rc_blocked, 2)
+        blocked_manifest = json.loads(
+            (self.out_dir / "manifest.json").read_text(encoding="utf-8")
+        )
+        self.assertEqual(blocked_manifest["counts"]["ready_docs"], 2)
+        self.assertEqual(blocked_manifest["counts"]["blocked_hidden_chars"], 2)
+        blocked_files = {
+            item["file"] for item in blocked_manifest["blocked_hidden_chars"]
+        }
+        self.assertEqual(blocked_files, {"zwsp.md", "rlo.md"})
+
     def test_wave_record_verify_and_low_trust_render(self):
         (self.in_dir / "a.md").write_text(
             "Claim A: Solar lowers daytime cost.\n", encoding="utf-8"

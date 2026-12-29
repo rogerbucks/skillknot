@@ -1,6 +1,7 @@
 {
   "name": "ownership-map",
   "description": "Trace who ultimately controls a company, what else they hold, and where interests align",
+  "version": "1.0.0",
   "author": {
     "name": "rogerbucks"
   },
