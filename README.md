@@ -1,6 +1,6 @@
 # SkillKnot (v2)
 
-SkillKnot is a lean, vendor-neutral collection of **6 reusable skills** in the
+SkillKnot is a lean, vendor-neutral collection of **7 reusable skills** in the
 [Agent Skills format](https://agentskills.io/specification). Earlier v1 skills and apps are preserved
 on the `v1-claude-archive` Git tag.
 
@@ -21,6 +21,8 @@ on the `v1-claude-archive` Git tag.
   without moving files unasked.
 - `polish-document` — Turns rough captures into clear documents across five ordered passes: gaps,
   review, formatting, diagrams, and hand-off.
+- `document-synthesis` — Privacy-gated, resumable multi-document synthesis with deterministic
+  preflight, citation checks, low-trust source landing, and an Antigravity `run_workflow` adapter.
 
 ## Personal overlays (never committed)
 
@@ -33,7 +35,7 @@ Keep personal voice samples, house standards, and default folder paths outside t
 ./scripts/install-antigravity.sh
 ```
 
-Copies each skill under `plugins/*/skills/*` (`SKILL.md` and any files under `references/`) into
+Copies each skill under `plugins/*/skills/*` (`SKILL.md`, `references/`, and `scripts/`) into
 `~/.gemini/config/skills/<name>/`. Existing files are skipped by default; pass `--force` to
 overwrite them. Nothing under `~/.config/skillknot/` is modified.
 
