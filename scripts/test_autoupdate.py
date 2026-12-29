@@ -9,17 +9,17 @@ import autoupdate
 SHA = "a" * 40
 LISTING = {
     "installed": [
-        {"id": "chart-picker@skillknot"},
+        {"id": "handoff@skillknot"},
         {"id": "other@elsewhere"},
-        {"id": "claude-code-guards@skillknot"},
+        {"id": "polish-document@skillknot"},
     ],
     "available": [
-        {"pluginId": "chart-picker@skillknot", "marketplaceName": "skillknot"},
-        {"pluginId": "gauntlet@skillknot", "marketplaceName": "skillknot"},
+        {"pluginId": "handoff@skillknot", "marketplaceName": "skillknot"},
+        {"pluginId": "innovate@skillknot", "marketplaceName": "skillknot"},
         {"pluginId": "stranger@elsewhere", "marketplaceName": "elsewhere"},
-        {"pluginId": "claude-code-guards@skillknot", "marketplaceName": "skillknot"},
+        {"pluginId": "polish-document@skillknot", "marketplaceName": "skillknot"},
         {
-            "pluginId": "claude-code-session-meter@skillknot",
+            "pluginId": "taxonomy-review@skillknot",
             "marketplaceName": "skillknot",
         },
     ],
@@ -47,17 +47,18 @@ class FakeRunner:
 
 class PlanTest(unittest.TestCase):
     def test_installs_missing_and_updates_installed_only_for_skillknot(self):
+        # Patch HOOK_PLUGINS to simulate held hook plugins since v2 ships none.
         with mock.patch.object(
             autoupdate,
             "HOOK_PLUGINS",
-            frozenset({"claude-code-guards", "claude-code-session-meter"}),
+            frozenset({"polish-document", "taxonomy-review"}),
         ):
             to_install, to_update, held_ids = autoupdate.plan(LISTING)
-        self.assertEqual(to_install, ["gauntlet@skillknot"])
-        self.assertEqual(to_update, ["chart-picker@skillknot"])
+        self.assertEqual(to_install, ["innovate@skillknot"])
+        self.assertEqual(to_update, ["handoff@skillknot"])
         self.assertEqual(
             held_ids,
-            ["claude-code-guards@skillknot", "claude-code-session-meter@skillknot"],
+            ["polish-document@skillknot", "taxonomy-review@skillknot"],
         )
 
     def test_hook_plugins_lists_every_plugin_with_hooks(self):
@@ -83,15 +84,15 @@ class CheckAndUpdateTest(unittest.TestCase):
         with mock.patch.object(
             autoupdate,
             "HOOK_PLUGINS",
-            frozenset({"claude-code-guards", "claude-code-session-meter"}),
+            frozenset({"polish-document", "taxonomy-review"}),
         ):
             self.assertEqual(self.go(runner), 0)
         commands = [" ".join(c) for c in runner.calls]
-        self.assertIn("claude plugin install gauntlet@skillknot", commands)
-        self.assertIn("claude plugin update chart-picker@skillknot", commands)
+        self.assertIn("claude plugin install innovate@skillknot", commands)
+        self.assertIn("claude plugin update handoff@skillknot", commands)
         self.assertFalse(any("elsewhere" in c for c in commands))
-        self.assertFalse(any("claude-code-guards" in c for c in commands))
-        self.assertFalse(any("session-meter" in c for c in commands))
+        self.assertFalse(any("polish-document" in c for c in commands))
+        self.assertFalse(any("taxonomy-review" in c for c in commands))
         again = FakeRunner()
         self.assertEqual(self.go(again), 0)
         self.assertEqual(len(again.calls), 1)
@@ -116,12 +117,10 @@ class CheckAndUpdateTest(unittest.TestCase):
         self.assertFalse((Path(self.tmp.name) / "last-commit").exists())
 
     def test_one_failed_plugin_does_not_stop_the_rest(self):
-        runner = FakeRunner(fail=["install gauntlet"])
+        runner = FakeRunner(fail=["install innovate"])
         self.assertEqual(self.go(runner), 0)
-        self.assertTrue(any("gauntlet@skillknot failed" in line for line in self.log))
-        self.assertIn(
-            ["claude", "plugin", "update", "chart-picker@skillknot"], runner.calls
-        )
+        self.assertTrue(any("innovate@skillknot failed" in line for line in self.log))
+        self.assertIn(["claude", "plugin", "update", "handoff@skillknot"], runner.calls)
 
     def test_adds_marketplace_when_missing(self):
         runner = FakeRunner()
