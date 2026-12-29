@@ -38,6 +38,7 @@ POWER_FOLDERS = (
     ".lsp.json",
 )
 LINK = re.compile(r"\]\((?!https?://|#|mailto:)([^)#\s]+)")
+FENCE = re.compile(r"^\s{0,3}(`{3,}|~{3,})")
 
 HOME_PATH = re.compile(r"(/(?:Users|home)/[A-Za-z]|[A-Za-z]:\\Users\\)")
 EMAIL = re.compile(r"[A-Za-z0-9._%+-]+@[A-Za-z0-9-]+(?:\.[A-Za-z0-9-]+)*\.[A-Za-z]{2,}")
@@ -168,6 +169,41 @@ def frontmatter(text):
     return fields
 
 
+def strip_fenced_code(text):
+    """Removes fenced code blocks so example links are not checked as real links."""
+    kept = []
+    fence_char = None
+    fence_len = 0
+    for line in text.splitlines():
+        match = FENCE.match(line)
+        if fence_char is None:
+            if match:
+                fence_char = match.group(1)[0]
+                fence_len = len(match.group(1))
+                continue
+            kept.append(line)
+        elif (
+            match
+            and match.group(1)[0] == fence_char
+            and len(match.group(1)) >= fence_len
+            and not line[match.end() :].strip()
+        ):
+            fence_char = None
+            fence_len = 0
+    return "\n".join(kept)
+
+
+def check_links(path, root=None):
+    """Validates relative Markdown links in path, ignoring external URLs, anchors, and code fences."""
+    where = path.relative_to(root).as_posix() if root else str(path)
+    text = strip_fenced_code(path.read_text(encoding="utf-8"))
+    findings = []
+    for target in LINK.findall(text):
+        if not (path.parent / target).exists():
+            findings.append(f"{where}: broken link to {target}")
+    return findings
+
+
 def check_skill(path):
     where = str(path)
     text = path.read_text(encoding="utf-8")
@@ -195,9 +231,7 @@ def check_skill(path):
         )
     if len(text.splitlines()) >= MAX_SKILL_LINES:
         findings.append(f"{where}: {MAX_SKILL_LINES} lines or more")
-    for target in LINK.findall(text):
-        if not (path.parent / target).exists():
-            findings.append(f"{where}: broken link to {target}")
+    findings += check_links(path)
     return findings
 
 
@@ -259,6 +293,14 @@ def check_format(root):
             findings += check_skill(skill)
             if f"`{skill.parent.name}`" not in readme_text:
                 findings.append(f"README: {skill.parent.name} is not listed")
+    docs_dir = root / "docs"
+    if docs_dir.is_dir():
+        for doc in sorted(docs_dir.glob("*.md")):
+            findings += check_links(doc, root)
+    plugins_dir = root / "plugins"
+    if plugins_dir.is_dir():
+        for ref in sorted(plugins_dir.glob("**/references/*.md")):
+            findings += check_links(ref, root)
     return findings
 
 

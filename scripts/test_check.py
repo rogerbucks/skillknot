@@ -201,6 +201,91 @@ class SkillTests(unittest.TestCase):
         self.assertTrue(check.check_format(self.root))
 
 
+class LinkCheckTests(unittest.TestCase):
+    def setUp(self):
+        self.tmp = tempfile.TemporaryDirectory()
+        self.root = Path(self.tmp.name)
+        make_repo(self.root)
+
+    def tearDown(self):
+        self.tmp.cleanup()
+
+    def test_broken_link_in_docs_fails(self):
+        write(self.root, "docs/GUIDE.md", "See [missing](missing.md).\n")
+        findings = check.check_format(self.root)
+        self.assertEqual(findings, ["docs/GUIDE.md: broken link to missing.md"])
+
+    def test_valid_link_with_fragment_in_docs_passes(self):
+        write(
+            self.root,
+            "docs/GUIDE.md",
+            "See [README](../README.md#skills) and [other](other.md#top).\n",
+        )
+        write(self.root, "docs/other.md", "# Other\n")
+        self.assertEqual(check.check_format(self.root), [])
+
+    def test_broken_link_in_reference_fails(self):
+        write(
+            self.root,
+            "plugins/demo/skills/demo/references/briefs.md",
+            "See [gone](gone.md).\n",
+        )
+        findings = check.check_format(self.root)
+        self.assertEqual(
+            findings,
+            ["plugins/demo/skills/demo/references/briefs.md: broken link to gone.md"],
+        )
+
+    def test_valid_link_in_reference_passes(self):
+        write(
+            self.root,
+            "plugins/demo/skills/demo/references/extra.md",
+            "Extra.\n",
+        )
+        write(
+            self.root,
+            "plugins/demo/skills/demo/references/briefs.md",
+            "See [extra](extra.md#details) and [skill](../SKILL.md).\n",
+        )
+        self.assertEqual(check.check_format(self.root), [])
+
+    def test_external_and_anchor_links_pass(self):
+        text = (
+            "Links: [web](https://example.com), [http](http://example.com), "
+            "[mail](mailto:a@example.com), [anchor](#section).\n"
+        )
+        write(self.root, "docs/GUIDE.md", text)
+        write(self.root, "plugins/demo/skills/demo/references/briefs.md", text)
+        self.assertEqual(check.check_format(self.root), [])
+
+    def test_fenced_code_block_links_are_ignored(self):
+        write(
+            self.root,
+            "docs/GUIDE.md",
+            "```markdown\n"
+            "[example](not-a-file.md)\n"
+            "```\n\n"
+            "~~~markdown\n"
+            "[other-example](also-missing.md)\n"
+            "~~~\n\n"
+            "````markdown\n"
+            "```\n"
+            "[nested](still-example.md)\n"
+            "```\n"
+            "````\n\n"
+            "See [real-broken](real-broken.md).\n",
+        )
+        findings = check.check_format(self.root)
+        self.assertEqual(findings, ["docs/GUIDE.md: broken link to real-broken.md"])
+
+    def test_fenced_code_block_link_in_skill_is_ignored(self):
+        make_repo(
+            self.root,
+            GOOD_SKILL + "\n```markdown\n[example](missing.md)\n```\n",
+        )
+        self.assertEqual(check.check_format(self.root), [])
+
+
 class SkillRuleTests(unittest.TestCase):
     def setUp(self):
         self.tmp = tempfile.TemporaryDirectory()
