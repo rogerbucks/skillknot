@@ -1,0 +1,186 @@
+name: Close merged issues
+
+# Closes open same-repo issues linked as closing references on merged pull requests to main.
+# auto-merge.yml runs with GITHUB_TOKEN, which suppresses GitHub's native close-on-merge
+# automation for bot-merged pull requests.
+on:
+  schedule:
+    - cron: '*/15 * * * *'
+  workflow_dispatch:
+
+permissions: {}
+
+concurrency:
+  group: close-merged-issues
+  cancel-in-progress: false
+
+jobs:
+  sweep:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    permissions:
+      issues: write
+      pull-requests: read
+    steps:
+      - name: Close open issues linked to merged PRs
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+        run: |
+          python3 - <<'EOF'
+          import json
+          import os
+          import subprocess
+          import sys
+
+          QUERY = """
+          query($owner: String!, $name: String!) {
+            repository(owner: $owner, name: $name) {
+              pullRequests(
+                states: MERGED
+                baseRefName: "main"
+                orderBy: { field: UPDATED_AT, direction: DESC }
+                first: 30
+              ) {
+                nodes {
+                  number
+                  mergedAt
+                  closingIssuesReferences(first: 20) {
+                    nodes {
+                      number
+                      state
+                      repository {
+                        nameWithOwner
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          }
+          """
+
+
+          def is_int(value):
+              return isinstance(value, int) and not isinstance(value, bool)
+
+
+          def run_gh(args):
+              return subprocess.run(
+                  ["gh", *args],
+                  check=True,
+                  text=True,
+                  capture_output=True,
+              )
+
+
+          def main():
+              repo = os.environ["REPO"]
+              owner, name = repo.split("/", 1)
+              repo_lower = repo.lower()
+
+              try:
+                  result = run_gh(
+                      [
+                          "api",
+                          "graphql",
+                          "-f",
+                          f"query={QUERY}",
+                          "-f",
+                          f"owner={owner}",
+                          "-f",
+                          f"name={name}",
+                      ]
+                  )
+                  payload = json.loads(result.stdout)
+              except (subprocess.CalledProcessError, json.JSONDecodeError) as exc:
+                  detail = getattr(exc, "stderr", "") or str(exc)
+                  print(
+                      f"::error::Failed to query merged pull requests: {detail.strip()}"
+                  )
+                  return 1
+
+              if payload.get("errors"):
+                  print(
+                      f"::error::GraphQL returned errors: {json.dumps(payload['errors'])}"
+                  )
+                  return 1
+
+              prs = (
+                  ((payload.get("data") or {}).get("repository") or {})
+                  .get("pullRequests", {})
+                  .get("nodes")
+                  or []
+              )
+
+              pending = {}
+              for pr in prs:
+                  if not pr:
+                      continue
+                  pr_num = pr.get("number")
+                  if not is_int(pr_num):
+                      continue
+                  merged_at = pr.get("mergedAt") or ""
+                  issues = (pr.get("closingIssuesReferences") or {}).get("nodes") or []
+                  for issue in issues:
+                      if not issue or issue.get("state") != "OPEN":
+                          continue
+                      issue_repo = (
+                          (issue.get("repository") or {}).get("nameWithOwner") or ""
+                      ).lower()
+                      if issue_repo != repo_lower:
+                          continue
+                      issue_num = issue.get("number")
+                      if not is_int(issue_num):
+                          continue
+                      if issue_num not in pending or merged_at > pending[issue_num][1]:
+                          pending[issue_num] = (pr_num, merged_at)
+
+              checked = sum(1 for pr in prs if pr)
+              if not pending:
+                  print(
+                      f"Checked {checked} recently merged PRs on main; "
+                      "no open closing issues found."
+                  )
+                  return 0
+
+              failed = False
+              for issue_num in sorted(pending):
+                  pr_num, _ = pending[issue_num]
+                  try:
+                      run_gh(
+                          [
+                              "api",
+                              "-X",
+                              "POST",
+                              f"repos/{repo}/issues/{issue_num}/comments",
+                              "-f",
+                              f"body=Completed and merged in PR #{pr_num}.",
+                          ]
+                      )
+                      run_gh(
+                          [
+                              "api",
+                              "-X",
+                              "PATCH",
+                              f"repos/{repo}/issues/{issue_num}",
+                              "-f",
+                              "state=closed",
+                              "-f",
+                              "state_reason=completed",
+                          ]
+                      )
+                      print(f"Closed issue #{issue_num} (merged in PR #{pr_num}).")
+                  except subprocess.CalledProcessError as exc:
+                      failed = True
+                      detail = (exc.stderr or exc.stdout or str(exc)).strip()
+                      print(
+                          f"::warning::Failed to close issue #{issue_num} "
+                          f"(PR #{pr_num}): {detail}"
+                      )
+
+              return 1 if failed else 0
+
+
+          sys.exit(main())
+          EOF
