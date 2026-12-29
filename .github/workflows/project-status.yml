@@ -1,0 +1,530 @@
+name: Project status sync
+
+# Keeps the linked GitHub Project's Status column in sync when an issue is worked on or closed:
+# - Adds the issue to the open linked Project (if not already present) and updates Status from
+#   trigger labels (`assessing` -> "Assessing" with fallback "In Progress", `awaiting-feedback` ->
+#   "Awaiting Feedback", `in-progress` -> "In Progress"), then immediately removes the trigger
+#   labels once the Status update succeeds (keeps them as fallback if the board lacks the option
+#   or `PROJECT_TOKEN` is missing).
+# - Auto-promotes linked issues to "In Progress" (and clears trigger labels) when a PR referencing
+#   `Closes/Fixes/Resolves/Part of #N` opens, reopens, is edited, or becomes ready for review.
+# - Removes leftover trigger labels and sets Status to "Done" when an issue is closed.
+# - On a 15-minute schedule (or manual dispatch), sweeps recently merged PRs on `main` to catch
+#   bot-token merges (which suppress GitHub's automatic closing keywords and downstream PR events):
+#   posts a completion comment, removes leftover trigger labels, closes still-open closing issues,
+#   and sets linked Project v2 Status to "Done" when `PROJECT_TOKEN` is configured.
+#
+# Uses repo secret `PROJECT_TOKEN` (a PAT with `project` scope, because GitHub's default `GITHUB_TOKEN`
+# cannot edit user-owned Projects v2). If `PROJECT_TOKEN` is not configured yet, logs a notice and exits 0.
+on:
+  issues:
+    types: [labeled, closed]
+  pull_request:
+    types: [opened, reopened, edited, ready_for_review]
+  schedule:
+    - cron: '*/15 * * * *'
+  workflow_dispatch:
+
+permissions: {}
+
+concurrency:
+  group: project-status-${{ github.event.issue.number || github.event.pull_request.number || 'sweep' }}
+  cancel-in-progress: false
+
+jobs:
+  sync:
+    if: >-
+      github.event_name == 'issues' ||
+      (github.event_name == 'pull_request' &&
+       github.event.pull_request.head.repo.full_name == github.repository)
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    permissions:
+      issues: write
+    steps:
+      - name: Clear status trigger labels when issue closes
+        if: github.event_name == 'issues' && github.event.action == 'closed'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+          ISSUE_NUMBER: ${{ github.event.issue.number }}
+        run: |
+          for lbl in assessing awaiting-feedback in-progress; do
+            gh api -X DELETE "repos/$REPO/issues/$ISSUE_NUMBER/labels/$lbl" --silent || true
+          done
+
+      - name: Update linked GitHub Project status
+        env:
+          GH_TOKEN: ${{ github.token }}
+          EVENT_NAME: ${{ github.event_name }}
+          EVENT_ACTION: ${{ github.event.action }}
+          LABEL_NAME: ${{ github.event.label.name }}
+          ISSUE_NUMBER: ${{ github.event.issue.number }}
+          PR_BODY: ${{ github.event.pull_request.body }}
+          REPO: ${{ github.repository }}
+          PROJECT_TOKEN: ${{ secrets.PROJECT_TOKEN }}
+        run: |
+          node - <<'EOF'
+          const { execFileSync } = require('node:child_process');
+
+          const ghToken = process.env.GH_TOKEN || '';
+          const token = process.env.PROJECT_TOKEN || '';
+          if (!token) {
+            console.log('::notice::PROJECT_TOKEN secret is not configured yet — skipping GitHub Project status sync.');
+            process.exit(0);
+          }
+
+          const TRIGGER_STATUS_BY_LABEL = {
+            assessing: { status: 'Assessing', fallbackStatus: 'In Progress' },
+            'awaiting-feedback': { status: 'Awaiting Feedback', fallbackStatus: null },
+            'in-progress': { status: 'In Progress', fallbackStatus: null },
+          };
+          const ALL_TRIGGER_LABELS = Object.keys(TRIGGER_STATUS_BY_LABEL);
+
+          const eventName = process.env.EVENT_NAME || '';
+          const action = process.env.EVENT_ACTION || '';
+          const labelName = process.env.LABEL_NAME || '';
+          const repo = process.env.REPO || '';
+          const [owner, name] = repo.split('/');
+
+          let desiredStatus = '';
+          let fallbackStatus = null;
+          let triggeredByLabel = false;
+          const issueNumbers = new Set();
+
+          if (eventName === 'issues' && action === 'labeled' && Object.hasOwn(TRIGGER_STATUS_BY_LABEL, labelName)) {
+            desiredStatus = TRIGGER_STATUS_BY_LABEL[labelName].status;
+            fallbackStatus = TRIGGER_STATUS_BY_LABEL[labelName].fallbackStatus;
+            triggeredByLabel = true;
+            if (process.env.ISSUE_NUMBER) issueNumbers.add(Number(process.env.ISSUE_NUMBER));
+          } else if (eventName === 'issues' && action === 'closed') {
+            desiredStatus = 'Done';
+            if (process.env.ISSUE_NUMBER) issueNumbers.add(Number(process.env.ISSUE_NUMBER));
+          } else if (eventName === 'pull_request') {
+            desiredStatus = 'In Progress';
+            const body = process.env.PR_BODY || '';
+            const re = /\b(?:closes|fixes|resolves|part\s+of)\s+#(\d+)\b/gi;
+            for (const match of body.matchAll(re)) {
+              issueNumbers.add(Number(match[1]));
+            }
+          }
+
+          if (!desiredStatus || issueNumbers.size === 0) {
+            console.log('No matching issue status transition for this event.');
+            process.exit(0);
+          }
+
+          function gql(query, vars) {
+            const args = ['api', 'graphql', '-f', `query=${query}`];
+            for (const [k, v] of Object.entries(vars)) {
+              args.push(typeof v === 'number' ? '-F' : '-f', `${k}=${v}`);
+            }
+            const out = execFileSync('gh', args, {
+              env: { ...process.env, GH_TOKEN: token },
+              encoding: 'utf8',
+            });
+            const parsed = JSON.parse(out);
+            if (parsed && Array.isArray(parsed.errors) && parsed.errors.length > 0) {
+              const messages = parsed.errors.map((e) => e.message).join('; ');
+              throw new Error(`GraphQL error: ${messages}`);
+            }
+            return parsed;
+          }
+
+          const lookupQuery = `
+            query($owner: String!, $name: String!, $number: Int!) {
+              repository(owner: $owner, name: $name) {
+                issue(number: $number) {
+                  id
+                  state
+                  labels(first: 100) { nodes { name } }
+                }
+                projectsV2(first: 10) {
+                  nodes {
+                    id
+                    number
+                    title
+                    closed
+                    field(name: "Status") {
+                      ... on ProjectV2SingleSelectField {
+                        id
+                        options { id name }
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          `;
+
+          const addMutation = `
+            mutation($projectId: ID!, $contentId: ID!) {
+              addProjectV2ItemById(input: { projectId: $projectId, contentId: $contentId }) {
+                item { id }
+              }
+            }
+          `;
+
+          const updateMutation = `
+            mutation($projectId: ID!, $itemId: ID!, $fieldId: ID!, $optionId: String!) {
+              updateProjectV2ItemFieldValue(input: {
+                projectId: $projectId,
+                itemId: $itemId,
+                fieldId: $fieldId,
+                value: { singleSelectOptionId: $optionId }
+              }) {
+                projectV2Item { id }
+              }
+            }
+          `;
+
+          function findProjectWithStatus(projects, statusName) {
+            if (!statusName) return null;
+            return (
+              projects.find(
+                (p) =>
+                  p &&
+                  !p.closed &&
+                  p.field &&
+                  p.field.id &&
+                  Array.isArray(p.field.options) &&
+                  p.field.options.some((o) => o.name === statusName)
+              ) || null
+            );
+          }
+
+          for (const num of issueNumbers) {
+            const res = gql(lookupQuery, { owner, name, number: num });
+            const repoData = res.data && res.data.repository;
+            const issue = repoData && repoData.issue;
+            if (!issue) {
+              console.log(`Issue #${num} not found in ${repo}; skipping.`);
+              continue;
+            }
+            if (desiredStatus !== 'Done' && issue.state === 'CLOSED') {
+              console.log(`Issue #${num} is already CLOSED; skipping ${desiredStatus} transition.`);
+              continue;
+            }
+
+            const projects = (repoData.projectsV2 && repoData.projectsV2.nodes) || [];
+            let resolvedStatus = desiredStatus;
+            let project = findProjectWithStatus(projects, desiredStatus);
+            if (!project && fallbackStatus) {
+              project = findProjectWithStatus(projects, fallbackStatus);
+              if (project) {
+                resolvedStatus = fallbackStatus;
+                console.log(
+                  `Status option "${desiredStatus}" not found on open linked Project v2; falling back to "${fallbackStatus}".`
+                );
+              }
+            }
+
+            if (!project) {
+              console.log(`::notice::No open linked Project v2 with Status option "${desiredStatus}" found for ${repo}.`);
+              continue;
+            }
+
+            const option = project.field.options.find((o) => o.name === resolvedStatus);
+            const added = gql(addMutation, { projectId: project.id, contentId: issue.id });
+            const itemId = added.data.addProjectV2ItemById.item.id;
+            gql(updateMutation, {
+              projectId: project.id,
+              itemId,
+              fieldId: project.field.id,
+              optionId: option.id,
+            });
+            console.log(`Updated #${num} -> "${resolvedStatus}" on project #${project.number} (${project.title}).`);
+
+            if (ghToken) {
+              const labelsToRemove = new Set();
+              const existingLabels = (issue.labels && Array.isArray(issue.labels.nodes) && issue.labels.nodes) || [];
+              for (const lbl of existingLabels) {
+                if (lbl && ALL_TRIGGER_LABELS.includes(lbl.name)) {
+                  labelsToRemove.add(lbl.name);
+                }
+              }
+              if (triggeredByLabel) {
+                labelsToRemove.add(labelName);
+              }
+              for (const lbl of labelsToRemove) {
+                try {
+                  execFileSync('gh', ['api', '-X', 'DELETE', `repos/${repo}/issues/${num}/labels/${encodeURIComponent(lbl)}`], {
+                    env: { ...process.env, GH_TOKEN: ghToken },
+                    stdio: 'pipe',
+                  });
+                  console.log(`Cleared trigger label "${lbl}" from #${num}.`);
+                } catch (err) {
+                  console.log(`Skipped clearing trigger label "${lbl}" from #${num}: ${err.message}`);
+                }
+              }
+            }
+          }
+          EOF
+
+  sweep:
+    if: github.event_name == 'schedule' || github.event_name == 'workflow_dispatch'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    permissions:
+      contents: read
+      issues: write
+      pull-requests: read
+    steps:
+      - name: Close still-open issues referenced by recently merged PRs
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+          PROJECT_TOKEN: ${{ secrets.PROJECT_TOKEN }}
+        run: |
+          node - <<'EOF'
+          const { execFileSync } = require('node:child_process');
+
+          const ghToken = process.env.GH_TOKEN || '';
+          const projectToken = process.env.PROJECT_TOKEN || '';
+          const repo = process.env.REPO || '';
+          const [owner, name] = repo.split('/');
+
+          if (!ghToken || !owner || !name) {
+            console.error('Missing GH_TOKEN or valid REPO environment variable.');
+            process.exit(1);
+          }
+
+          function ghJson(args, token) {
+            const out = execFileSync('gh', args, {
+              env: { ...process.env, GH_TOKEN: token },
+              encoding: 'utf8',
+            });
+            return out ? JSON.parse(out) : null;
+          }
+
+          function gql(query, vars, token) {
+            const args = ['api', 'graphql', '-f', `query=${query}`];
+            for (const [k, v] of Object.entries(vars)) {
+              args.push(typeof v === 'number' ? '-F' : '-f', `${k}=${v}`);
+            }
+            const parsed = ghJson(args, token);
+            if (parsed && Array.isArray(parsed.errors) && parsed.errors.length > 0) {
+              const messages = parsed.errors.map((e) => e.message).join('; ');
+              throw new Error(`GraphQL error: ${messages}`);
+            }
+            return parsed;
+          }
+
+          const mergedQuery = `
+            query($owner: String!, $name: String!) {
+              repository(owner: $owner, name: $name) {
+                pullRequests(
+                  states: MERGED
+                  baseRefName: "main"
+                  first: 30
+                  orderBy: { field: UPDATED_AT, direction: DESC }
+                ) {
+                  nodes {
+                    number
+                    mergedAt
+                    closingIssuesReferences(first: 20) {
+                      nodes {
+                        id
+                        number
+                        state
+                        repository { nameWithOwner }
+                        labels(first: 100) { nodes { name } }
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          `;
+
+          const projectsQuery = `
+            query($owner: String!, $name: String!) {
+              repository(owner: $owner, name: $name) {
+                projectsV2(first: 10) {
+                  nodes {
+                    id
+                    number
+                    title
+                    closed
+                    field(name: "Status") {
+                      ... on ProjectV2SingleSelectField {
+                        id
+                        options { id name }
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          `;
+
+          const addMutation = `
+            mutation($projectId: ID!, $contentId: ID!) {
+              addProjectV2ItemById(input: { projectId: $projectId, contentId: $contentId }) {
+                item { id }
+              }
+            }
+          `;
+
+          const updateMutation = `
+            mutation($projectId: ID!, $itemId: ID!, $fieldId: ID!, $optionId: String!) {
+              updateProjectV2ItemFieldValue(input: {
+                projectId: $projectId,
+                itemId: $itemId,
+                fieldId: $fieldId,
+                value: { singleSelectOptionId: $optionId }
+              }) {
+                projectV2Item { id }
+              }
+            }
+          `;
+
+          const res = gql(mergedQuery, { owner, name }, ghToken);
+          const rawPrs =
+            (res && res.data && res.data.repository && res.data.repository.pullRequests && res.data.repository.pullRequests.nodes) ||
+            [];
+          const prs = rawPrs
+            .filter((p) => p && p.number)
+            .sort((a, b) => Date.parse(b.mergedAt || 0) - Date.parse(a.mergedAt || 0));
+
+          const ALL_TRIGGER_LABELS = ['assessing', 'awaiting-feedback', 'in-progress'];
+          const pending = [];
+          const seenIssues = new Set();
+
+          for (const pr of prs) {
+            const refs = (pr.closingIssuesReferences && pr.closingIssuesReferences.nodes) || [];
+            for (const issue of refs) {
+              if (!issue || !issue.number || issue.state !== 'OPEN') continue;
+              const issueRepo = issue.repository && issue.repository.nameWithOwner;
+              if (!issueRepo || issueRepo.toLowerCase() !== repo.toLowerCase()) continue;
+              if (seenIssues.has(issue.number)) continue;
+              seenIssues.add(issue.number);
+              const existingLabels = (issue.labels && Array.isArray(issue.labels.nodes) && issue.labels.nodes) || [];
+              const triggerLabels = existingLabels
+                .map((l) => l && l.name)
+                .filter((lbl) => lbl && ALL_TRIGGER_LABELS.includes(lbl));
+              pending.push({
+                issueNumber: issue.number,
+                issueId: issue.id,
+                prNumber: pr.number,
+                triggerLabels,
+              });
+            }
+          }
+
+          if (pending.length === 0) {
+            console.log(`Checked ${prs.length} recently merged PRs on main; no open closing issues found.`);
+            process.exit(0);
+          }
+
+          let failed = false;
+          let targetProject = null;
+          let doneOption = null;
+          if (!projectToken) {
+            console.log('::notice::PROJECT_TOKEN secret is not configured yet — skipping GitHub Project status sync.');
+          } else {
+            try {
+              const projRes = gql(projectsQuery, { owner, name }, projectToken);
+              const projects =
+                (projRes &&
+                  projRes.data &&
+                  projRes.data.repository &&
+                  projRes.data.repository.projectsV2 &&
+                  projRes.data.repository.projectsV2.nodes) ||
+                [];
+              targetProject =
+                projects.find(
+                  (p) =>
+                    p &&
+                    !p.closed &&
+                    p.field &&
+                    p.field.id &&
+                    Array.isArray(p.field.options) &&
+                    p.field.options.some((o) => o.name === 'Done')
+                ) || null;
+              if (targetProject) {
+                doneOption = targetProject.field.options.find((o) => o.name === 'Done');
+              } else {
+                console.log(`::notice::No open linked Project v2 with Status option "Done" found for ${repo}.`);
+              }
+            } catch (err) {
+              failed = true;
+              console.error(`::warning::Failed to query linked Project v2 via PROJECT_TOKEN: ${err.message}`);
+            }
+          }
+
+          for (const item of pending) {
+            try {
+              execFileSync(
+                'gh',
+                [
+                  'api',
+                  '-X',
+                  'POST',
+                  `repos/${repo}/issues/${item.issueNumber}/comments`,
+                  '-f',
+                  `body=Completed and merged in PR #${item.prNumber}.`,
+                ],
+                { env: { ...process.env, GH_TOKEN: ghToken }, stdio: 'pipe' }
+              );
+
+              for (const lbl of item.triggerLabels) {
+                try {
+                  execFileSync(
+                    'gh',
+                    ['api', '-X', 'DELETE', `repos/${repo}/issues/${item.issueNumber}/labels/${encodeURIComponent(lbl)}`],
+                    { env: { ...process.env, GH_TOKEN: ghToken }, stdio: 'pipe' }
+                  );
+                } catch (err) {
+                  console.log(`Skipped clearing trigger label "${lbl}" from #${item.issueNumber}: ${err.message}`);
+                }
+              }
+
+              execFileSync(
+                'gh',
+                [
+                  'api',
+                  '-X',
+                  'PATCH',
+                  `repos/${repo}/issues/${item.issueNumber}`,
+                  '-f',
+                  'state=closed',
+                  '-f',
+                  'state_reason=completed',
+                ],
+                { env: { ...process.env, GH_TOKEN: ghToken }, stdio: 'pipe' }
+              );
+
+              console.log(`Closed #${item.issueNumber} (merged in PR #${item.prNumber}).`);
+
+              if (targetProject && doneOption) {
+                const added = gql(
+                  addMutation,
+                  { projectId: targetProject.id, contentId: item.issueId },
+                  projectToken
+                );
+                const itemId = added.data.addProjectV2ItemById.item.id;
+                gql(
+                  updateMutation,
+                  {
+                    projectId: targetProject.id,
+                    itemId,
+                    fieldId: targetProject.field.id,
+                    optionId: doneOption.id,
+                  },
+                  projectToken
+                );
+                console.log(
+                  `Updated #${item.issueNumber} -> "Done" on project #${targetProject.number} (${targetProject.title}).`
+                );
+              }
+            } catch (err) {
+              failed = true;
+              console.error(`Failed to close or sync #${item.issueNumber}: ${err.message}`);
+            }
+          }
+
+          if (failed) {
+            process.exit(1);
+          }
+          EOF
