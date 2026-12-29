@@ -47,10 +47,13 @@ Classify the artifact **before** sending it to any model:
 - **Cite dates or flag uncertainty:** Attach the primary source URL and date (effective date or date
   checked) to every web-backed finding. If a time-sensitive claim cannot be verified, mark it
   **Unverified / potentially stale** rather than guessing.
-- **Tier 1 boundary:** Never run web searches from a Tier 1 review or include private details in any
-  search query. If a Tier 1 review depends on a recent public rule (such as current tax thresholds
-  or public pricing), fetch only the generic, sanitized public fact separately beforehand and pass
-  it to the local endpoint as plain reference text.
+- **Tier 1 boundary (Clean-Room Query Protocol):** Never run web searches from a Tier 1 review or
+  include private details in any search query. When a Tier 1 review depends on a recent public
+  rule, follow [references/clean-room-query.md](references/clean-room-query.md): draft a strict
+  4-slot tuple (8 allowlisted intents, max 3 outbound queries per review, local TTL Fact Cache),
+  pass Layer 1 deterministic checks + Layer 2 blind local safety audit + Layer 3 human approval,
+  scrub the returning Fact Card before it enters Tier 1, and report a plain-English root-cause
+  notice whenever the gate fires.
 
 ## Step 3: Select the context lens
 
