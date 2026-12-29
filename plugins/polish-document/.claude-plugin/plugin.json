@@ -1,6 +1,7 @@
 {
   "name": "polish-document",
   "description": "Turn a rough capture into a professional document: gaps first, then review, format and diagrams",
+  "version": "1.0.0",
   "author": {
     "name": "rogerbucks"
   },

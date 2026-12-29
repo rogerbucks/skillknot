@@ -380,6 +380,31 @@ class HookMatchesCI(unittest.TestCase):
         pinned = re.search(r"^RUFF_VERSION=(\S+)$", hook, re.MULTILINE).group(1)
         self.assertEqual(set(re.findall(r"ruff==(\S+)", ci)), {pinned})
 
+    def test_pre_push_ruff_targets_match_ci(self):
+        import re
+
+        root = Path(__file__).resolve().parent.parent
+        hook = (root / ".githooks" / "pre-push").read_text(encoding="utf-8")
+        ci = (root / ".github" / "workflows" / "ci.yml").read_text(encoding="utf-8")
+        hook_check = (
+            re.search(r"^ruff check (.+)$", hook, re.MULTILINE).group(1).split()
+        )
+        hook_format = (
+            re.search(r"^ruff format --check (.+)$", hook, re.MULTILINE)
+            .group(1)
+            .split()
+        )
+        ci_check = (
+            re.search(r"ruff==\S+ check (.+)$", ci, re.MULTILINE).group(1).split()
+        )
+        ci_format = (
+            re.search(r"ruff==\S+ format --check (.+)$", ci, re.MULTILINE)
+            .group(1)
+            .split()
+        )
+        self.assertEqual(hook_check, ci_check)
+        self.assertEqual(hook_format, ci_format)
+
 
 if __name__ == "__main__":
     unittest.main()

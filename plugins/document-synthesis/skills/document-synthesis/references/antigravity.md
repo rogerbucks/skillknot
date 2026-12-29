@@ -71,6 +71,7 @@ Before invoking `run_workflow`:
 
 ```python
 import json
+import re
 import subprocess
 from pathlib import Path
 
@@ -227,7 +228,12 @@ def map_prompt(doc):
 
 async def run_all(scope):
     phase("Map waves")
-    wave_num = 0
+    existing_waves = [
+        int(m.group(1))
+        for p in Path(OUT_DIR).glob("wave-*.json")
+        if (m := re.fullmatch(r"wave-(\d+)\.json", p.name))
+    ]
+    wave_num = max(existing_waves, default=0)
     while True:
         wave = run_helper(
             "wave", "--out-dir", OUT_DIR, "--limit", str(WAVE_SIZE), "--json"

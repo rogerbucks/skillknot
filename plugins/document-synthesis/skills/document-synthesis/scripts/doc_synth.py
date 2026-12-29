@@ -15,6 +15,7 @@ import json
 import os
 import re
 import sys
+import unicodedata
 import zlib
 from pathlib import Path
 
@@ -72,6 +73,14 @@ PRIVATE_META_MARKERS = {
 HIDDEN_CHAR_RE = re.compile(
     r"[\U000E0000-\U000E007F\u202A-\u202E\u2066-\u2069\U000E0100-\U000E01EF]"
 )
+ZWJ = "\u200d"
+
+
+def has_hidden_chars(text: str) -> bool:
+    """Return True if text contains hidden Unicode format, tag, bidi, or VS-supplement chars."""
+    if HIDDEN_CHAR_RE.search(text):
+        return True
+    return any(ch != ZWJ and unicodedata.category(ch) == "Cf" for ch in text)
 
 
 class PrivacyBlockError(Exception):
@@ -450,7 +459,7 @@ def scan_existing_vault_sources(
         if not full_text and isinstance(rec.get("note"), str):
             full_text = rec["note"]
 
-        if full_text and HIDDEN_CHAR_RE.search(full_text):
+        if full_text and has_hidden_chars(full_text):
             blocked_hidden.append(
                 {
                     "file": str(rec_path.relative_to(input_dir)),
@@ -643,7 +652,7 @@ def scan_raw_folder(
                 for page_entry in pages:
                     p_num = int(page_entry["page"])
                     p_text = str(page_entry["text"])
-                    if HIDDEN_CHAR_RE.search(p_text):
+                    if has_hidden_chars(p_text):
                         blocked_hidden.append(
                             {
                                 "file": rel.as_posix(),
@@ -690,7 +699,7 @@ def scan_raw_folder(
                 skipped.append({"file": rel.as_posix(), "reason": "non_utf8"})
                 continue
 
-            if HIDDEN_CHAR_RE.search(text):
+            if has_hidden_chars(text):
                 blocked_hidden.append(
                     {
                         "file": rel.as_posix(),
