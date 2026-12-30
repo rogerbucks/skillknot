@@ -1,22 +1,19 @@
-# Clean-Room Query Protocol (Tier 1 to Tier 2 bridge)
+# Clean-Room Query Protocol (lean Tier 1 to Tier 2 bridge)
 
-When a Tier 1 (private / local) review depends on fast-changing public facts, never send raw Tier 1
-text or free-form LLM sentences to Tier 2. Use this deterministic 3-layer outbound gate and
-return-path scrubber instead.
+When a `tier1_local` review depends on fast-changing public facts, never send raw private text or
+free-form LLM sentences to a cloud provider or web search. Use `scripts/gate.py` (deterministic
+Layer 1 + optional blind Layer 2 + mandatory Layer 3 human approval + hardened return scrubber).
 
 ## 1. Skip when live facts are unnecessary
 
 - **Skip lenses:** Never run outbound lookups for prose, voice, style, or pure-logic reviews.
-- **Local TTL Fact Cache:** Key cached Fact Cards by the SHA-256 hash of the canonical 4-slot tuple
-  (`intent|authority|topic|year_or_version`). A fresh cache hit serves immediately with zero web
-  queries and does not count against the per-review budget.
-- **Per-review budget cap:** Cap unique outbound lookups at **3 per review** by default. Require an
-  explicit human override before allowing extra queries.
+- **Human rate limit:** Present every outbound query for explicit human approval at Layer 3. No
+  automatic cache, per-review budget counter, or auto-approve switch is enabled in this lean gate.
 
-## 2. Outbound 4-slot schema (Layer 1: deterministic gate)
+## 2. Layer 1: deterministic 4-slot schema (`gate.py check`)
 
-The local model drafts **only** a structured 4-slot tuple — deterministic code renders the search
-string, never raw model prose:
+The local model drafts only a structured 4-slot tuple — deterministic code renders the search
+string:
 
 ```json
 {
@@ -27,56 +24,106 @@ string, never raw model prose:
 }
 ```
 
-### Allowlisted intents and default cache TTLs
+```bash
+python3 scripts/gate.py check \
+  --intent official_rules \
+  --authority ato.gov.au \
+  --topic "superannuation concessional cap" \
+  --year-or-version 2026-27 \
+  [--extra-authority example.gov] \
+  [--terms-file ~/.config/skillknot/blocked-terms.md] \
+  [--require-terms] \
+  [--audit-log /path/to/audit.jsonl]
+```
 
-| Intent | Covers (primary sources only) | Default TTL |
-| --- | --- | --- |
-| `official_rules` | Government, tax, statutory deadlines, privacy/consumer law | 30 days |
-| `version_changelog` | Library, runtime, or API versions, deprecations, breaking changes | 7 days |
-| `security_advisory` | CVEs, vendor security bulletins, end-of-life dates | 24 hours |
-| `pricing_quota` | Vendor pricing, plan tiers, API rate limits, SLAs | 14 days |
-| `standard_spec` | RFCs, W3C, OWASP, WCAG, ISO, protocol/file specs | 90 days |
-| `license_terms` | Open-source license compatibility, API terms, data-retention rules | 30 days |
-| `entity_registry` | Public corporate, charity, or regulator filings | 30 days |
-| `safety_recall` | Official product recalls, safety alerts, regulator scam warnings | 7 days |
+### Allowlisted intents
+
+| Intent | Covers (primary sources only) |
+| --- | --- |
+| `official_rules` | Government, tax, statutory deadlines, privacy/consumer law |
+| `version_changelog` | Library, runtime, or API versions, deprecations, breaking changes |
+| `security_advisory` | CVEs, vendor security bulletins, end-of-life dates |
+| `pricing_quota` | Vendor pricing, plan tiers, API rate limits, SLAs |
+| `standard_spec` | RFCs, W3C, OWASP, WCAG, ISO, IEC, AS/NZS, BS, NIST specs |
+| `license_terms` | Open-source license compatibility, API terms, data-retention rules |
+| `entity_registry` | Public corporate, charity, or regulator filings |
+| `safety_recall` | Official product recalls, safety alerts, regulator scam warnings |
 
 ### Deterministic rejection rules (fail-closed)
 
 Block before anything leaves the machine if:
 
-- Invisible or control Unicode characters appear anywhere in the tuple.
+- Any hidden Unicode, variation selector, ANSI escape, or control character appears anywhere in the
+  tuple (strict check via `_common.py`).
 - `intent` is outside the 8 allowlisted intents.
-- `authority` is not an exact match or subdomain of the configured primary-source domain allowlist.
-- `topic` is outside 2–8 plain words (<=80 chars), or contains emails, file paths, currency
-  amounts, long numbers (4+ digits), credentials, high-entropy tokens, local blocked terms, or
-  evasion/exploitation/unsafe phrasing.
-- `yearOrVersion` (when present) does not match `YYYY`, `YYYY-YY`, or `v?X.Y(.Z)`.
+- `authority` is not an exact match or subdomain of the official primary-source allowlist (user-hosted
+  domains such as public code hosting or package indexes are excluded). Use `--extra-authority` only
+  for vetted official primary domains.
+- `topic` is outside 2–8 words (`<=80` chars), or contains emails, local paths, currencies or
+  shorthand amounts (`GBP`, `AUD`, `412k`), credentials, high-entropy tokens (pure lowercase words
+  and hyphenated phrases like `cross-border-disclosure` are allowed), local blocked terms
+  (`~/.config/skillknot/blocked-terms.md`, matched on word boundaries), or red-flag phrasing.
+- Arbitrary 4+ digit numbers appear in `topic`. Under `standard_spec` and `security_advisory` only,
+  recognized IDs (`ISO 27001`, `ISO/IEC 42001`, `AS/NZS 3000`, `AS 1428`, `BS 7671`, `RFC 9110`,
+  `NIST SP 800-53`, `NIST AI 600-1`, `WCAG 2.2`, `CVE-YYYY-NNNN`) are permitted.
+- `yearOrVersion` (when present) is not a valid year (`1990`–`2099`), valid fiscal range
+  (`YYYY-YY` or `YYYY-YYYY`), or semver (`vX.Y.Z`).
 
-## 3. Blind local safety auditor (Layer 2) and human approval (Layer 3)
+Pass `--require-terms` to fail closed if `~/.config/skillknot/blocked-terms.md` is missing or
+unreadable. Without `--require-terms`, `gate.py` still reports `blockedTermsLoaded` and any read
+warning explicitly.
 
-- **Layer 2 (Blind local auditor):** Send **only** the rendered 1-line query (zero private context)
-  to a fresh, zero-history local model call on loopback. Require compact JSON:
-  `{"verdict":"PASS"|"REFRAME"|"BLOCK","reason":"...","saferTopic":"..."}`. Fail closed if the
-  local endpoint is unreachable, non-loopback, or returns invalid JSON. Any `REFRAME` loops back
-  through Layer 1.
-- **Layer 3 (Human approval):** Present the exact 1-line query for human sign-off before sending to
-  Tier 2 by default. A user config switch may opt specific low-risk technical intents into
-  auto-approval once trusted.
+## 3. Layer 2 (optional): blind local safety auditor (`gate.py audit`)
 
-## 4. Return-path scrubber (Tier 2 to Tier 1)
+Optionally send **only** the rendered 1-line query (zero private context) to a loopback-only local
+endpoint with HTTP redirects and proxies disabled:
 
-Every returning Tier 2 answer must arrive as a strict **Fact Card** and pass deterministic
-scrubbing before entering the local Tier 1 context:
+```bash
+python3 scripts/gate.py audit --query "<renderedQuery>" [--timeout 60]
+```
 
-- **Size cap:** 1–5 claims, each <=300 characters.
-- **Primary host match:** Every `sourceUrl` must use `https://` and match the requested `authority`
-  (exact host or subdomain).
-- **Dates required:** Every claim must include `publishedDate` and `checkedDate` (`YYYY-MM-DD`).
-- **Injection & hidden-char defence:** Reject any hidden Unicode characters or prompt-injection
-  directives. Wrap clean cards in `<untrusted_reference_facts>` data delimiters.
+Reasoning tags (`<think>...</think>`) and markdown code fences are stripped before strict JSON
+parsing of `{"verdict":"PASS"|"REFRAME"|"BLOCK","reason":"...","saferTopic":"..."}`. Fails closed
+if non-loopback, redirected, invalid scheme, unreachable, or malformed.
 
-## 5. Transparent in-chat root-cause notices
+## 4. Layer 3: human approval & Tier 2 handoff contract
 
-Whenever the gate skips, serves from cache, requests approval, reframes, or blocks, emit a short
-plain-English notice naming the **status**, **layer**, **rule code**, **root cause**, and
-**concrete fix hint** — never echoing raw Tier 1 text.
+1. Show the exact `renderedQuery` (never raw `tier1_local` text) and wait for explicit human
+   approval before running any Tier 2 / Tier 3 web lookup.
+2. Run the approved lookup inside an isolated read-only research subagent. Because read-only
+   subagents cannot write files, the subagent returns **strict Fact Card JSON text** in its reply
+   (`intent`, `queryHash` echoed from Layer 1, and `claims[]`).
+3. The orchestrator saves that JSON to a temporary file and runs `gate.py scrub-return`.
+
+## 5. Return-path scrubber (`gate.py scrub-return`)
+
+```bash
+python3 scripts/gate.py scrub-return \
+  --authority ato.gov.au \
+  --input /path/to/fact_card.json \
+  --expected-query-hash <layer1_query_hash>
+```
+
+Enforces fail-closed checks on every returning Fact Card before entering `tier1_local`:
+
+- Valid UTF-8 JSON object (unreadable/malformed input returns a structured error notice, never a
+  traceback).
+- `intent` on the 8-intent allowlist and `queryHash` is a valid 64-character SHA-256 hex matching
+  `--expected-query-hash` when supplied.
+- 1–5 claims, each `1`–`300` characters, `sourceUrl` `<=512` characters.
+- `sourceUrl` must be `https://`, match the requested `authority` (exact host or subdomain), carry
+  no `username`/`password` userinfo, and use no non-443 port.
+- Both raw and URL-decoded `sourceUrl`, plus `fact`, `publishedDate`, and `checkedDate`, must pass
+  strict hidden-Unicode and prompt-injection checks (including blocking delimiter tags).
+- `publishedDate` and `checkedDate` must be real calendar dates (`YYYY-MM-DD`) with
+  `publishedDate <= checkedDate <= today`.
+- Emits `wrappedPromptBlock` wrapped in `<untrusted_reference_facts>` ...
+  `</untrusted_reference_facts>` delimiters. Pass only that wrapped block to `omlx_review.py
+  --context-facts`.
+
+## 6. Transparent notices & audit log
+
+By default, every subcommand prints JSON plus a `=== SCRIPT REPORT ===` footer summarizing the
+status, layer, rule code, `blockedTermsLoaded`, and concrete next action (pass `--json` or `--quiet`
+to suppress the footer for machine piping). Pass `--audit-log <path>` to append metadata-only JSONL
+records across `check`, `audit`, and `scrub-return`.
