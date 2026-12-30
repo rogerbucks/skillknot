@@ -25,14 +25,24 @@ Classify the artifact **before** reading private content into a cloud thread. Ru
 preflight script first (Python stdlib only; never echoes raw secrets or PII):
 
 ```bash
-python3 scripts/preflight.py <path> [--public-repo] [--terms-file ~/.config/skillknot/blocked-terms.md]
+python3 scripts/preflight.py <path> --sensitivity private|general [--exclude-unscanned]
+python3 scripts/preflight.py <path> --public-repo
 ```
+
+- **State the sensitivity.** Patterns cannot recognise private prose, so a clean scan alone never
+  clears a cloud review. Use `private` for anything about a person's health, family, identity, money
+  or legal affairs, and `general` for the rest, including legal or government letters that reached
+  the user by email. Ask the user when it is not obvious from the request.
+- **`BLOCKED_UNSCANNED` means nothing is cleared.** A path was missing, a link, binary or unreadable.
+  Extract a PDF or Office file to text on this machine and scan that text. For a folder that also
+  holds images, `--exclude-unscanned` carries on without them; send none of the files it lists.
+- **Any non-zero exit stops the cloud review.**
 
 Route based on the preflight tier and provider trust bucket:
 
 - **`tier1_local` (loopback local model only):** Credentials, keys, `.env`/PEM files, identity or
   health/family records, **local-only** confidential legal/estate files (not already in email), raw
-  tax IDs, `blocked-terms.md`, and paths under `private/`, `secret/`, or `quarantine/`. Static
+  tax IDs, passwords, `blocked-terms.md`, and paths under `private/`, `secret/`, or `quarantine/`. Static
   secrets and ID scans belong in a password manager rather than loose files on disk.
   - **Never** send `tier1_local` content to a cloud subagent or web search.
   - Run `scripts/omlx_review.py --input <path> --lens code|comms|strategy [--voice-file <path>]
@@ -40,12 +50,15 @@ Route based on the preflight tier and provider trust bucket:
     `0o600` local file and prints only a safe status line (zero private echo to stdout). If the
     loopback endpoint is unreachable, stop and report **BLOCKED** — never fall back to cloud.
   - **Redaction promotion (`tier1_redactable` -> `tier2_trusted`):** For non-credential documents
-    (such as contracts, notices, statements, invoices, or voice guides containing personal names)
-    that hold only structured identifiers, you may run `scripts/redact.py --input <path> --out
-    <scrubbed_path> [--map-out <local_map>]` to swap TFNs, BSBs, bank accounts, Luhn cards, emails,
-    phones, local paths, and blocked terms for typed placeholders (`[TFN_1]`, `[BSB_1]`, etc.). Pass
-    **only** the scrubbed `--out` copy to `tier2_trusted` — keep any `--map-out` file strictly local
-    (`0o600`).
+    (such as contracts, notices, statements, invoices, or voice guides) outside a private folder
+    that hold only structured identifiers and listed names, you may run `scripts/redact.py --input
+    <path> --out <scrubbed_path> [--map-out <local_map>]` to swap TFNs, BSBs, bank accounts, Luhn cards, emails,
+    phones, local paths, and blocked terms for typed placeholders (`[TFN_1]`, `[BSB_1]`, etc.).
+  - It does **not** find names missing from the blocked-terms file, street addresses or private
+    prose. It refuses private folders, identity or health details, a missing blocked-terms file, and
+    a file where nothing was replaced. Never work around a refusal.
+  - Have the user read and approve the `--out` copy, then pass **only** that copy to
+    `tier2_trusted`, after a preflight of it with `--sensitivity general`. Keep any `--map-out` file strictly local (`0o600`).
 - **`tier2_trusted` (vetted paid / no-training cloud providers only):** General comms, personal
   voice guides (`voice.md` / `*-voice.md`), email-received legal or government correspondence,
   non-confidential code, docs, plans, and redacted financial/tax documents. Never route to free
@@ -53,7 +66,7 @@ Route based on the preflight tier and provider trust bucket:
   - Run a fresh isolated read-only reviewer subagent on the strongest available tier.
   - Pass only the artifact, target context, and rubric. Omit the author's rationale.
 - **`tier3_public` (open):** Public repositories and generic lookups that pass
-  `scripts/preflight.py --public-repo` with zero leak findings. Safe on any provider or web search.
+  `scripts/preflight.py --public-repo` with exit 0. Safe on any provider or web search.
 
 ## Step 2: Trusted-source freshness check (when time-sensitive)
 
@@ -163,11 +176,12 @@ Route based on the preflight tier and provider trust bucket:
 
 ## Validation
 
-- Confirm `scripts/preflight.py` ran before AI critique and its exit code/tier was respected.
+- Confirm `scripts/preflight.py` ran before AI critique, read everything requested, and its exit
+  code and tier were respected.
 - Confirm the review ran in an isolated context (`scripts/omlx_review.py` for `tier1_local`, fresh
   read-only subagent on a vetted provider for `tier2_trusted`).
 - Confirm no `tier1_local` data entered a cloud thread, untrusted provider, or web search query,
   no voice guide entered `tier3_public` or an untrusted provider, and any promoted file came from
-  `scripts/redact.py`.
+  `scripts/redact.py` and was approved by the user.
 - For time-sensitive claims, confirm findings cite dated primary sources or are marked unverified.
 - Confirm applicable standards were checked (or silently skipped) with no invented clause numbers.

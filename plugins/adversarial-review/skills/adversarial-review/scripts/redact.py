@@ -3,6 +3,8 @@
 
 Standard library only. Zero network calls. Zero subprocess calls.
 Refuses symlinks, raw credential/voice files, and high-severity hidden Unicode.
+Refuses private folders, personal records, an empty blocked-terms list, and a file where nothing
+was replaced, because a copy that only looks scrubbed is worse than none. Never overwrites a file.
 Prints ONLY category replacement counts — never raw values.
 """
 
@@ -22,14 +24,16 @@ if str(SCRIPT_DIR) not in sys.path:
 from _common import (
     EMAIL_RE,
     HOME_PATH_RE,
+    PERSONAL_RECORD_RE,
     PHONE_RE,
-    SECRET_RE,
     find_account_matches,
     find_blocked_terms,
     find_bsb_matches,
     find_card_matches,
+    find_secret_matches,
     find_tfn_matches,
     is_credential_path,
+    is_private_path,
     load_blocked_terms,
     print_script_report,
     scan_hidden_unicode,
@@ -127,7 +131,7 @@ def redact_text(
 
 def _residual_categories(text: str, terms: list[str]) -> list[str]:
     leftovers: list[str] = []
-    if SECRET_RE.search(text):
+    if find_secret_matches(text):
         leftovers.append("raw_secret")
     if find_tfn_matches(text):
         leftovers.append("au_tfn")
@@ -139,6 +143,8 @@ def _residual_categories(text: str, terms: list[str]) -> list[str]:
         leftovers.append("bank_account")
     if EMAIL_RE.search(text):
         leftovers.append("email")
+    if PHONE_RE.search(text):
+        leftovers.append("phone")
     if HOME_PATH_RE.search(text):
         leftovers.append("local_path")
     if find_blocked_terms(text, terms):
@@ -152,7 +158,6 @@ def redact_file(
     *,
     map_out_path: Path | None = None,
     terms_file: str | None = None,
-    require_terms: bool = False,
 ) -> tuple[dict[str, Any], int]:
     """Redact input_path into out_path with strict fail-closed checks."""
     if input_path.is_symlink():
@@ -174,14 +179,33 @@ def redact_file(
             "reason": "Credential and private key files must stay strictly local.",
         }, 2
 
-    terms, terms_err = load_blocked_terms(terms_file)
-    if terms_err and require_terms:
-        return {"ok": False, "code": "BLOCKED_TERMS_ERROR", "reason": terms_err}, 2
-    if require_terms and not terms:
+    if is_private_path(input_path):
         return {
             "ok": False,
-            "code": "BLOCKED_TERMS_EMPTY",
-            "reason": "No blocked terms loaded and --require-terms was set.",
+            "code": "REFUSED_PRIVATE_PATH",
+            "reason": "Files in a private folder stay local; redaction does not promote them.",
+        }, 2
+    for target in (out_path, map_out_path):
+        if target is not None and (target.exists() or target.is_symlink()):
+            return {
+                "ok": False,
+                "code": "OUTPUT_EXISTS",
+                "reason": "An output file already exists; choose a new path.",
+            }, 2
+    if map_out_path is not None and map_out_path.resolve() == out_path.resolve():
+        return {
+            "ok": False,
+            "code": "OUTPUT_CLASH",
+            "reason": "--out and --map-out must be different files.",
+        }, 2
+
+    terms, terms_err = load_blocked_terms(terms_file)
+    if not terms:
+        return {
+            "ok": False,
+            "code": "BLOCKED_TERMS_MISSING",
+            "reason": terms_err
+            or "Names are only removed if they are in the blocked-terms file.",
         }, 2
 
     try:
@@ -202,21 +226,22 @@ def redact_file(
             "hiddenCount": hidden["count"],
         }, 2
 
-    if SECRET_RE.search(raw):
+    if find_secret_matches(raw):
         return {
             "ok": False,
             "code": "REFUSED_RAW_SECRET",
-            "reason": "File contains raw API keys or private key material; keep strictly local.",
+            "reason": "File contains raw API keys, passwords or private key material; keep strictly local.",
+        }, 2
+    if PERSONAL_RECORD_RE.search(raw):
+        return {
+            "ok": False,
+            "code": "REFUSED_PERSONAL_RECORD",
+            "reason": "File holds identity or health details that placeholders cannot make safe.",
         }, 2
 
     redacted, counts, mapping = redact_text(raw, terms)
     leftovers = _residual_categories(redacted, terms)
     if leftovers:
-        if out_path.exists():
-            try:
-                out_path.unlink()
-            except OSError:
-                pass
         return {
             "ok": False,
             "code": "RESIDUAL_PII_DETECTED",
@@ -224,11 +249,17 @@ def redact_file(
             "residualCategories": leftovers,
         }, 2
 
+    if not counts:
+        return {
+            "ok": False,
+            "code": "NOTHING_REDACTED",
+            "reason": "No known pattern or blocked term was found, so nothing was cleared.",
+        }, 2
+
     write_private_file(out_path, redacted)
     if map_out_path is not None:
         write_private_file(map_out_path, json.dumps(mapping, indent=2) + "\n")
 
-    warnings = [terms_err] if terms_err else []
     return {
         "ok": True,
         "code": "REDACTED_OK",
@@ -237,7 +268,7 @@ def redact_file(
         "counts": counts,
         "totalReplacements": sum(counts.values()),
         "blockedTermsLoaded": len(terms),
-        "warnings": warnings,
+        "needsHumanApproval": True,
     }, 0
 
 
@@ -255,12 +286,7 @@ def main(argv: list[str] | None = None) -> int:
         help="Optional local-only 0o600 JSON map of placeholders to original values",
     )
     parser.add_argument(
-        "--terms-file", default=None, help="Optional blocked terms file"
-    )
-    parser.add_argument(
-        "--require-terms",
-        action="store_true",
-        help="Fail closed if blocked terms cannot be loaded or are empty",
+        "--terms-file", default=None, help="Blocked terms file, if not the default one"
     )
     parser.add_argument("--json", action="store_true", help="Emit JSON only")
     parser.add_argument("--quiet", action="store_true", help="Suppress SCRIPT REPORT")
@@ -273,7 +299,6 @@ def main(argv: list[str] | None = None) -> int:
             Path(args.out),
             map_out_path=Path(args.map_out) if args.map_out else None,
             terms_file=args.terms_file,
-            require_terms=args.require_terms,
         )
     except Exception as exc:  # noqa: BLE001
         err_payload = {"ok": False, "code": "FAIL", "reason": type(exc).__name__}
@@ -299,7 +324,8 @@ def main(argv: list[str] | None = None) -> int:
             f"blockedTermsLoaded={payload['blockedTermsLoaded']}"
         )
         next_steps = [
-            "Pass only the scrubbed --out file to a vetted tier2_trusted reviewer subagent.",
+            "Ask the owner to read the --out file and approve it: unlisted names, addresses and prose are not removed.",
+            "After approval, pass only the --out file to a vetted tier2_trusted reviewer subagent.",
             "Keep any --map-out file strictly local (0o600) and never upload it to cloud.",
         ]
         status = "OK"

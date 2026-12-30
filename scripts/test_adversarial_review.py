@@ -284,7 +284,7 @@ class PreflightAndRedactTests(unittest.TestCase):
         voice_doc = self.root / "my-voice.md"
         voice_doc.write_text("Direct, plain tone.\n", encoding="utf-8")
         res_v, code_v = preflight.run_preflight(
-            [str(voice_doc)], terms_file=str(self.terms_file)
+            [str(voice_doc)], sensitivity="general", terms_file=str(self.terms_file)
         )
         self.assertEqual(code_v, 0)
         self.assertEqual(res_v["overallTier"], "tier2_trusted")
@@ -305,7 +305,15 @@ class PreflightAndRedactTests(unittest.TestCase):
 
         # JSON mode suppresses SCRIPT REPORT
         rc_j, out_j = _capture_main(
-            preflight.main, [str(clean), "--json", "--terms-file", str(self.terms_file)]
+            preflight.main,
+            [
+                str(clean),
+                "--json",
+                "--sensitivity",
+                "general",
+                "--terms-file",
+                str(self.terms_file),
+            ],
         )
         self.assertEqual(rc_j, 0)
         self.assertNotIn("=== SCRIPT REPORT ===", out_j)
@@ -315,7 +323,10 @@ class PreflightAndRedactTests(unittest.TestCase):
         big = self.root / "big.md"
         big.write_text("line\n" * 10, encoding="utf-8")
         res, code = preflight.run_preflight(
-            [str(big)], max_lines=5, terms_file=str(self.terms_file)
+            [str(big)],
+            sensitivity="general",
+            max_lines=5,
+            terms_file=str(self.terms_file),
         )
         self.assertEqual(code, 0)
         self.assertTrue(
@@ -396,6 +407,220 @@ class PreflightAndRedactTests(unittest.TestCase):
         self.assertIn("[EMAIL_1]", scrubbed_voice)
         self.assertIn("[BLOCKED_1]", scrubbed_voice)
         self.assertNotIn("ZephCorp", scrubbed_voice)
+
+
+class FailClosedTests(unittest.TestCase):
+    """Every case here once returned a cloud-safe answer for material that was not safe."""
+
+    def setUp(self):
+        self.tmp = tempfile.TemporaryDirectory()
+        self.root = Path(self.tmp.name)
+        self.terms_file = self.write("terms.md", "- zephcorp\n")
+
+    def tearDown(self):
+        self.tmp.cleanup()
+
+    def write(self, name: str, content: str | bytes) -> Path:
+        path = self.root / name
+        path.parent.mkdir(parents=True, exist_ok=True)
+        if isinstance(content, bytes):
+            path.write_bytes(content)
+        else:
+            path.write_text(content, encoding="utf-8")
+        return path
+
+    def tier(self, *paths, sensitivity="general", **kwargs) -> tuple[str, int]:
+        res, code = preflight.run_preflight(
+            [str(p) for p in paths],
+            sensitivity=sensitivity,
+            terms_file=str(self.terms_file),
+            **kwargs,
+        )
+        return res["overallTier"], code
+
+    def test_nothing_unread_is_ever_cleared(self):
+        note = self.write("note.md", "Plain text.\n")
+        link = self.root / "link.md"
+        link.symlink_to(note)
+        (self.root / "empty").mkdir()
+        cases = {
+            "missing": self.root / "nope.md",
+            "symlink": link,
+            "pdf": self.write("scan.pdf", "%PDF-1.4 plain"),
+            "office": self.write("letter.docx", b"PK\x03\x04\x00\x00"),
+            "latin1": self.write("latin.txt", b"caf\xe9\n"),
+            "empty folder": self.root / "empty",
+        }
+        for label, path in cases.items():
+            for public in (False, True):
+                with self.subTest(label, public=public):
+                    self.assertEqual(
+                        self.tier(path, public_repo=public), ("BLOCKED_UNSCANNED", 2)
+                    )
+                    # A readable neighbour, or the folder flag, does not rescue a named path.
+                    self.assertEqual(
+                        self.tier(
+                            note, path, public_repo=public, exclude_unscanned=True
+                        ),
+                        ("BLOCKED_UNSCANNED", 2),
+                    )
+
+    def test_folder_with_an_image_needs_the_exclude_flag(self):
+        self.write("site/index.md", "Plain text.\n")
+        image = self.write("site/logo.png", b"\x89PNG\x00")
+        self.write("site/node_modules/x.js", "x\n")
+        site = self.root / "site"
+        self.assertEqual(self.tier(site), ("BLOCKED_UNSCANNED", 2))
+        res, code = preflight.run_preflight(
+            [str(site)],
+            sensitivity="general",
+            exclude_unscanned=True,
+            terms_file=str(self.terms_file),
+        )
+        self.assertEqual((res["overallTier"], code), ("tier2_trusted", 0))
+        listed = {item["path"] for item in res["unscanned"]}
+        self.assertEqual(listed, {str(image), str(site / "node_modules")})
+
+    def test_folder_below_a_cache_folder_is_scanned(self):
+        self.write(".cache/work/env.md", f"TOKEN={_build_vcs_sample()}\n")
+        self.assertEqual(self.tier(self.root / ".cache" / "work"), ("tier1_local", 0))
+
+    def test_a_cloud_tier_needs_a_stated_sensitivity(self):
+        note = self.write("note.md", "Sam told me the family news.\n")
+        self.assertEqual(self.tier(note, sensitivity=None), ("NEEDS_SENSITIVITY", 1))
+        self.assertEqual(self.tier(note, sensitivity="private"), ("tier1_local", 0))
+        self.assertEqual(self.tier(note), ("tier2_trusted", 0))
+
+    def test_private_folder_is_seen_from_inside_it(self):
+        self.write("private/n.md", "TFN: " + _valid_tfn() + "\n")
+        before = os.getcwd()
+        os.chdir(self.root / "private")
+        try:
+            self.assertEqual(self.tier("n.md"), ("tier1_local", 0))
+        finally:
+            os.chdir(before)
+
+    def test_macos_temp_folder_is_not_a_private_folder(self):
+        for path in ("/private/tmp/a.md", "/private/var/folders/x/a.md"):
+            self.assertFalse(
+                _common._marker_parts(Path(path)) & _common.PRIVATE_PATH_MARKERS, path
+            )
+        self.assertTrue(
+            _common._marker_parts(Path("/private/tmp/secrets/a.md"))
+            & _common.PRIVATE_PATH_MARKERS
+        )
+
+    def test_secrets_are_found_and_ordinary_code_is_not(self):
+        word = "hunter" + "2hunter2"
+        found = (
+            f'password = "{word}"',
+            f'{{"api_key": "{word}"}}',
+            f"DB_PASSWORD={word}",
+            f"password: {word}",
+            f"postgres://admin:{word}@db.internal/x",
+            "sk" + "_live_" + "4eC39HqLyjWDarjtT1zdp7dc",
+            "eyJ" + "hbGciOiJIUzI1" + ".eyJ" + "zdWIiOiIxMjM0" + ".c2lnbmF0dXJl",
+        )
+        for text in found:
+            self.assertTrue(_common.find_secret_matches(text), text[:12])
+        clean = (
+            "token = get_token()",
+            'token = os.environ["TOKEN"]',
+            "password: str",
+            'password = "<your password>"',
+            "DB_PASSWORD=${DB_PASSWORD}",
+            "postgres://user:password@localhost/x",
+            "https://example.com:8443/a",
+            "The secret: keep it simple.",
+            'token: "X-Auth-Token"',
+            'password = "test-value-123"',
+        )
+        for text in clean:
+            self.assertEqual(_common.find_secret_matches(text), [], text)
+
+    def test_personal_records_stay_local(self):
+        for text in (
+            "DOB 1/2/1980",
+            "Date of birth: 1 February 1980",
+            "Medicare number 1234 56789 0",
+            "She was diagnosed with a condition.",
+        ):
+            path = self.write("record.md", text + "\n")
+            self.assertEqual(self.tier(path), ("tier1_local", 0), text)
+
+    def test_public_scan_never_passes_a_secret(self):
+        path = self.write("a.md", _build_vcs_sample() + "\n")
+        self.assertEqual(self.tier(path, public_repo=True), ("BLOCKED_PUBLIC_LEAK", 1))
+
+    def test_ordinary_emoji_pass_and_smuggled_selectors_do_not(self):
+        def blocks(text, strict=False):
+            return _common.scan_hidden_unicode(text, strict=strict)["blocking"]
+
+        for text in (
+            "\u26a0\ufe0f",
+            "\u2764\ufe0f\u200d\U0001f525",
+            "1\ufe0f\u20e3",
+            "\u2122\ufe0f",
+        ):
+            self.assertFalse(blocks(text), ascii(text))
+            self.assertTrue(blocks(text, strict=True), ascii(text))
+        for text in ("a\ufe0f", "1\ufe0f", "\u26a0\ufe0f\ufe0f", "\u26a0\ufe01"):
+            self.assertTrue(blocks(text), ascii(text))
+
+    def test_missing_default_terms_file_is_reported(self):
+        with mock.patch.object(_common, "DEFAULT_TERMS_FILE", self.root / "absent.md"):
+            res, code = preflight.run_preflight(
+                [str(self.write("n.md", "Plain.\n"))], sensitivity="general"
+            )
+            self.assertEqual(code, 0)
+            self.assertIn("No blocked-terms file", res["warnings"][0])
+            out, out_code = redact.redact_file(
+                self.write("m.md", "TFN: " + _valid_tfn() + "\n"), self.root / "o.md"
+            )
+        self.assertEqual((out["code"], out_code), ("BLOCKED_TERMS_MISSING", 2))
+
+    def test_redact_clears_nothing_it_cannot_make_safe(self):
+        cases = {
+            "REFUSED_PRIVATE_PATH": ("private/a.md", "ZephCorp\n"),
+            "REFUSED_PERSONAL_RECORD": ("b.md", "ZephCorp, DOB 1/2/1980\n"),
+            "NOTHING_REDACTED": ("c.md", "Jane at 12 Example St\n"),
+            "REFUSED_RAW_SECRET": ("d.md", "password: hunter" + "2hunter2\n"),
+        }
+        out = self.root / "out.md"
+        for expected, (name, text) in cases.items():
+            res, code = redact.redact_file(
+                self.write(name, text), out, terms_file=str(self.terms_file)
+            )
+            self.assertEqual((res["code"], code), (expected, 2))
+            self.assertFalse(out.exists(), expected)
+
+    def test_redact_never_touches_an_existing_file(self):
+        src = self.write("s.md", "Client: ZephCorp\n")
+        other = self.write("other.md", "keep me\n")
+        for out, map_out in ((src, None), (other, None), (self.root / "n.md", other)):
+            res, _ = redact.redact_file(
+                src, out, map_out_path=map_out, terms_file=str(self.terms_file)
+            )
+            self.assertEqual(res["code"], "OUTPUT_EXISTS")
+        same = self.root / "same.md"
+        res, _ = redact.redact_file(
+            src, same, map_out_path=same, terms_file=str(self.terms_file)
+        )
+        self.assertEqual(res["code"], "OUTPUT_CLASH")
+        self.assertEqual(src.read_text(encoding="utf-8"), "Client: ZephCorp\n")
+        self.assertEqual(other.read_text(encoding="utf-8"), "keep me\n")
+
+    def test_whole_phone_numbers_are_redacted(self):
+        for number in (
+            "0412 345 678",
+            "+61 412 345 678",
+            "0412345678",
+            "(02) 9999 1234",
+        ):
+            text, counts, _ = redact.redact_text(f"Call {number} now", [])
+            self.assertEqual(text, "Call [PHONE_1] now", number)
+            self.assertEqual(counts, {"PHONE": 1})
+        self.assertIsNone(_common.PHONE_RE.search("the 2024-2025 plan"))
 
 
 class GateTests(unittest.TestCase):
