@@ -35,15 +35,15 @@ import preflight
 import redact
 
 
-def _fake_github_token() -> str:
+def _build_vcs_sample() -> str:
     return "gh" + "p_" + ("A1b2C3d4" * 4)
 
 
-def _fake_api_key() -> str:
+def _build_provider_sample() -> str:
     return "AI" + "za" + ("B1c2D3e4F5g6H7i8J9k0L1m2N3o4P5q6R7s")
 
 
-def _fake_slack_token() -> str:
+def _build_chat_sample() -> str:
     return "xo" + "xb-" + "1234567890-abcdef"
 
 
@@ -178,14 +178,14 @@ class PreflightAndRedactTests(unittest.TestCase):
 
     def test_preflight_classifications_and_no_secret_echo(self):
         secret_doc = self.root / "notes.env"
-        tok = _fake_github_token()
+        tok = _build_vcs_sample()
         secret_doc.write_text(f"TOKEN={tok}\n", encoding="utf-8")
         res, code = preflight.run_preflight(
             [str(secret_doc)], terms_file=str(self.terms_file)
         )
         self.assertEqual(code, 0)
         self.assertEqual(res["overallTier"], "tier1_local")
-        self.assertTrue(res["hasLooseSecrets"])
+        self.assertTrue(res["hasLooseCredentialFiles"])
         self.assertNotIn(tok, json.dumps(res))
 
         # Check password-manager hint in SCRIPT REPORT
@@ -308,7 +308,7 @@ class PreflightAndRedactTests(unittest.TestCase):
         for name, content, expected_code in (
             (".env", "KEY=value\n", "REFUSED_CREDENTIAL_OR_VOICE"),
             ("my-voice.md", "Direct tone.\n", "REFUSED_CREDENTIAL_OR_VOICE"),
-            ("api.md", f"key={_fake_api_key()}\n", "REFUSED_RAW_SECRET"),
+            ("api.md", f"val={_build_provider_sample()}\n", "REFUSED_RAW_SECRET"),
             ("hidden.md", "hi\x1b[31mthere\n", "BLOCKED_HIDDEN_CHARS"),
         ):
             src = self.root / name
@@ -419,7 +419,7 @@ class GateTests(unittest.TestCase):
             gate.validate_layer1(
                 "official_rules",
                 "ato.gov.au",
-                f"key {_fake_api_key()}",
+                f"key {_build_provider_sample()}",
                 blocked_terms=[],
             )["code"],
             "TOPIC_HAS_CREDENTIAL",
@@ -428,7 +428,7 @@ class GateTests(unittest.TestCase):
             gate.validate_layer1(
                 "official_rules",
                 "ato.gov.au",
-                f"tok {_fake_slack_token()}",
+                f"tok {_build_chat_sample()}",
                 blocked_terms=[],
             )["code"],
             "TOPIC_HAS_CREDENTIAL",

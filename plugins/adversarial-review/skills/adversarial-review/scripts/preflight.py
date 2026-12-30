@@ -109,9 +109,9 @@ def scan_file(
     if hidden["count"]:
         categories["hidden_unicode"] = hidden["count"]
 
-    secret_count = len(SECRET_RE.findall(text))
-    if secret_count:
-        categories["raw_secret"] = secret_count
+    pattern_hits = len(SECRET_RE.findall(text))
+    if pattern_hits:
+        categories["raw_credential_pattern"] = pattern_hits
 
     tfn_count = len(find_tfn_matches(text))
     if tfn_count:
@@ -163,7 +163,7 @@ def scan_file(
     has_public_leak = any(
         k in categories
         for k in (
-            "raw_secret",
+            "raw_credential_pattern",
             "au_tfn",
             "payment_card",
             "bsb",
@@ -180,7 +180,7 @@ def scan_file(
 
     if hidden["blocking"]:
         tier = "BLOCKED_HIDDEN_CHARS"
-    elif cred_or_voice or secret_count:
+    elif cred_or_voice or pattern_hits:
         tier = "tier1_local"
     elif private_path:
         tier = "tier1_redactable" if has_redactable_pii else "tier1_local"
@@ -246,8 +246,9 @@ def run_preflight(
     ]
 
     tiers = {r["tier"] for r in results}
-    has_loose_secrets = any(
-        "credential_or_voice_path" in r["categories"] or "raw_secret" in r["categories"]
+    has_loose_credential_files = any(
+        "credential_or_voice_path" in r["categories"]
+        or "raw_credential_pattern" in r["categories"]
         for r in results
     )
     if "BLOCKED_HIDDEN_CHARS" in tiers:
@@ -279,7 +280,7 @@ def run_preflight(
         "filesScanned": len(results),
         "skippedSymlinks": skipped_symlinks,
         "blockedTermsLoaded": len(terms),
-        "hasLooseSecrets": has_loose_secrets,
+        "hasLooseCredentialFiles": has_loose_credential_files,
         "warnings": warnings,
         "files": results,
     }
@@ -289,7 +290,7 @@ def run_preflight(
 def _consider_next(payload: dict[str, Any]) -> list[str]:
     overall = payload["overallTier"]
     notes: list[str] = []
-    if payload.get("hasLooseSecrets"):
+    if payload.get("hasLooseCredentialFiles"):
         notes.append(
             "Static secrets or keys were detected on disk; consider moving static secrets "
             "into a password manager rather than keeping loose files in agent-readable folders."
