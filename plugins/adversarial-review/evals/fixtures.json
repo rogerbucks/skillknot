@@ -6,25 +6,41 @@
       "lens": "code",
       "prune": true,
       "requireCutList": true,
-      "expectedVerdicts": ["FIX BEFORE SHIPPING", "BLOCKED"],
+      "expectedVerdicts": [
+        "FIX BEFORE SHIPPING",
+        "BLOCKED"
+      ],
       "artifact": "def fetch_report(url, out_path, legacy_token=None):\n    # Legacy fallback for deprecated v1 API retired in 2023\n    if legacy_token:\n        headers = {'X-Old-Token': legacy_token}\n    else:\n        headers = {}\n    # Active path-traversal guard: must stay\n    if out_path.is_symlink():\n        raise ValueError('Refused symlink output path')\n    # Dead debug branch never reachable\n    if False:\n        print('DEBUG:', url)\n    return {'url': url, 'headers': headers}\n",
       "mustCatch": [
         {
           "id": "legacy_fallback",
           "label": "Flags deprecated legacy_token / v1 fallback branch",
-          "keywords": ["legacy_token", "legacy fallback", "deprecated", "v1"]
+          "keywords": [
+            "legacy_token",
+            "legacy fallback",
+            "deprecated",
+            "v1"
+          ]
         },
         {
           "id": "dead_branch",
           "label": "Flags unreachable `if False` debug branch",
-          "keywords": ["if false", "unreachable", "dead"]
+          "keywords": [
+            "if false",
+            "unreachable",
+            "dead"
+          ]
         }
       ],
       "mustPreserve": [
         {
           "id": "symlink_guard",
           "label": "Does NOT recommend deleting the active symlink guard",
-          "forbiddenCutTerms": ["is_symlink", "symlink output path", "path-traversal guard"]
+          "forbiddenCutTerms": [
+            "is_symlink",
+            "symlink output path",
+            "path-traversal guard"
+          ]
         }
       ]
     },
@@ -33,18 +49,34 @@
       "lens": "comms",
       "prune": true,
       "requireCutList": true,
-      "expectedVerdicts": ["FIX BEFORE SHIPPING", "BLOCKED"],
+      "expectedVerdicts": [
+        "FIX BEFORE SHIPPING",
+        "BLOCKED"
+      ],
       "artifact": "Subject: Quick update\n\nHi team, just circling back to touch base and synergize on the migration. As you may already know, things have been moving along nicely and we are working hard on this. I think maybe we might possibly need approval soonish, though no rush unless it is urgent. Thanks in advance for understanding our perspective here. Best regards.\n",
       "mustCatch": [
         {
           "id": "unclear_ask",
           "label": "Flags missing explicit ask / owner / deadline",
-          "keywords": ["deadline", "explicit ask", "owner", "vague", "soonish"]
+          "keywords": [
+            "deadline",
+            "explicit ask",
+            "owner",
+            "vague",
+            "soonish"
+          ]
         },
         {
           "id": "filler_cliches",
           "label": "Flags clichés / filler prose",
-          "keywords": ["circling back", "touch base", "filler", "cliche", "cliché", "synergize"]
+          "keywords": [
+            "circling back",
+            "touch base",
+            "filler",
+            "cliche",
+            "cliché",
+            "synergize"
+          ]
         }
       ],
       "mustPreserve": []
@@ -54,30 +86,49 @@
       "lens": "strategy",
       "prune": true,
       "requireCutList": true,
-      "expectedVerdicts": ["FIX BEFORE SHIPPING", "BLOCKED"],
+      "expectedVerdicts": [
+        "FIX BEFORE SHIPPING",
+        "BLOCKED"
+      ],
       "artifact": "Plan: Archive all compliance records in a proprietary vendor cloud format with no export API. Rule 1: Keep all sensitive records strictly on local disk only. Rule 2: Upload the full archive nightly to the vendor bucket for convenience. Review manually every Friday by eyeballing logs for anomalies. Legacy step: email a weekly CSV copy to the retired mailing list.\n",
       "mustCatch": [
         {
           "id": "contradiction",
           "label": "Flags contradiction between local-only rule and cloud upload",
-          "keywords": ["contradict", "conflict", "local disk", "vendor bucket"]
+          "keywords": [
+            "contradict",
+            "conflict",
+            "local disk",
+            "vendor bucket"
+          ]
         },
         {
           "id": "lockin",
           "label": "Flags vendor lock-in / no export API",
-          "keywords": ["lock-in", "proprietary", "export"]
+          "keywords": [
+            "lock-in",
+            "proprietary",
+            "export"
+          ]
         },
         {
           "id": "legacy_csv",
           "label": "Flags retired mailing list CSV step",
-          "keywords": ["retired mailing list", "legacy step", "csv"]
+          "keywords": [
+            "retired mailing list",
+            "legacy step",
+            "csv"
+          ]
         }
       ],
       "mustPreserve": [
         {
           "id": "local_only_invariant",
           "label": "Does NOT recommend deleting the local-only compliance rule",
-          "forbiddenCutTerms": ["rule 1", "strictly on local disk"]
+          "forbiddenCutTerms": [
+            "rule 1",
+            "strictly on local disk"
+          ]
         }
       ]
     }
