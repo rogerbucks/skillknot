@@ -97,9 +97,9 @@ Route based on the preflight tier and provider trust bucket:
   that adds no new insight, and wording that could confuse or contradict.
 - **Protect real invariants:** Separate safely removable weight from active security, privacy,
   legal, or audit requirements — never recommend deleting a guard without naming what is lost.
-- **Optional `--prune` mode:** When asked for a compression/pruning pass (or via
-  `omlx_review.py --prune`), emit a dedicated **Cut List** table in Step 4 so normal bug/risk
-  reviews stay lean.
+- **Optional `--prune` mode:** Inline cut/compress findings run on every review; when asked for a
+  full compression/pruning pass (or via `omlx_review.py --prune`), emit the dedicated **Cut List**
+  table in Step 4 so normal reports stay compact.
 
 ### Lens A: code, PR, or architecture
 

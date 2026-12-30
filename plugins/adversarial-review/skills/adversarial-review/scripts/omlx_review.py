@@ -13,6 +13,7 @@ import argparse
 import datetime
 import json
 import os
+import re
 import sys
 import urllib.error
 import urllib.parse
@@ -82,14 +83,22 @@ class _NoRedirectHandler(urllib.request.HTTPRedirectHandler):
         )
 
 
+_VERDICT_LINE_RE = re.compile(
+    r"^(?:\*\*|__)?(?:verdict\s*:\s*)?(BLOCKED|FIX BEFORE SHIPPING|READY)(?:\*\*|__)?\b",
+    re.IGNORECASE,
+)
+
+
 def _detect_verdict(text: str) -> str:
-    head = "\n".join(text.splitlines()[:8]).upper()
-    if "BLOCKED" in head:
-        return "BLOCKED"
-    if "FIX BEFORE SHIPPING" in head:
-        return "FIX BEFORE SHIPPING"
-    if "READY" in head:
-        return "READY"
+    for raw in text.splitlines()[:8]:
+        line = raw.strip().lstrip("#").strip()
+        if not line:
+            continue
+        match = _VERDICT_LINE_RE.match(line)
+        if match:
+            return match.group(1).upper()
+        # Only inspect the first substantive line to avoid matching body/quoted text.
+        break
     return "UNSPECIFIED"
 
 
@@ -119,8 +128,7 @@ def run_local_review(
     prune: bool = False,
 ) -> tuple[dict[str, Any], int]:
     url = endpoint or os.environ.get(
-        "LOCAL_LLM_URL",
-        os.environ.get("OMLX_URL", "http://127.0.0.1:8000/v1/chat/completions"),
+        "LOCAL_LLM_URL", "http://127.0.0.1:8000/v1/chat/completions"
     )
     parsed = urllib.parse.urlparse(url)
     if parsed.scheme not in ("http", "https"):
@@ -145,6 +153,14 @@ def run_local_review(
             "zeroPrivateEcho": True,
         }, 2
 
+    if out_path.is_symlink():
+        return {
+            "ok": False,
+            "code": "OUTPUT_SYMLINK_REFUSED",
+            "reason": "Output path must not be a symlink.",
+            "zeroPrivateEcho": True,
+        }, 2
+
     if input_path.is_symlink() or not input_path.is_file():
         return {
             "ok": False,
@@ -163,15 +179,18 @@ def run_local_review(
             "zeroPrivateEcho": True,
         }, 2
 
+    hidden_bypassed = False
     hidden_in = scan_hidden_unicode(artifact, strict=False)
-    if hidden_in["blocking"] and not allow_hidden_chars:
-        return {
-            "ok": False,
-            "code": "BLOCKED_HIDDEN_CHARS",
-            "reason": f"Input contains blocking hidden Unicode ({hidden_in['maxSeverity']}).",
-            "hiddenCount": hidden_in["count"],
-            "zeroPrivateEcho": True,
-        }, 2
+    if hidden_in["blocking"]:
+        if not allow_hidden_chars:
+            return {
+                "ok": False,
+                "code": "BLOCKED_HIDDEN_CHARS",
+                "reason": f"Input contains blocking hidden Unicode ({hidden_in['maxSeverity']}).",
+                "hiddenCount": hidden_in["count"],
+                "zeroPrivateEcho": True,
+            }, 2
+        hidden_bypassed = True
 
     voice_block = ""
     if voice_file is not None:
@@ -192,13 +211,15 @@ def run_local_review(
                 "zeroPrivateEcho": True,
             }, 2
         hidden_v = scan_hidden_unicode(voice_text, strict=False)
-        if hidden_v["blocking"] and not allow_hidden_chars:
-            return {
-                "ok": False,
-                "code": "BLOCKED_HIDDEN_CHARS_VOICE",
-                "reason": f"Voice file contains blocking hidden Unicode ({hidden_v['maxSeverity']}).",
-                "zeroPrivateEcho": True,
-            }, 2
+        if hidden_v["blocking"]:
+            if not allow_hidden_chars:
+                return {
+                    "ok": False,
+                    "code": "BLOCKED_HIDDEN_CHARS_VOICE",
+                    "reason": f"Voice file contains blocking hidden Unicode ({hidden_v['maxSeverity']}).",
+                    "zeroPrivateEcho": True,
+                }, 2
+            hidden_bypassed = True
         voice_block = f"\n\n### Author Voice Guide (Local Only)\n{voice_text}"
 
     facts_block = ""
@@ -240,10 +261,7 @@ def run_local_review(
 
     body_bytes = json.dumps(
         {
-            "model": model
-            or os.environ.get(
-                "LOCAL_LLM_MODEL", os.environ.get("OMLX_MODEL", "default")
-            ),
+            "model": model or os.environ.get("LOCAL_LLM_MODEL", "default"),
             "temperature": 0.1,
             "messages": [
                 {"role": "system", "content": system_prompt},
@@ -287,10 +305,19 @@ def run_local_review(
             "zeroPrivateEcho": True,
         }, 2
 
-    write_private_file(out_path, critique.rstrip() + "\n")
+    rendered = critique.rstrip() + "\n"
+    try:
+        write_private_file(out_path, rendered)
+    except OSError as exc:
+        return {
+            "ok": False,
+            "code": "OUTPUT_WRITE_ERROR",
+            "reason": f"Could not write output file ({type(exc).__name__}).",
+            "zeroPrivateEcho": True,
+        }, 2
     verdict = _detect_verdict(critique)
-    bytes_written = len((critique.rstrip() + "\n").encode("utf-8"))
-    return {
+    bytes_written = len(rendered.encode("utf-8"))
+    result: dict[str, Any] = {
         "ok": True,
         "code": "REVIEW_WRITTEN",
         "lens": lens,
@@ -299,7 +326,12 @@ def run_local_review(
         "outPath": str(out_path),
         "bytesWritten": bytes_written,
         "zeroPrivateEcho": True,
-    }, 0
+    }
+    if prune:
+        result["hasCutList"] = "## cut list" in critique.lower()
+    if hidden_bypassed:
+        result["hiddenCharsBypassed"] = True
+    return result, 0
 
 
 def main(argv: list[str] | None = None) -> int:
@@ -367,18 +399,34 @@ def main(argv: list[str] | None = None) -> int:
         return 2
 
     print(json.dumps(payload, indent=2))
-    if args.json:
-        return exit_code
 
     if exit_code == 0:
         status = "OK"
-        prune_note = ", prune=true" if payload.get("prune") else ""
+        warnings: list[str] = []
+        prune_note = ""
+        if payload.get("prune"):
+            if payload.get("hasCutList"):
+                prune_note = ", prune=true, hasCutList=true"
+            else:
+                prune_note = ", prune=true, hasCutList=false"
+                status = "WARN"
+                warnings.append(
+                    "Prune mode was requested, but the local model omitted a '## Cut List' section; re-run or inspect the file manually."
+                )
+        bypass_note = ""
+        if payload.get("hiddenCharsBypassed"):
+            bypass_note = ", hiddenCharsBypassed=true"
+            status = "WARN"
+            warnings.append(
+                "Blocking hidden Unicode was bypassed via --allow-hidden-chars; inspect the source before acting on this review."
+            )
         summary = (
-            f"verdict={payload['verdict']}{prune_note}, bytesWritten={payload['bytesWritten']}, "
-            f"zeroPrivateEcho=true"
+            f"verdict={payload['verdict']}{prune_note}{bypass_note}, "
+            f"bytesWritten={payload['bytesWritten']}, zeroPrivateEcho=true"
         )
         next_items = [
             f"Open {payload['outPath']} locally to read the full Tier-1 review without pasting private excerpts into cloud chat.",
+            *warnings,
         ]
     else:
         status = "FAIL"
