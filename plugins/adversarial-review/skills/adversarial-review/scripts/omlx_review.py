@@ -161,6 +161,18 @@ def run_local_review(
             "zeroPrivateEcho": True,
         }, 2
 
+    sources = (input_path, voice_file, context_facts)
+    if out_path.exists() and any(
+        source is not None and source.exists() and out_path.samefile(source)
+        for source in sources
+    ):
+        return {
+            "ok": False,
+            "code": "OUTPUT_IS_INPUT",
+            "reason": "Output path is one of the input files.",
+            "zeroPrivateEcho": True,
+        }, 2
+
     if input_path.is_symlink() or not input_path.is_file():
         return {
             "ok": False,

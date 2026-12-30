@@ -19,8 +19,12 @@ DEFAULT_TERMS_FILE = Path.home() / ".config" / "skillknot" / "blocked-terms.md"
 
 ANSI_ESCAPE_RE = re.compile(r"\x1b\[[0-9;?]*[ -/]*[@-~]|\x1b[@-Z\\-_]")
 EMAIL_RE = re.compile(r"[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}")
+# Not a year range such as 2024-2025. The last branch is a number written without spaces.
 PHONE_RE = re.compile(
-    r"(?<!\w)(?:\+?\d{1,3}[-.\s])?(?:\(?\d{2,4}\)[-.\s])?\d{3,4}[-.\s]\d{3,4}(?!\w)"
+    r"(?<!\w)(?!(?:19|20)\d\d[-.\s](?:19|20)\d\d(?!\w))(?:"
+    r"(?:\+?\d{1,3}[-.\s])?(?:\(?\d{1,4}\)?[-.\s])?\d{3,4}[-.\s]\d{3,4}"
+    r"|(?:\+61|0)[2-478]\d{8}"
+    r")(?!\w)"
 )
 HOME_PATH_RE = re.compile(
     r"(?:^|[\s'\"(=:,])"
@@ -45,10 +49,45 @@ SECRET_RE = re.compile(
     r"gh[pousr]_[A-Za-z0-9]{20,}"
     r"|github_pat_[A-Za-z0-9_]{20,}"
     r"|sk-[A-Za-z0-9_-]{20,}"
-    r"|AKIA[0-9A-Z]{16}"
+    r"|[sr]k_(?:live|test)_[A-Za-z0-9]{16,}"
+    r"|whsec_[A-Za-z0-9]{16,}"
+    r"|glpat-[A-Za-z0-9_-]{20,}"
+    r"|npm_[A-Za-z0-9]{30,}"
+    r"|A[KS]IA[0-9A-Z]{16}"
     r"|AIza[0-9A-Za-z_-]{35}"
     r"|xox[baprs]-[0-9A-Za-z-]{10,}"
+    r"|eyJ[A-Za-z0-9_-]{8,}\.eyJ[A-Za-z0-9_-]{8,}\.[A-Za-z0-9_-]+"
     r"|-----BEGIN [A-Z0-9 ]*PRIVATE KEY-----"
+    r")"
+)
+URL_LOGIN_RE = re.compile(
+    r"\b[a-z][a-z0-9+.-]{1,20}://[^\s/:@]{0,200}:([^\s/@]{1,200})@", re.IGNORECASE
+)
+_SECRET_NAME = r"(?:password|passwd|passphrase|pwd|secret|token|(?:api|access|private|secret)[_-]?key)"
+# A quoted value anywhere, or a whole `NAME=value` / `name: value` line. Code that only reads a
+# secret from somewhere else, such as `token = get_token()`, must not match.
+SECRET_QUOTED_RE = re.compile(
+    rf"""(?i){_SECRET_NAME}["']?\s*(?::=|[:=])\s*["']([^\s"']{{8,}})["']"""
+)
+SECRET_LINE_RE = re.compile(
+    rf"(?im)^[ \t]*(?:[-*] |export )?[\w.-]*{_SECRET_NAME}(?:=|:[ \t]*)([^\s\"'()\[\]{{}},]{{8,}})[ \t]*$"
+)
+PLACEHOLDER_RE = re.compile(
+    r"(?i)[<>${}()]|^\[|x{4,}|\*{3,}|\.{3}|example|placeholder|change[-_]?me|redacted|your[-_]"
+    r"|^(?:password|secret|token|user|pass)$"
+    # Test values, and names of settings such as "X-Auth-Token", which hold no digits.
+    r"|(?<![a-z])(?:test|fake|dummy|mock|demo|sample|fixture)(?![a-z])"
+    r"|^(?=\D+$)[\w.-]*(?<![a-z])(?:password|secret|token|key)(?![a-z])[\w.-]*$"
+)
+# Details that identify a person or describe their health. Pattern redaction cannot make text
+# holding these safe, so it stays local. Unlabelled names and prose are NOT detected.
+PERSONAL_RECORD_RE = re.compile(
+    r"(?i)(?:"
+    r"\b(?:dob|d\.o\.b\.|date\s+of\s+birth|born(?:\s+on)?)\b[\s:#=-]{0,4}\d{1,4}[/. -](?:\d{1,2}|[a-z]{3,9})[/. -]\d{1,4}"
+    r"|\bmedicare(?:\s+(?:card|number|no\.?))*[\s:#=-]{0,4}\d{4}[\s-]?\d{5}[\s-]?\d"
+    r"|\bpassport(?:\s+(?:number|no\.?))?[\s:#=-]{0,4}[a-z]{1,2}\d{7}\b"
+    r"|\b(?:driver'?s?\s+)?licen[cs]e\s+(?:number|no\.?)[\s:#=-]{0,4}\d{6,10}\b"
+    r"|\bdiagnosed\s+with\b|\bpatient\s+(?:name|id|record)\b"
     r")"
 )
 TFN_CONTEXT_RE = re.compile(
@@ -77,7 +116,7 @@ PRIVATE_PATH_MARKERS = frozenset(
     }
 )
 VOICE_FILENAME_RE = re.compile(r"(?i)(?:^|[-_])voice\.md$")
-CREDENTIAL_EXTENSIONS = frozenset({".pem", ".key", ".p12", ".pfx", ".kdbx"})
+CREDENTIAL_EXTENSIONS = frozenset({".env", ".pem", ".key", ".p12", ".pfx", ".kdbx"})
 CREDENTIAL_FILENAMES = frozenset(
     {
         ".env",
@@ -86,6 +125,11 @@ CREDENTIAL_FILENAMES = frozenset(
         "id_ecdsa",
         "credentials.json",
         "secrets.json",
+        ".netrc",
+        ".npmrc",
+        ".pypirc",
+        ".pgpass",
+        ".git-credentials",
     }
 )
 NON_PUBLIC_MARKERS = re.compile(
@@ -142,6 +186,18 @@ def _is_emoji_zwj_context(text: str, idx: int) -> bool:
     return prev_cp >= 0x2300 and next_cp >= 0x2300
 
 
+def _is_emoji_variation_context(text: str, idx: int) -> bool:
+    """Allow one U+FE0F straight after a symbol that has an emoji form, or inside a keycap."""
+    if idx <= 0:
+        return False
+    prev = text[idx - 1]
+    if prev in "0123456789#*":
+        return text[idx + 1 : idx + 2] == "\u20e3"
+    return (
+        unicodedata.category(prev) in ("So", "Sm") or prev in "\u203c\u2049\u3030\u303d"
+    )
+
+
 def scan_hidden_unicode(text: str, *, strict: bool = False) -> dict[str, Any]:
     """Detect hidden Unicode, variation selectors, ANSI escapes, and raw controls."""
     findings: list[dict[str, Any]] = []
@@ -184,6 +240,8 @@ def scan_hidden_unicode(text: str, *, strict: bool = False) -> dict[str, Any]:
             record(idx, f"U+{cp:04X}", "high", "Bidi override or isolate")
         elif 0xE0100 <= cp <= 0xE01EF:
             record(idx, f"U+{cp:04X}", "high", "Variation selector supplement")
+        elif cp == 0xFE0F and not strict and _is_emoji_variation_context(text, idx):
+            continue
         elif 0xFE00 <= cp <= 0xFE0F:
             record(idx, f"U+{cp:04X}", "high", "BMP variation selector")
         elif cp == 0x001B:
@@ -251,7 +309,10 @@ def load_blocked_terms(
     if not path.exists():
         if terms_file:
             return [], f"Blocked terms file not found: {path}"
-        return [], None
+        return [], (
+            "No blocked-terms file at ~/.config/skillknot/blocked-terms.md, "
+            "so private names were not checked."
+        )
     try:
         raw = path.read_text(encoding="utf-8")
     except OSError as exc:
@@ -266,6 +327,8 @@ def load_blocked_terms(
             term = line[2:].strip().lower()
             if term:
                 terms.append(term)
+    if not terms:
+        return [], f"Blocked terms file ({path.name}) has no terms in it."
     return terms, None
 
 
@@ -299,8 +362,35 @@ def is_voice_path(path: Path) -> bool:
 
 def is_private_path(path: Path) -> bool:
     """True if any path component matches a private/restricted marker."""
-    parts = {part.lower() for part in path.parts}
-    return bool(parts & PRIVATE_PATH_MARKERS) or is_credential_path(path)
+    if is_credential_path(path):
+        return True
+    # The resolved path catches `notes.md` scanned from inside a private folder.
+    return any(
+        _marker_parts(candidate) & PRIVATE_PATH_MARKERS
+        for candidate in (path, path.resolve())
+    )
+
+
+def _marker_parts(path: Path) -> set[str]:
+    """Lowercase path parts, without the `/private` that macOS puts before its temp folders."""
+    parts = [part.lower() for part in path.parts]
+    if parts[1:2] == ["private"] and parts[2:3] and parts[2] in ("tmp", "var", "etc"):
+        del parts[1]
+    return set(parts)
+
+
+def find_secret_matches(text: str) -> list[tuple[int, int]]:
+    """Return spans of known key shapes, logins inside URLs, and assigned secret values."""
+    spans = [match.span() for match in SECRET_RE.finditer(text)]
+    for pattern in (URL_LOGIN_RE, SECRET_QUOTED_RE, SECRET_LINE_RE):
+        for match in pattern.finditer(text):
+            if PLACEHOLDER_RE.search(match.group(1)):
+                continue
+            if pattern is SECRET_LINE_RE and not re.search(r"\d", match.group(1)):
+                continue
+            if not _overlaps(match.span(1), spans):
+                spans.append(match.span(1))
+    return sorted(spans)
 
 
 def is_probably_binary(path: Path) -> bool:

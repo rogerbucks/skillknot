@@ -149,6 +149,15 @@ class OmlxReviewTests(unittest.TestCase):
             omlx_review._detect_verdict("Intro text\nBLOCKED later\n"), "UNSPECIFIED"
         )
 
+    def test_output_never_replaces_an_input(self):
+        inp = self.root / "draft.md"
+        inp.write_text("keep me\n", encoding="utf-8")
+        res, code = omlx_review.run_local_review(
+            input_path=inp, out_path=inp, lens="comms"
+        )
+        self.assertEqual((res["code"], code), ("OUTPUT_IS_INPUT", 2))
+        self.assertEqual(inp.read_text(encoding="utf-8"), "keep me\n")
+
     def test_omlx_runner_zero_echo_redirect_prune_and_symlink(self):
         inp = self.root / "draft.md"
         out_report = self.root / "review.md"
