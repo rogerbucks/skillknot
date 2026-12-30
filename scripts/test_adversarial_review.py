@@ -17,6 +17,7 @@ import threading
 import unittest
 from contextlib import redirect_stdout
 from pathlib import Path
+from unittest import mock
 
 SCRIPTS_DIR = (
     Path(__file__).resolve().parent.parent
@@ -116,6 +117,51 @@ class _LoopbackHandler(http.server.BaseHTTPRequestHandler):
         self.send_header("Content-Length", str(len(payload)))
         self.end_headers()
         self.wfile.write(payload)
+
+
+class _TrapProxyHandler(http.server.BaseHTTPRequestHandler):
+    hits = 0
+
+    def log_message(self, format, *args):
+        return
+
+    def do_POST(self):
+        _TrapProxyHandler.hits += 1
+        self.send_response(502)
+        self.end_headers()
+
+    def do_CONNECT(self):
+        _TrapProxyHandler.hits += 1
+        self.send_response(502)
+        self.end_headers()
+
+
+def _run_with_trap_proxy(test_case: unittest.TestCase, fn):
+    """Run fn with HTTP/HTTPS/ALL_PROXY pointing at a local trap server; assert zero proxy hits."""
+    proxy_server = http.server.ThreadingHTTPServer(("127.0.0.1", 0), _TrapProxyHandler)
+    proxy_port = proxy_server.server_address[1]
+    proxy_thread = threading.Thread(target=proxy_server.serve_forever, daemon=True)
+    proxy_thread.start()
+    try:
+        _TrapProxyHandler.hits = 0
+        proxy_url = f"http://127.0.0.1:{proxy_port}"
+        proxy_env = {
+            "HTTP_PROXY": proxy_url,
+            "HTTPS_PROXY": proxy_url,
+            "ALL_PROXY": proxy_url,
+            "http_proxy": proxy_url,
+            "https_proxy": proxy_url,
+            "all_proxy": proxy_url,
+            "NO_PROXY": "",
+            "no_proxy": "",
+        }
+        with mock.patch.dict(os.environ, proxy_env, clear=False):
+            result = fn()
+        test_case.assertEqual(_TrapProxyHandler.hits, 0)
+        return result
+    finally:
+        proxy_server.shutdown()
+        proxy_server.server_close()
 
 
 class CommonTests(unittest.TestCase):
@@ -509,6 +555,13 @@ class GateTests(unittest.TestCase):
             _LoopbackHandler.mode = "redirect"
             res_r = gate.run_blind_local_audit("site:ato.gov.au tax", endpoint=url)
             self.assertEqual(res_r["code"], "AUDITOR_REDIRECT_BLOCKED")
+
+            _LoopbackHandler.mode = "ok_think"
+            res_p = _run_with_trap_proxy(
+                self,
+                lambda: gate.run_blind_local_audit("site:ato.gov.au tax", endpoint=url),
+            )
+            self.assertEqual(res_p["status"], "pass")
         finally:
             server.shutdown()
             server.server_close()
@@ -676,6 +729,16 @@ class OmlxReviewTests(unittest.TestCase):
             )
             self.assertEqual(code_red, 2)
             self.assertEqual(res_red["code"], "REDIRECT_BLOCKED")
+
+            _LoopbackHandler.mode = "ok_review"
+            res_p, code_p = _run_with_trap_proxy(
+                self,
+                lambda: omlx_review.run_local_review(
+                    input_path=inp, out_path=out_report, lens="code", endpoint=url
+                ),
+            )
+            self.assertEqual(code_p, 0)
+            self.assertTrue(res_p["ok"])
         finally:
             server.shutdown()
             server.server_close()

@@ -3,7 +3,7 @@
 
 Standard library only. Zero subprocess calls.
 Reads private inputs locally, calls ONLY a loopback OpenAI-compatible endpoint with HTTP
-redirects disabled, writes the critique to a 0o600 local file, and prints ONLY a safe
+redirects and proxies disabled, writes the critique to a 0o600 local file, and prints ONLY a safe
 status summary (never echoing input text or critique content to stdout).
 """
 
@@ -238,7 +238,9 @@ def run_local_review(
         headers={"Content-Type": "application/json"},
         method="POST",
     )
-    opener = urllib.request.build_opener(_NoRedirectHandler())
+    opener = urllib.request.build_opener(
+        urllib.request.ProxyHandler({}), _NoRedirectHandler()
+    )
     try:
         with opener.open(req, timeout=timeout_s) as resp:
             resp_obj = json.loads(resp.read().decode("utf-8"))

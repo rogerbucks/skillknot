@@ -76,7 +76,7 @@ warning explicitly.
 ## 3. Layer 2 (optional): blind local safety auditor (`gate.py audit`)
 
 Optionally send **only** the rendered 1-line query (zero private context) to a loopback-only local
-endpoint with HTTP redirects disabled:
+endpoint with HTTP redirects and proxies disabled:
 
 ```bash
 python3 scripts/gate.py audit --query "<renderedQuery>" [--timeout 60]

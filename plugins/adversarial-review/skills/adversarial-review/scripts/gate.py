@@ -5,7 +5,7 @@ Standard library only. Zero subprocess calls.
 - Layer 1: Deterministic 4-slot grammar (8 allowlisted intents, official primary-source
   authority allowlist, standards ID allowance, strict hidden-Unicode check, PII/number/
   currency/path/secret/blocked-term/red-flag checks).
-- Layer 2 (optional): Blind local loopback auditor (redirects disabled, strips reasoning
+- Layer 2 (optional): Blind local loopback auditor (redirects and proxies disabled, strips reasoning
   tags and markdown code fences before strict JSON parsing, fail-closed).
 - Return path: Strict Fact Card scrubber (1-5 claims, <=300 chars, HTTPS host match,
   no userinfo/non-443 ports, real calendar dates, URL-decoded injection & hidden-char
@@ -600,7 +600,9 @@ def run_blind_local_audit(
         headers={"Content-Type": "application/json"},
         method="POST",
     )
-    opener = urllib.request.build_opener(_NoRedirectHandler())
+    opener = urllib.request.build_opener(
+        urllib.request.ProxyHandler({}), _NoRedirectHandler()
+    )
     try:
         with opener.open(req, timeout=timeout_s) as resp:
             body = json.loads(resp.read().decode("utf-8"))
