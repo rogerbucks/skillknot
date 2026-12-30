@@ -156,12 +156,16 @@ class CommonTests(unittest.TestCase):
         self.assertEqual(terms, [])
         self.assertIsNotNone(err)
 
-    def test_voice_filename_detection(self):
-        self.assertTrue(_common.is_credential_or_voice_path(Path("voice.md")))
-        self.assertTrue(_common.is_credential_or_voice_path(Path("personal-voice.md")))
-        self.assertTrue(_common.is_credential_or_voice_path(Path("custom_voice.md")))
-        self.assertTrue(_common.is_credential_or_voice_path(Path(".env.local")))
-        self.assertFalse(_common.is_credential_or_voice_path(Path("invoice.md")))
+    def test_voice_and_credential_filename_detection(self):
+        self.assertTrue(_common.is_voice_path(Path("voice.md")))
+        self.assertTrue(_common.is_voice_path(Path("personal-voice.md")))
+        self.assertTrue(_common.is_voice_path(Path("custom_voice.md")))
+        self.assertFalse(_common.is_voice_path(Path(".env.local")))
+        self.assertFalse(_common.is_voice_path(Path("invoice.md")))
+        self.assertTrue(_common.is_credential_path(Path(".env.local")))
+        self.assertTrue(_common.is_credential_path(Path("id_ed25519")))
+        self.assertFalse(_common.is_credential_path(Path("voice.md")))
+        self.assertFalse(_common.is_credential_path(Path("personal-voice.md")))
 
 
 class PreflightAndRedactTests(unittest.TestCase):
@@ -230,6 +234,20 @@ class PreflightAndRedactTests(unittest.TestCase):
         )
         self.assertEqual(code_c, 0)
         self.assertEqual(res_c["overallTier"], "tier3_public")
+
+        # Voice guide is tier2_trusted normally, blocked in public-repo scans
+        voice_doc = self.root / "my-voice.md"
+        voice_doc.write_text("Direct, plain tone.\n", encoding="utf-8")
+        res_v, code_v = preflight.run_preflight(
+            [str(voice_doc)], terms_file=str(self.terms_file)
+        )
+        self.assertEqual(code_v, 0)
+        self.assertEqual(res_v["overallTier"], "tier2_trusted")
+        res_vp, code_vp = preflight.run_preflight(
+            [str(voice_doc)], public_repo=True, terms_file=str(self.terms_file)
+        )
+        self.assertEqual(code_vp, 1)
+        self.assertEqual(res_vp["overallTier"], "BLOCKED_PUBLIC_LEAK")
 
         # Blocking hidden unicode
         bad = self.root / "bad.md"
@@ -303,11 +321,10 @@ class PreflightAndRedactTests(unittest.TestCase):
         mode = stat.S_IMODE(os.stat(map_file).st_mode)
         self.assertEqual(mode, 0o600)
 
-    def test_redact_refuses_credentials_voice_secrets_and_hidden_chars(self):
+    def test_redact_refuses_credentials_secrets_and_hidden_chars(self):
         out_file = self.root / "out.md"
         for name, content, expected_code in (
-            (".env", "KEY=value\n", "REFUSED_CREDENTIAL_OR_VOICE"),
-            ("my-voice.md", "Direct tone.\n", "REFUSED_CREDENTIAL_OR_VOICE"),
+            (".env", "KEY=value\n", "REFUSED_CREDENTIAL"),
             ("api.md", f"val={_build_provider_sample()}\n", "REFUSED_RAW_SECRET"),
             ("hidden.md", "hi\x1b[31mthere\n", "BLOCKED_HIDDEN_CHARS"),
         ):
@@ -318,6 +335,22 @@ class PreflightAndRedactTests(unittest.TestCase):
             )
             self.assertEqual(code, 2, name)
             self.assertEqual(res["code"], expected_code, name)
+
+        # Voice guide with personal email/blocked term can be scrubbed for tier2_trusted
+        voice_src = self.root / "my-voice.md"
+        email = _fake_email()
+        voice_src.write_text(
+            f"Direct tone. Sample contact: {email} at ZephCorp.\n", encoding="utf-8"
+        )
+        res_v, code_v = redact.redact_file(
+            voice_src, out_file, terms_file=str(self.terms_file)
+        )
+        self.assertEqual(code_v, 0)
+        self.assertEqual(res_v["code"], "REDACTED_OK")
+        scrubbed_voice = out_file.read_text(encoding="utf-8")
+        self.assertIn("[EMAIL_1]", scrubbed_voice)
+        self.assertIn("[BLOCKED_1]", scrubbed_voice)
+        self.assertNotIn("ZephCorp", scrubbed_voice)
 
 
 class GateTests(unittest.TestCase):

@@ -29,9 +29,10 @@ from _common import (
     find_bsb_matches,
     find_card_matches,
     find_tfn_matches,
-    is_credential_or_voice_path,
+    is_credential_path,
     is_private_path,
     is_probably_binary,
+    is_voice_path,
     load_blocked_terms,
     print_script_report,
     scan_hidden_unicode,
@@ -74,13 +75,16 @@ def scan_file(
     """Classify one file without echoing any sensitive content."""
     categories: dict[str, int] = {}
     advisories: list[str] = []
-    cred_or_voice = is_credential_or_voice_path(path)
+    cred_path = is_credential_path(path)
+    voice_path = is_voice_path(path)
     private_path = is_private_path(path)
 
-    if cred_or_voice:
-        categories["credential_or_voice_path"] = 1
+    if cred_path:
+        categories["credential_path"] = 1
     elif private_path:
         categories["private_path_marker"] = 1
+    if voice_path:
+        categories["voice_profile_path"] = 1
 
     if is_probably_binary(path):
         tier = "tier1_local" if private_path else "skipped_binary"
@@ -174,13 +178,14 @@ def scan_file(
             "blocked_term",
             "non_public_marker",
             "private_path_marker",
-            "credential_or_voice_path",
+            "credential_path",
+            "voice_profile_path",
         )
     )
 
     if hidden["blocking"]:
         tier = "BLOCKED_HIDDEN_CHARS"
-    elif cred_or_voice or pattern_hits:
+    elif cred_path or pattern_hits:
         tier = "tier1_local"
     elif private_path:
         tier = "tier1_redactable" if has_redactable_pii else "tier1_local"
@@ -247,7 +252,7 @@ def run_preflight(
 
     tiers = {r["tier"] for r in results}
     has_loose_credential_files = any(
-        "credential_or_voice_path" in r["categories"]
+        "credential_path" in r["categories"]
         or "raw_credential_pattern" in r["categories"]
         for r in results
     )

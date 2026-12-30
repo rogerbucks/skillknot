@@ -283,24 +283,24 @@ def find_blocked_terms(text: str, terms: list[str]) -> list[str]:
     return matched
 
 
-def is_credential_or_voice_path(path: Path) -> bool:
-    """True for credential files, private keys, or personal voice style files."""
+def is_credential_path(path: Path) -> bool:
+    """True for credential files and private keys."""
     name = path.name.lower()
-    if (
-        name == "voice.md"
-        or VOICE_FILENAME_RE.search(name)
-        or name in CREDENTIAL_FILENAMES
-    ):
-        return True
-    if name.startswith(".env."):
+    if name in CREDENTIAL_FILENAMES or name.startswith(".env."):
         return True
     return path.suffix.lower() in CREDENTIAL_EXTENSIONS
+
+
+def is_voice_path(path: Path) -> bool:
+    """True for personal writing-voice guide files (tier2_trusted, never public)."""
+    name = path.name.lower()
+    return name == "voice.md" or bool(VOICE_FILENAME_RE.search(name))
 
 
 def is_private_path(path: Path) -> bool:
     """True if any path component matches a private/restricted marker."""
     parts = {part.lower() for part in path.parts}
-    return bool(parts & PRIVATE_PATH_MARKERS) or is_credential_or_voice_path(path)
+    return bool(parts & PRIVATE_PATH_MARKERS) or is_credential_path(path)
 
 
 def is_probably_binary(path: Path) -> bool:

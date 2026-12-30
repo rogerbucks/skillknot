@@ -15,8 +15,9 @@ Read optional personal overlays if present (outside the public repo):
 
 - `~/.config/skillknot/adversarial-review.md` for provider allowlists, jurisdiction defaults, and house
   rules
-- `~/.config/skillknot/voice.md` (**strictly `tier1_local`** — **NEVER** load into a cloud context
-  or send to a cloud subagent)
+- `~/.config/skillknot/voice.md` (**`tier2_trusted`** — allowed on vetted paid/no-training providers
+  when free of raw secrets or third-party PII; **never** send to `tier3_public`, public repos, or
+  untrusted providers)
 
 ## Step 1: 3-bucket provider-aware privacy gate & deterministic preflight
 
@@ -30,23 +31,25 @@ python3 scripts/preflight.py <path> [--public-repo] [--terms-file ~/.config/skil
 Route based on the preflight tier and provider trust bucket:
 
 - **`tier1_local` (loopback local model only):** Credentials, keys, `.env`/PEM files, identity or
-  health/family records, raw tax IDs, personal voice files (`voice.md` / `*-voice.md`), and paths
-  under `private/`, `secret/`, or `quarantine/`. Static secrets and ID scans belong in a password
-  manager rather than loose files on disk.
+  health/family records, **local-only** confidential legal/estate files (not already in email), raw
+  tax IDs, `blocked-terms.md`, and paths under `private/`, `secret/`, or `quarantine/`. Static
+  secrets and ID scans belong in a password manager rather than loose files on disk.
   - **Never** send `tier1_local` content to a cloud subagent or web search.
   - Run `scripts/omlx_review.py --input <path> --lens code|comms|strategy [--voice-file <path>]`
     against the user's loopback OpenAI-compatible endpoint. It writes the critique to a `0o600`
     local file and prints only a safe status line (zero private echo to stdout). If the loopback
     endpoint is unreachable, stop and report **BLOCKED** — never fall back to cloud.
-  - **Redaction promotion (`tier1_redactable` -> `tier2_trusted`):** For non-credential, non-voice
-    documents (such as contracts, notices, statements, or invoices) that contain only structured
-    identifiers, you may run `scripts/redact.py --input <path> --out <scrubbed_path> [--map-out <local_map>]`
-    to swap TFNs, BSBs, bank accounts, Luhn cards, emails, phones, local paths, and blocked terms
-    for typed placeholders (`[TFN_1]`, `[BSB_1]`, etc.). Pass **only** the scrubbed `--out` copy
-    to `tier2_trusted` — keep any `--map-out` file strictly local (`0o600`).
-- **`tier2_trusted` (vetted paid / no-training cloud providers only):** Non-confidential code, docs,
-  plans, general comms, and redacted financial/government documents. Never route to free training
-  tiers or unvetted third-party providers (consult the local overlay allowlist).
+  - **Redaction promotion (`tier1_redactable` -> `tier2_trusted`):** For non-credential documents
+    (such as contracts, notices, statements, invoices, or voice guides containing personal names)
+    that hold only structured identifiers, you may run `scripts/redact.py --input <path> --out
+    <scrubbed_path> [--map-out <local_map>]` to swap TFNs, BSBs, bank accounts, Luhn cards, emails,
+    phones, local paths, and blocked terms for typed placeholders (`[TFN_1]`, `[BSB_1]`, etc.). Pass
+    **only** the scrubbed `--out` copy to `tier2_trusted` — keep any `--map-out` file strictly local
+    (`0o600`).
+- **`tier2_trusted` (vetted paid / no-training cloud providers only):** General comms, personal
+  voice guides (`voice.md` / `*-voice.md`), email-received legal or government correspondence,
+  non-confidential code, docs, plans, and redacted financial/tax documents. Never route to free
+  training tiers or unvetted third-party providers (consult the local overlay allowlist).
   - Run a fresh isolated read-only reviewer subagent on the strongest available tier.
   - Pass only the artifact, target context, and rubric. Omit the author's rationale.
 - **`tier3_public` (open):** Public repositories and generic lookups that pass
@@ -105,14 +108,16 @@ Route based on the preflight tier and provider trust bucket:
 
 ### Lens B: email or comms
 
-1. **Binary voice rule:**
-   - If `voice.md` (or `*-voice.md`) is loaded, route strictly to `tier1_local` via
-     `scripts/omlx_review.py --voice-file <path>`.
-   - If no voice file is loaded (cloud `tier2_trusted` review), **skip** the personal voice-matching
-     rubric item rather than guessing against a missing file.
+1. **Voice rule:**
+   - A voice guide (`voice.md` / `*-voice.md`) may be loaded in **`tier2_trusted`** (vetted
+     paid/no-training providers) or **`tier1_local`** (`scripts/omlx_review.py --voice-file
+     <path>`). Never send a voice guide to `tier3_public`, public repositories, or untrusted
+     providers.
+   - If no voice file is loaded (or on `tier3_public`/untrusted tiers), **skip** the personal
+     voice-matching rubric item rather than guessing against a missing file.
 2. **Adversarial rubric:**
    - **Target audience:** How will this exact recipient read it under time pressure?
-   - **Voice fit (local with voice file only):** Does it sound authentic or like generic filler?
+   - **Voice fit (when voice file loaded):** Does it sound authentic or like generic filler?
      Flag cliches and hedging.
    - **Understandability:** Plain language first, explicit ask/owner/deadline upfront, no text dump.
    - **Misread risk:** What happens if forwarded out of context or read defensively?
@@ -144,7 +149,8 @@ Route based on the preflight tier and provider trust bucket:
 - Confirm `scripts/preflight.py` ran before AI critique and its exit code/tier was respected.
 - Confirm the review ran in an isolated context (`scripts/omlx_review.py` for `tier1_local`, fresh
   read-only subagent on a vetted provider for `tier2_trusted`).
-- Confirm no `tier1_local` data (or `voice.md`) entered a cloud thread, untrusted provider, or web
-  search query, and any promoted file came from `scripts/redact.py`.
+- Confirm no `tier1_local` data entered a cloud thread, untrusted provider, or web search query,
+  no voice guide entered `tier3_public` or an untrusted provider, and any promoted file came from
+  `scripts/redact.py`.
 - For time-sensitive claims, confirm findings cite dated primary sources or are marked unverified.
 - Confirm applicable standards were checked (or silently skipped) with no invented clause numbers.

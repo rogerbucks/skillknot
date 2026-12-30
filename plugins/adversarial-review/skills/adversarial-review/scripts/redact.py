@@ -29,7 +29,7 @@ from _common import (
     find_bsb_matches,
     find_card_matches,
     find_tfn_matches,
-    is_credential_or_voice_path,
+    is_credential_path,
     load_blocked_terms,
     print_script_report,
     scan_hidden_unicode,
@@ -167,11 +167,11 @@ def redact_file(
             "code": "INPUT_NOT_FOUND",
             "reason": "Input file not found.",
         }, 2
-    if is_credential_or_voice_path(input_path):
+    if is_credential_path(input_path):
         return {
             "ok": False,
-            "code": "REFUSED_CREDENTIAL_OR_VOICE",
-            "reason": "Credential, key, or personal voice files must stay strictly local.",
+            "code": "REFUSED_CREDENTIAL",
+            "reason": "Credential and private key files must stay strictly local.",
         }, 2
 
     terms, terms_err = load_blocked_terms(terms_file)
