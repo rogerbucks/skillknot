@@ -373,9 +373,11 @@ def _overlaps(span: tuple[int, int], existing: list[tuple[int, int]]) -> bool:
 
 
 def write_private_file(path: Path, content: str) -> None:
-    """Write UTF-8 text atomically-style with 0o600 owner-only permissions."""
+    """Write UTF-8 text without following symlinks and with 0o600 owner-only permissions."""
+    if path.is_symlink():
+        raise OSError(f"Refused to overwrite symlink: {path}")
     path.parent.mkdir(parents=True, exist_ok=True)
-    flags = os.O_WRONLY | os.O_CREAT | os.O_TRUNC
+    flags = os.O_WRONLY | os.O_CREAT | os.O_TRUNC | getattr(os, "O_NOFOLLOW", 0)
     fd = os.open(str(path), flags, 0o600)
     with os.fdopen(fd, "w", encoding="utf-8", newline="\n") as fh:
         fh.write(content)

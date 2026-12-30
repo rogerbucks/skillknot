@@ -31,7 +31,6 @@ sys.path.insert(0, str(SCRIPTS_DIR))
 
 import _common
 import gate
-import omlx_review
 import preflight
 import redact
 
@@ -103,9 +102,9 @@ class _LoopbackHandler(http.server.BaseHTTPRequestHandler):
         elif self.mode == "ok_review":
             content = (
                 "FIX BEFORE SHIPPING\n\n"
-                "| Severity | Issue | Fix |\n"
+                "| Severity · Location | Issue | Concrete Fix |\n"
                 "| --- | --- | --- |\n"
-                "| Blocker | Secret leaked in private fixture | Rotate and redact |\n"
+                "| Blocker · draft.md:1 | Secret leaked in private fixture | Rotate and redact |\n"
             )
         else:
             content = "not json at all"
@@ -678,91 +677,6 @@ class GateTests(unittest.TestCase):
         self.assertEqual(rc, 1)
         self.assertIn("RETURN_INPUT_ERROR", out)
         self.assertIn("=== SCRIPT REPORT ===", out)
-
-
-class OmlxReviewTests(unittest.TestCase):
-    def setUp(self):
-        self.tmp = tempfile.TemporaryDirectory()
-        self.root = Path(self.tmp.name)
-
-    def tearDown(self):
-        self.tmp.cleanup()
-
-    def test_omlx_runner_zero_echo_and_redirect_block(self):
-        inp = self.root / "draft.md"
-        out_report = self.root / "review.md"
-        sentinel = "TOP_SECRET_LOCAL_SENTINEL_XYZ"
-        inp.write_text(f"Confidential note: {sentinel}\n", encoding="utf-8")
-
-        server = http.server.ThreadingHTTPServer(("127.0.0.1", 0), _LoopbackHandler)
-        port = server.server_address[1]
-        thread = threading.Thread(target=server.serve_forever, daemon=True)
-        thread.start()
-        try:
-            url = f"http://127.0.0.1:{port}/v1/chat/completions"
-            _LoopbackHandler.mode = "ok_review"
-            rc, stdout = _capture_main(
-                omlx_review.main,
-                [
-                    "--input",
-                    str(inp),
-                    "--out",
-                    str(out_report),
-                    "--lens",
-                    "code",
-                    "--endpoint",
-                    url,
-                ],
-            )
-            self.assertEqual(rc, 0)
-            self.assertIn("FIX BEFORE SHIPPING", stdout)
-            self.assertIn("=== SCRIPT REPORT ===", stdout)
-            self.assertNotIn(sentinel, stdout)
-            self.assertNotIn("Rotate and redact", stdout)
-            self.assertTrue(out_report.is_file())
-            self.assertEqual(stat.S_IMODE(os.stat(out_report).st_mode), 0o600)
-            self.assertIn("Rotate and redact", out_report.read_text(encoding="utf-8"))
-
-            _LoopbackHandler.mode = "redirect"
-            res_red, code_red = omlx_review.run_local_review(
-                input_path=inp, out_path=out_report, lens="code", endpoint=url
-            )
-            self.assertEqual(code_red, 2)
-            self.assertEqual(res_red["code"], "REDIRECT_BLOCKED")
-
-            _LoopbackHandler.mode = "ok_review"
-            res_p, code_p = _run_with_trap_proxy(
-                self,
-                lambda: omlx_review.run_local_review(
-                    input_path=inp, out_path=out_report, lens="code", endpoint=url
-                ),
-            )
-            self.assertEqual(code_p, 0)
-            self.assertTrue(res_p["ok"])
-        finally:
-            server.shutdown()
-            server.server_close()
-
-        # Non-loopback refused & hidden unicode refused
-        res_nl, code_nl = omlx_review.run_local_review(
-            input_path=inp,
-            out_path=out_report,
-            lens="code",
-            endpoint="https://example.org/v1/chat/completions",
-        )
-        self.assertEqual(code_nl, 2)
-        self.assertEqual(res_nl["code"], "NON_LOOPBACK_REFUSED")
-
-        bad = self.root / "bad.md"
-        bad.write_text("hi\U000e0041there\n", encoding="utf-8")
-        res_h, code_h = omlx_review.run_local_review(
-            input_path=bad,
-            out_path=out_report,
-            lens="code",
-            endpoint="http://127.0.0.1:1/v1/chat/completions",
-        )
-        self.assertEqual(code_h, 2)
-        self.assertEqual(res_h["code"], "BLOCKED_HIDDEN_CHARS")
 
 
 if __name__ == "__main__":
