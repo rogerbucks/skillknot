@@ -34,6 +34,7 @@ POWER_FOLDERS = (
     "agents",
     "commands",
     "bin",
+    "antigravity",
     ".mcp.json",
     ".lsp.json",
 )
@@ -284,7 +285,9 @@ def check_format(root):
             != plugin.name
         ):
             findings.append(f"{plugin.name}: plugin.json name differs from its folder")
-        for agent in sorted((plugin / "agents").glob("*.md")):
+        for agent in sorted(
+            [*(plugin / "agents").glob("*.md"), *plugin.glob("antigravity/agents/*.md")]
+        ):
             findings += check_agent(agent)
         skills = sorted((plugin / "skills").glob("*/SKILL.md"))
         if not skills:
@@ -330,6 +333,41 @@ def check_history(root, terms=()):
             findings.append(f"commit {commit}: a personal email address")
         if has_term(" ".join(rest), terms):
             findings.append(f"commit {commit}: a blocked word in its names or message")
+    return findings
+
+
+def check_versions(root, base_ref="origin/main"):
+    """A changed plugin needs a new version, because an installed copy stays on its version."""
+
+    def run(*args):
+        done = subprocess.run(
+            ["git", "-C", str(root), *args], capture_output=True, text=True, check=False
+        )
+        return done.stdout if done.returncode == 0 else None
+
+    base = (run("merge-base", base_ref, "HEAD") or "").strip()
+    if not base:
+        return []  # a clone without the main branch has nothing to compare with
+    changed = (run("diff", "--name-only", base, "HEAD", "--", "plugins") or "").split(
+        "\n"
+    )
+    plugins = {
+        name.split("/")[1]
+        for name in changed
+        if name.count("/") >= 2 and name.split("/")[2] != "evals"
+    }
+    findings = []
+    for plugin in sorted(plugins):
+        manifest = f"plugins/{plugin}/.claude-plugin/plugin.json"
+        old, new = run("show", f"{base}:{manifest}"), run("show", f"HEAD:{manifest}")
+        if (
+            old
+            and new
+            and json.loads(old).get("version") == json.loads(new).get("version")
+        ):
+            findings.append(
+                f"{manifest}: {plugin} changed, so its version must change too"
+            )
     return findings
 
 
@@ -379,7 +417,7 @@ def main():
         + check_powers(root)
     )
     if args.history:
-        findings += check_history(root, terms)
+        findings += check_history(root, terms) + check_versions(root)
     for finding in findings:
         print(finding, file=sys.stderr)
     print(f"{len(findings)} problem(s); {len(terms)} private word(s) checked.")

@@ -8,7 +8,7 @@ See [README.md](../README.md) for the overview and [INSTALL.md](INSTALL.md) for 
 **7 plugins, one skill each**, listed in [.claude-plugin/marketplace.json](../.claude-plugin/marketplace.json)
 and [README.md](../README.md):
 
-- `adversarial-review` — two-tier privacy-gated red-team reviewer with the Clean-Room Query Protocol
+- `adversarial-review` — three-tier privacy-gated red-team reviewer with the Clean-Room Query Protocol
   ([references/clean-room-query.md](../plugins/adversarial-review/skills/adversarial-review/references/clean-room-query.md))
   and trusted-source freshness checks
 - `document-synthesis` — privacy-gated, resumable multi-document synthesis with a deterministic
@@ -29,8 +29,12 @@ the `v1-claude-archive` Git tag.
 ## Scripts and workflows
 
 - **Installer:** `scripts/install-antigravity.sh` copies each skill's `SKILL.md`, `references/`, and
-  `scripts/` into `~/.gemini/config/skills/<name>/`. It skips existing files unless `--force` is
-  passed and never modifies `~/.config/skillknot/`.
+  `scripts/` into `~/.gemini/config/skills/<name>/`, and `plugins/*/antigravity/agents/` into
+  `~/.gemini/config/agents/`. It replaces each skill whole, keeps a copy that differed under
+  `~/.local/state/skillknot/backups/`, and never modifies `~/.config/skillknot/`.
+- **Optional review gate:** `scripts/install_review_gate.py` adds a hook to Claude Code and
+  Antigravity that stops the `adversarial-reviewer` without a preflight receipt. A person runs it;
+  no plugin ships a hook.
 - **Optional Claude Code updater:** `scripts/autoupdate.py` installs a macOS launchd job to keep
   `skillknot` plugins synced with `main`. `HOOK_PLUGINS` is currently empty because v2 ships no hook
   plugins.
@@ -38,7 +42,8 @@ the `v1-claude-archive` Git tag.
   - `scripts/check.py` checks leaks, invisible characters, HTML comments inside `plugins/`,
     skill and agent format, relative Markdown links (`SKILL.md`, `docs/*.md`, and
     `plugins/**/references/*.md`), [reviewed-powers.json](../reviewed-powers.json) entries, and
-    Git commit history.
+    Git commit history. With `--history` it also fails a changed plugin whose version did not
+    change, because an installed copy stays on its version.
   - `scripts/tidy.py` normalizes line endings, trailing whitespace, smart punctuation inside
     `plugins/**/*.md`, and JSON indentation.
   - `scripts/links.py` checks external web URLs on demand (not in CI, because many sites block

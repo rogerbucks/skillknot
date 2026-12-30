@@ -3,6 +3,7 @@
 When a `tier1_local` review depends on fast-changing public facts, never send raw private text or
 free-form LLM sentences to a cloud provider or web search. Use `scripts/gate.py` (deterministic
 Layer 1 + optional blind Layer 2 + mandatory Layer 3 human approval + hardened return scrubber).
+In the commands below, `<skill_dir>` is the folder that holds this skill's `SKILL.md`.
 
 ## 1. Skip when live facts are unnecessary
 
@@ -25,7 +26,7 @@ string:
 ```
 
 ```bash
-python3 scripts/gate.py check \
+python3 "<skill_dir>/scripts/gate.py" check \
   --intent official_rules \
   --authority ato.gov.au \
   --topic "superannuation concessional cap" \
@@ -79,7 +80,7 @@ Optionally send **only** the rendered 1-line query (zero private context) to a l
 endpoint with HTTP redirects and proxies disabled:
 
 ```bash
-python3 scripts/gate.py audit --query "<renderedQuery>" [--timeout 60]
+python3 "<skill_dir>/scripts/gate.py" audit --query "<renderedQuery>" [--timeout 60]
 ```
 
 Reasoning tags (`<think>...</think>`) and markdown code fences are stripped before strict JSON
@@ -98,7 +99,7 @@ if non-loopback, redirected, invalid scheme, unreachable, or malformed.
 ## 5. Return-path scrubber (`gate.py scrub-return`)
 
 ```bash
-python3 scripts/gate.py scrub-return \
+python3 "<skill_dir>/scripts/gate.py" scrub-return \
   --authority ato.gov.au \
   --input /path/to/fact_card.json \
   --expected-query-hash <layer1_query_hash>

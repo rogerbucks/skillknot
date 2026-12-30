@@ -8,7 +8,7 @@ on the `v1-claude-archive` Git tag.
 
 - `innovate` — Kill-a-Step, Reuse-First, and 3-lens reframe loop for open-ended architecture,
   workflow design, or stuck problems.
-- `adversarial-review` — Two-tier privacy-gated red-team reviewer: routes private Tier 1 items to
+- `adversarial-review` — Three-tier privacy-gated red-team reviewer: routes private Tier 1 items to
   a local OpenAI-compatible model and cloud-safe Tier 2 items to an isolated strong subagent. Covers
   code/PR/architecture, email/comms (using an optional `~/.config/skillknot/voice.md` overlay), and
   strategic plans.
@@ -36,8 +36,9 @@ Keep personal voice samples, house standards, and default folder paths outside t
 ```
 
 Copies each skill under `plugins/*/skills/*` (`SKILL.md`, `references/`, and `scripts/`) into
-`~/.gemini/config/skills/<name>/`. Existing files are skipped by default; pass `--force` to
-overwrite them. Nothing under `~/.config/skillknot/` is modified.
+`~/.gemini/config/skills/<name>/`, and the reviewer agent into `~/.gemini/config/agents/`. Run it
+again to update: each skill is replaced whole, and a copy that differed is kept under
+`~/.local/state/skillknot/backups/`. Nothing under `~/.config/skillknot/` is modified.
 
 ## Checks
 

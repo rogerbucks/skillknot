@@ -455,6 +455,44 @@ class HistoryTests(unittest.TestCase):
         self.assertTrue(check.check_history(self.root, ["acme"]))
 
 
+class VersionTests(unittest.TestCase):
+    def setUp(self):
+        self.tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(self.tmp.cleanup)
+        self.root = Path(self.tmp.name)
+        git(self.root, "init", "-q")
+        for name, value in (
+            ("commit.gpgsign", "false"),
+            ("user.name", "x"),
+            ("user.email", "1+a@users.noreply.github.com"),
+        ):
+            git(self.root, "config", name, value)
+        self.change(version="1.0.0", skill="one\n")
+        git(self.root, "branch", "base")
+
+    def change(self, version=None, skill=None, evals=None):
+        if version:
+            manifest = json.dumps({"name": "demo", "version": version})
+            write(self.root, "plugins/demo/.claude-plugin/plugin.json", manifest)
+        if skill:
+            write(self.root, "plugins/demo/skills/demo/SKILL.md", skill)
+        if evals:
+            write(self.root, "plugins/demo/evals/a.json", evals)
+        git(self.root, "add", ".")
+        git(self.root, "commit", "-qm", "c")
+
+    def test_changed_skill_needs_a_new_version(self):
+        self.change(skill="two\n")
+        self.assertEqual(len(check.check_versions(self.root, "base")), 1)
+        self.change(version="1.0.1")
+        self.assertEqual(check.check_versions(self.root, "base"), [])
+
+    def test_evals_and_a_missing_main_branch_pass(self):
+        self.change(evals="{}")
+        self.assertEqual(check.check_versions(self.root, "base"), [])
+        self.assertEqual(check.check_versions(self.root, "nowhere"), [])
+
+
 class HookMatchesCI(unittest.TestCase):
     def test_pre_push_ruff_version_matches_ci(self):
         import re
