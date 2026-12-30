@@ -13,8 +13,10 @@ From a clone of this repo, run:
 ```
 
 The script copies each skill under `plugins/*/skills/*` (`SKILL.md`, `references/`, and `scripts/`)
-into `~/.gemini/config/skills/<name>/`. Existing files are skipped by default; pass `--force` to
-overwrite them. Nothing under `~/.config/skillknot/` is modified.
+into `~/.gemini/config/skills/<name>/`, and the `adversarial-reviewer` agent into
+`~/.gemini/config/agents/`. Run it again after a pull to update. Each skill is replaced whole, and a
+copy that differed is kept under `~/.local/state/skillknot/backups/`. Nothing under
+`~/.config/skillknot/` is modified.
 
 ## 2. Install into Claude Code
 
@@ -47,7 +49,7 @@ samples, and house rules there, outside this public repo.
 
 | Skill | Useful things to put in its overlay |
 | --- | --- |
-| `adversarial-review` | House standards, risk appetite, or extra lenses (also reads `~/.config/skillknot/voice.md` for comms voice samples and banned phrases) |
+| `adversarial-review` | An `approved-providers: name, name` line for who may see non-public material, house standards, risk appetite, or extra lenses (also reads `~/.config/skillknot/voice.md` for comms voice samples and banned phrases) |
 | `document-synthesis` | Default vault paths, intake commands, and target locations |
 | `handoff` | Where decisions, tasks, and notes live, and any repo or project conventions |
 | `innovate` | Personal constraints or defaults |
@@ -55,7 +57,22 @@ samples, and house rules there, outside this public repo.
 | `polish-document` | House style and required frontmatter |
 | `taxonomy-review` | What counts as a top-level group and naming rules |
 
-## 4. Keep Claude Code plugins current (optional, macOS)
+## 4. Turn on the review gate (optional)
+
+`adversarial-review` asks the agent to run its privacy check before a cloud review. This hook makes
+sure of it: the `adversarial-reviewer` cannot start without a recent receipt that matches the files.
+
+```sh
+python3 scripts/install_review_gate.py
+```
+
+It adds one hook to Claude Code's `~/.claude/settings.json` and Antigravity's
+`~/.gemini/config/hooks.json`, and backs up each file first. Add `--tool claude` or
+`--tool antigravity` for one of them, or `--uninstall` to turn it off. It guards against a skipped
+step. It cannot stop an agent that uses a different subagent, and both tools carry on if the hook
+command itself cannot start.
+
+## 5. Keep Claude Code plugins current (optional, macOS)
 
 From a clone of this repo, run once:
 
@@ -78,7 +95,7 @@ changes what runs on your Mac until you run the install command again. The log i
 `~/.local/state/skillknot/autoupdate.log`. Run `python3 scripts/autoupdate.py --force` to update
 now, or `python3 scripts/autoupdate.py --uninstall-launchd` to stop it. Plugins stay installed.
 
-## 5. Local checks and contributing
+## 6. Local checks and contributing
 
 Follow [AGENTS.md](../AGENTS.md). Turn on the local Git hooks with:
 

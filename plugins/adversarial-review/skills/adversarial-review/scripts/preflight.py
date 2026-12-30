@@ -1,7 +1,8 @@
 #!/usr/bin/env python3
 """Deterministic pre-scan and privacy-tier classifier for adversarial-review.
 
-Standard library only. Zero network calls. Zero subprocess calls. Read-only on inputs.
+Standard library only. Zero network calls. Zero subprocess calls. Read-only on inputs. Writes
+nothing, except one small file of paths and hashes when --receipt is given.
 Never prints secret, PII, or blocked-term values — only counts, categories, and line numbers.
 Fails closed: anything requested but not read stops the review, and a cloud tier needs a stated
 sensitivity as well as a clean scan, because patterns cannot recognise private prose.
@@ -10,9 +11,14 @@ sensitivity as well as a clean scan, because patterns cannot recognise private p
 from __future__ import annotations
 
 import argparse
+import hashlib
+import io
 import json
 import os
+import re
 import sys
+import time
+import uuid
 from pathlib import Path
 from typing import Any
 
@@ -40,10 +46,43 @@ from _common import (
     load_blocked_terms,
     print_script_report,
     scan_hidden_unicode,
+    write_private_file,
 )
 
 DEFAULT_MAX_LINES = 500
 DEFAULT_MAX_CHARS = 25_000
+OVERLAY_FILE = Path.home() / ".config" / "skillknot" / "adversarial-review.md"
+RECEIPT_DIR = Path.home() / ".local" / "state" / "skillknot" / "receipts"
+PROVIDERS_RE = re.compile(r"(?im)^[-*\s]*approved-providers:\s*(.+)$")
+CLOUD_TIERS = ("tier2_trusted", "tier3_public")
+
+
+def approved_providers() -> list[str]:
+    """Read the `approved-providers: a, b` line of the personal overlay, if there is one."""
+    try:
+        match = PROVIDERS_RE.search(OVERLAY_FILE.read_text(encoding="utf-8"))
+    except (OSError, UnicodeDecodeError):
+        return []
+    if not match:
+        return []
+    return [name.strip().lower() for name in match.group(1).split(",") if name.strip()]
+
+
+def write_receipt(payload: dict[str, Any], provider: str | None) -> str:
+    """Save what was cleared, as paths and hashes only, for review_gate.py to check."""
+    receipt_id = uuid.uuid4().hex
+    body = {
+        "createdAt": time.time(),
+        "tier": payload["overallTier"],
+        "provider": provider,
+        "files": [
+            {"path": str(Path(item["path"]).resolve()), "sha256": item["sha256"]}
+            for item in payload["files"]
+            if item["tier"] in CLOUD_TIERS
+        ],
+    }
+    write_private_file(RECEIPT_DIR / f"{receipt_id}.json", json.dumps(body) + "\n")
+    return receipt_id
 
 
 def _iter_targets(raw_paths: list[str]) -> tuple[list[Path], list[dict[str, str]]]:
@@ -125,7 +164,8 @@ def scan_file(
     if is_probably_binary(path):
         return unscanned("binary")
     try:
-        text = path.read_text(encoding="utf-8")
+        data = path.read_bytes()
+        text = io.StringIO(data.decode("utf-8"), newline=None).read()
     except (OSError, UnicodeDecodeError):
         return unscanned("unreadable_or_non_utf8")
 
@@ -222,6 +262,7 @@ def scan_file(
     return {
         "path": str(path),
         "tier": tier,
+        "sha256": hashlib.sha256(data).hexdigest(),
         "categories": categories,
         "advisories": advisories,
         "hiddenMaxSeverity": hidden["maxSeverity"],
@@ -235,6 +276,9 @@ def run_preflight(
     public_repo: bool = False,
     sensitivity: str | None = None,
     exclude_unscanned: bool = False,
+    receipt: bool = False,
+    provider: str | None = None,
+    owner_approved: bool = False,
     terms_file: str | None = None,
     require_terms: bool = False,
     max_lines: int = DEFAULT_MAX_LINES,
@@ -324,6 +368,17 @@ def run_preflight(
         overall = "tier2_trusted"
         exit_code = 0
 
+    # Any provider may see public material. For the rest, the owner names who may.
+    if (
+        receipt
+        and overall == "tier2_trusted"
+        and not (
+            provider and (owner_approved or provider.lower() in approved_providers())
+        )
+    ):
+        overall = "NEEDS_PROVIDER"
+        exit_code = 1
+
     warnings: list[str] = []
     if terms_err:
         warnings.append(terms_err)
@@ -339,6 +394,8 @@ def run_preflight(
         "warnings": warnings,
         "files": results,
     }
+    if receipt and overall in CLOUD_TIERS:
+        payload["receipt"] = write_receipt(payload, provider)
     return payload, exit_code
 
 
@@ -371,6 +428,12 @@ def _consider_next(payload: dict[str, Any]) -> list[str]:
             "--sensitivity private for anything about a person's health, family, identity, money "
             "or legal affairs, or --sensitivity general. Ask the owner if it is not obvious."
         )
+    elif overall == "NEEDS_PROVIDER":
+        notes.append(
+            "Ask the owner whether this provider may see the material. If yes, re-run with "
+            "--provider NAME --owner-approved. To stop being asked, the owner can add the line "
+            "`approved-providers: NAME` to ~/.config/skillknot/adversarial-review.md."
+        )
     elif overall == "BLOCKED_PUBLIC_LEAK":
         notes.append(
             "Remove or redact the flagged leak categories before sending to a public repository or open provider."
@@ -392,6 +455,10 @@ def _consider_next(payload: dict[str, Any]) -> list[str]:
     else:
         notes.append(
             "Proceed with an isolated read-only reviewer on a vetted tier2_trusted provider only."
+        )
+    if payload.get("receipt"):
+        notes.append(
+            f"Start the adversarial-reviewer with this line in its prompt: Receipt: {payload['receipt']}"
         )
     if payload.get("unscanned") and not overall.startswith("BLOCKED"):
         notes.append("Send none of the files or folders listed under `unscanned`.")
@@ -420,6 +487,21 @@ def main(argv: list[str] | None = None) -> int:
         help="Carry on without the unreadable files found inside a folder, and list them",
     )
     parser.add_argument(
+        "--receipt",
+        action="store_true",
+        help="Record what was cleared, so the cloud reviewer can start",
+    )
+    parser.add_argument(
+        "--provider",
+        default=None,
+        help="Who runs the cloud model, such as a company name",
+    )
+    parser.add_argument(
+        "--owner-approved",
+        action="store_true",
+        help="The owner approved this provider for this material, in their own words",
+    )
+    parser.add_argument(
         "--terms-file", default=None, help="Optional blocked terms file"
     )
     parser.add_argument(
@@ -440,6 +522,9 @@ def main(argv: list[str] | None = None) -> int:
             public_repo=args.public_repo,
             sensitivity=args.sensitivity,
             exclude_unscanned=args.exclude_unscanned,
+            receipt=args.receipt,
+            provider=args.provider,
+            owner_approved=args.owner_approved,
             terms_file=args.terms_file,
             require_terms=args.require_terms,
             max_lines=args.max_lines,
