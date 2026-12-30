@@ -16,3 +16,8 @@
 - **Anything that lets a plugin act needs a line in `reviewed-powers.json`,** saying why it is safe:
   hooks, scripts, agents, commands, MCP servers and `allowed-tools`
 - **Dry-run every new skill as a stranger would,** because no check can tell if its advice is good
+- **Keep the issue's card on the project board current.** Add a label, and `project-status.yml` moves
+  the card and removes the label: `assessing` as soon as you pick up the issue, `awaiting-feedback`
+  when a question for the owner holds it up (ask the question too), and `in-progress` when work
+  resumes. Opening a pull request that says `Closes #N` also moves it to In Progress. The command is
+  `gh api -X POST repos/{owner}/{repo}/issues/N/labels -f 'labels[]=assessing'`
