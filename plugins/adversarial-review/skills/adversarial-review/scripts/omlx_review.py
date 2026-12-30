@@ -33,23 +33,38 @@ from _common import (
 
 LOOPBACK_HOSTS = frozenset({"127.0.0.1", "localhost", "::1"})
 
+CUT_COMPRESS_RUBRIC = (
+    "Also flag dead/unreachable code, stale legacy fallback branches, obsolete shims, "
+    "duplicated rules, filler prose adding no new insight, and confusing wording "
+    "(separate safely removable weight from active safety/privacy/legal guards)."
+)
+
+PRUNE_MODE_INSTRUCTION = (
+    "Strict compression mode (--prune): after the main severity table, append a "
+    "'## Cut List' 3-column Markdown table (Location | Removable Block | Loss If Deleted) "
+    "listing every removable block, legacy fallback, or redundant/confusing passage "
+    "and what (if anything) is lost if deleted. Write 'None found' if nothing is safely removable."
+)
+
 LENS_PROMPTS: dict[str, str] = {
     "code": (
         "You are a ruthless adversarial code and architecture reviewer. "
         "Critique solution fit, deterministic vs. AI split, privacy, security, and maintainability. "
+        f"{CUT_COMPRESS_RUBRIC} "
         "Start with a verdict line: READY, FIX BEFORE SHIPPING, or BLOCKED. "
         "Follow with a 3-column Markdown table (Severity · Location | Issue | Concrete Fix)."
     ),
     "comms": (
         "You are a ruthless adversarial communications reviewer. "
         "Critique audience fit, clarity, voice consistency (if a voice guide is supplied), "
-        "and misinterpretation risk. Start with a verdict line: READY, FIX BEFORE SHIPPING, or BLOCKED. "
+        f"and misinterpretation risk. {CUT_COMPRESS_RUBRIC} "
+        "Start with a verdict line: READY, FIX BEFORE SHIPPING, or BLOCKED. "
         "Follow with a 3-column Markdown table (Severity · Location | Issue | Concrete Fix)."
     ),
     "strategy": (
         "You are a ruthless adversarial strategy and operations reviewer. "
         "Run a 6-month pre-mortem, check vendor lock-in, hidden costs, manual upkeep, "
-        "deterministic vs. AI split, and simpler reuse-first alternatives. "
+        f"deterministic vs. AI split, and simpler reuse-first alternatives. {CUT_COMPRESS_RUBRIC} "
         "Start with a verdict line: READY, FIX BEFORE SHIPPING, or BLOCKED. "
         "Follow with a 3-column Markdown table (Severity · Location | Issue | Concrete Fix)."
     ),
@@ -101,6 +116,7 @@ def run_local_review(
     model: str | None = None,
     timeout_s: int = 120,
     allow_hidden_chars: bool = False,
+    prune: bool = False,
 ) -> tuple[dict[str, Any], int]:
     url = endpoint or os.environ.get(
         "LOCAL_LLM_URL",
@@ -218,6 +234,10 @@ def run_local_review(
         f"### Artifact\n{artifact}{voice_block}{facts_block}"
     )
 
+    system_prompt = LENS_PROMPTS[lens]
+    if prune:
+        system_prompt = f"{system_prompt} {PRUNE_MODE_INSTRUCTION}"
+
     body_bytes = json.dumps(
         {
             "model": model
@@ -226,7 +246,7 @@ def run_local_review(
             ),
             "temperature": 0.1,
             "messages": [
-                {"role": "system", "content": LENS_PROMPTS[lens]},
+                {"role": "system", "content": system_prompt},
                 {"role": "user", "content": user_prompt},
             ],
         }
@@ -274,6 +294,7 @@ def run_local_review(
         "ok": True,
         "code": "REVIEW_WRITTEN",
         "lens": lens,
+        "prune": prune,
         "verdict": verdict,
         "outPath": str(out_path),
         "bytesWritten": bytes_written,
@@ -304,6 +325,11 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--model", default=None)
     parser.add_argument("--timeout", type=int, default=120)
     parser.add_argument("--allow-hidden-chars", action="store_true")
+    parser.add_argument(
+        "--prune",
+        action="store_true",
+        help="Strict compression mode: append a Cut List table (Location | Removable Block | Loss If Deleted)",
+    )
     parser.add_argument("--json", action="store_true", help="Emit JSON only")
     parser.add_argument("--quiet", action="store_true", help="Suppress SCRIPT REPORT")
     args = parser.parse_args(argv)
@@ -321,6 +347,7 @@ def main(argv: list[str] | None = None) -> int:
             model=args.model,
             timeout_s=args.timeout,
             allow_hidden_chars=args.allow_hidden_chars,
+            prune=args.prune,
         )
     except Exception as exc:  # noqa: BLE001
         err = {
@@ -345,8 +372,9 @@ def main(argv: list[str] | None = None) -> int:
 
     if exit_code == 0:
         status = "OK"
+        prune_note = ", prune=true" if payload.get("prune") else ""
         summary = (
-            f"verdict={payload['verdict']}, bytesWritten={payload['bytesWritten']}, "
+            f"verdict={payload['verdict']}{prune_note}, bytesWritten={payload['bytesWritten']}, "
             f"zeroPrivateEcho=true"
         )
         next_items = [

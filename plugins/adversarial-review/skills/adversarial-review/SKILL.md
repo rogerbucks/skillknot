@@ -35,10 +35,10 @@ Route based on the preflight tier and provider trust bucket:
   tax IDs, `blocked-terms.md`, and paths under `private/`, `secret/`, or `quarantine/`. Static
   secrets and ID scans belong in a password manager rather than loose files on disk.
   - **Never** send `tier1_local` content to a cloud subagent or web search.
-  - Run `scripts/omlx_review.py --input <path> --lens code|comms|strategy [--voice-file <path>]`
-    against the user's loopback OpenAI-compatible endpoint. It writes the critique to a `0o600`
-    local file and prints only a safe status line (zero private echo to stdout). If the loopback
-    endpoint is unreachable, stop and report **BLOCKED** — never fall back to cloud.
+  - Run `scripts/omlx_review.py --input <path> --lens code|comms|strategy [--voice-file <path>]
+    [--prune]` against the user's loopback OpenAI-compatible endpoint. It writes the critique to a
+    `0o600` local file and prints only a safe status line (zero private echo to stdout). If the
+    loopback endpoint is unreachable, stop and report **BLOCKED** — never fall back to cloud.
   - **Redaction promotion (`tier1_redactable` -> `tier2_trusted`):** For non-credential documents
     (such as contracts, notices, statements, invoices, or voice guides containing personal names)
     that hold only structured identifiers, you may run `scripts/redact.py --input <path> --out
@@ -90,6 +90,17 @@ Route based on the preflight tier and provider trust bucket:
   or unread in full, cite only the standard ID plus the principle/failure mode and tag exact clauses
   `Verify in full text (paywalled/unverified)`.
 
+### Cross-cutting: cut / compress (all lenses)
+
+- **Remove dead weight before adding safeguards:** Actively flag dead or unreachable code,
+  stale/legacy fallback branches, obsolete compatibility shims, duplicated guidance, filler prose
+  that adds no new insight, and wording that could confuse or contradict.
+- **Protect real invariants:** Separate safely removable weight from active security, privacy,
+  legal, or audit requirements — never recommend deleting a guard without naming what is lost.
+- **Optional `--prune` mode:** When asked for a compression/pruning pass (or via
+  `omlx_review.py --prune`), emit a dedicated **Cut List** table in Step 4 so normal bug/risk
+  reviews stay lean.
+
 ### Lens A: code, PR, or architecture
 
 1. **Deterministic pre-scan first:** Require `scripts/preflight.py` (and lint/typecheck/tests when
@@ -140,6 +151,12 @@ Route based on the preflight tier and provider trust bucket:
 | Severity · Location | Issue | Concrete Fix |
 | --- | --- | --- |
 | `Blocker` · `file:line` | Failure mode | Specific change |
+
+- **Optional Cut List (`--prune` / compression pass only):** Append after the severity table:
+
+| Location | Removable Block | Loss If Deleted |
+| --- | --- | --- |
+| `file:line` or section | Dead code, legacy fallback, or redundant/confusing text | None / exact trade-off |
 
 - Lead with plain, direct English. Keep commands and code in fenced blocks.
 - End with explicit human vs. agent next actions. Never soften blockers to be polite.

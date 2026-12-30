@@ -739,6 +739,33 @@ class OmlxReviewTests(unittest.TestCase):
             )
             self.assertEqual(code_p, 0)
             self.assertTrue(res_p["ok"])
+            self.assertFalse(res_p["prune"])
+            default_sys = json.loads(_LoopbackHandler.last_body)["messages"][0][
+                "content"
+            ]
+            self.assertIn("legacy fallback", default_sys)
+            self.assertNotIn("Cut List", default_sys)
+
+            # Prune mode appends Cut List instruction across CLI and Python API
+            rc_pr, stdout_pr = _capture_main(
+                omlx_review.main,
+                [
+                    "--input",
+                    str(inp),
+                    "--out",
+                    str(out_report),
+                    "--lens",
+                    "comms",
+                    "--prune",
+                    "--endpoint",
+                    url,
+                ],
+            )
+            self.assertEqual(rc_pr, 0)
+            self.assertIn("prune=true", stdout_pr)
+            prune_sys = json.loads(_LoopbackHandler.last_body)["messages"][0]["content"]
+            self.assertIn("Cut List", prune_sys)
+            self.assertIn("Loss If Deleted", prune_sys)
         finally:
             server.shutdown()
             server.server_close()
