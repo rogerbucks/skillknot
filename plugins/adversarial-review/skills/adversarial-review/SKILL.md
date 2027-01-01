@@ -147,6 +147,12 @@ Route based on the preflight tier and provider trust bucket:
    - **Security:** Auth, injection, path traversal, credential storage, sandbox/redirect boundaries?
    - **AI efficiency for updates:** Check token cost per update (oversized monoliths without caps,
      noisy tool payloads, scattered context), verification speed, and regression guards.
+3. **Code review checks — flag anything that:**
+   - breaks something that already works
+   - repeats code that already exists
+   - leaves a security gap
+   - fails quietly, so nobody notices
+   - solves something differently from the rest of the codebase
 
 ### Lens B: email or comms
 

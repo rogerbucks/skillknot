@@ -40,6 +40,20 @@ CUT_COMPRESS_RUBRIC = (
     "(separate safely removable weight from active safety/privacy/legal guards)."
 )
 
+CODE_REVIEW_CHECK_ITEMS: tuple[str, ...] = (
+    "breaks something that already works",
+    "repeats code that already exists",
+    "leaves a security gap",
+    "fails quietly, so nobody notices",
+    "solves something differently from the rest of the codebase",
+)
+
+CODE_REVIEW_CHECKS = (
+    "When reviewing code, flag anything that: "
+    + "; ".join(CODE_REVIEW_CHECK_ITEMS)
+    + "."
+)
+
 PRUNE_MODE_INSTRUCTION = (
     "Strict compression mode (--prune): after the main severity table, append a "
     "'## Cut List' 3-column Markdown table (Location | Removable Block | Loss If Deleted) "
@@ -51,6 +65,7 @@ LENS_PROMPTS: dict[str, str] = {
     "code": (
         "You are a ruthless adversarial code and architecture reviewer. "
         "Critique solution fit, deterministic vs. AI split, privacy, security, and maintainability. "
+        f"{CODE_REVIEW_CHECKS} "
         f"{CUT_COMPRESS_RUBRIC} "
         "Start with a verdict line: READY, FIX BEFORE SHIPPING, or BLOCKED. "
         "Follow with a 3-column Markdown table (Severity · Location | Issue | Concrete Fix)."

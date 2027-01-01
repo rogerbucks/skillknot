@@ -77,6 +77,20 @@ class AdversarialContractTests(unittest.TestCase):
             "Inline cut/compress findings run on every review", self.skill_text
         )
 
+    def test_code_review_checks_shared_and_doc_aligned(self):
+        expected = (
+            "breaks something that already works",
+            "repeats code that already exists",
+            "leaves a security gap",
+            "fails quietly, so nobody notices",
+            "solves something differently from the rest of the codebase",
+        )
+        self.assertEqual(omlx_review.CODE_REVIEW_CHECK_ITEMS, expected)
+        lens_a = self.skill_text.split("### Lens A:", 1)[1].split("### Lens B:", 1)[0]
+        for item in expected:
+            self.assertIn(item, lens_a)
+            self.assertIn(item, omlx_review.LENS_PROMPTS["code"])
+
     def test_no_legacy_vendor_env_fallbacks_or_symlink_regressions(self):
         for env_name in ("OMLX_URL", "OMLX_MODEL"):
             self.assertNotIn(env_name, self.omlx_text)
