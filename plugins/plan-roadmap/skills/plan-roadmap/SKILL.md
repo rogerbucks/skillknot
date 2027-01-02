@@ -1,0 +1,61 @@
+---
+name: plan-roadmap
+description: Use when planning, sequencing, updating, rendering, or checking what is next in a multi-stage or cross-repo roadmap backed by a canonical GitHub issue.
+license: MPL-2.0
+compatibility: Python 3.9+ and GitHub CLI (gh) authenticated for target repositories (or --offline with a local JSON file).
+---
+
+# plan-roadmap: single-source GitHub roadmap and zero-token HTML viewer
+
+Keep roadmap ordering in one canonical GitHub issue (`roadmap-v1` JSON) and render a fresh,
+collapsed-by-default HTML viewer with live issue/PR states without spending tokens rebuilding UI.
+
+## Core rules
+
+1. **One canonical source:** Store the `roadmap-v1` JSON block in one public-safe GitHub issue
+   (no credentials, personal names, or private paths). To resequence stages or move workstreams,
+   update that issue first, then re-render.
+2. **Deterministic renderer:** Always run `scripts/render_roadmap.py` (Python stdlib + `gh` CLI)
+   rather than hand-coding HTML or polling dozens of issues manually in chat.
+3. **Auto-done from live GitHub state:** When `--offline` is not set, the script queries linked
+   issues and PRs via `gh` and marks any workstream `done` once all of its `refs` are closed or
+   merged.
+
+## Workflow: "what's next in the roadmap"
+
+When the user asks **"what's next in the roadmap"** (or asks to check/refresh the roadmap):
+
+1. Run the renderer with `--next` to refresh the HTML viewer and extract the first stage with
+   outstanding non-`done` items:
+
+   ```sh
+   python3 scripts/render_roadmap.py --issue <owner/repo#N> --out <artifact.html> --next
+   ```
+
+2. Present the exact outstanding `next_stage` workstreams and gates returned by `--next` (repo,
+   title, status, owners, GitHub URLs, and prerequisites) alongside a clickable link to the
+   regenerated `<artifact.html>` file.
+3. End with a 1-line confirmation prompt so the user can simply reply **`go`** to start executing
+   the listed items.
+
+## Procedure: create or resequence a roadmap
+
+1. **Create or update the canonical issue:** Keep a short plain-English guide above a single fenced
+   `json` block with `"schema": "roadmap-v1"`, `owner_repo`, `repos`, `header`, `milestones`,
+   `stages` (each with `id`, `code`, `title`, `subtitle`, `tag`, `accent`, `covers`, and `items`),
+   `parked`, and optional `not_agreed`.
+2. **Render the standalone HTML viewer:**
+
+   ```sh
+   python3 scripts/render_roadmap.py --issue <owner/repo#N> --out roadmap.html
+   ```
+
+   Use `--input <path.json> --offline` for local drafts or tests without GitHub access.
+
+## Viewer features
+
+- Starts on **Vertical Roadmap** with every stage **collapsed by default** and an explicit
+  **Covers:** strip on each stage header.
+- Includes **Expand all / Collapse all**, **Hide done**, repo/owner filter chips, search, clickable
+  GitHub `#N ↗` links, a prerequisite/acceptance detail modal, and a collapsible **Parked** drawer.
+- Supports `--json` and `--quiet` for scripted pipelines; otherwise ends with `=== SCRIPT REPORT ===`.
