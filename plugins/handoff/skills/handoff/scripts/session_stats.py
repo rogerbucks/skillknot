@@ -516,17 +516,28 @@ def parse_transcript_file(
     return metrics, subagent_ids
 
 
-def build_recommendations(stats: dict[str, object]) -> list[str]:
-    recs: list[str] = []
+def build_audience_recommendations(
+    stats: dict[str, object],
+) -> tuple[list[str], list[str]]:
+    user_actions: list[str] = []
+    agent_diagnostics: list[str] = []
+
+    peak_ctx = int(stats["peak_context_tokens"])
+    peak_k = round(peak_ctx / 1000)
+    if peak_ctx >= 150_000:
+        user_actions.append(
+            f"Context reached {peak_k}K (>=150K ceiling) — compact (/compact) or start a fresh conversation after this handoff."
+        )
+
     high_sw = int(stats["high_ctx_model_switches"])
     cache_busts = int(stats["cache_busts"])
     if high_sw > 0:
-        recs.append(
+        agent_diagnostics.append(
             f"Avoid switching models mid-thread past 50K context ({high_sw} switch(es) busted KV cache); delegate to a subagent or fresh thread instead."
         )
     elif cache_busts > 0:
-        recs.append(
-            f"{cache_busts} KV cache drop(s) re-sent uncached context (often after >5m idle pauses); batch work or hand off/compact before parking a large thread."
+        agent_diagnostics.append(
+            f"{cache_busts} mid-turn KV cache drop(s) re-sent uncached context; keep active tool loops continuous and avoid switching endpoints mid-thread."
         )
 
     tool_turns = int(stats["tool_turns"])
@@ -534,24 +545,18 @@ def build_recommendations(stats: dict[str, object]) -> list[str]:
     single_turns = int(stats["single_tool_turns"])
     max_streak = int(stats["max_single_tool_streak"])
     if tool_turns >= 5 and (avg_tools < 1.35 or max_streak >= 5):
-        recs.append(
+        agent_diagnostics.append(
             f"Low parallel batching ({avg_tools:.1f} tools/turn, {single_turns}/{tool_turns} single-tool turns); batch independent reads, searches, and shell checks in one turn."
         )
 
-    peak_ctx = int(stats["peak_context_tokens"])
-    peak_k = round(peak_ctx / 1000)
     key_tools = stats["key_tools"]
     assert isinstance(key_tools, dict)
     reads = int(key_tools["read_file"])
     subs = int(key_tools["invoke_subagent"])
-    if peak_ctx >= 150_000:
-        recs.append(
-            f"Peak context hit {peak_k}K (>=150K); compact or start a fresh thread after handoff, and delegate multi-file sweeps or test loops to subagents."
-        )
-    elif peak_ctx >= 100_000 or (reads >= 8 and subs == 0):
+    if peak_ctx >= 100_000 or (reads >= 8 and subs == 0):
         read_label = "file read" if reads == 1 else "file reads"
         sub_label = "subagent" if subs == 1 else "subagents"
-        recs.append(
+        agent_diagnostics.append(
             f"Main thread reached {peak_k}K peak context with {reads} {read_label} and {subs} {sub_label}; delegate >3-file discovery or test loops to lightweight subagents."
         )
 
@@ -568,29 +573,34 @@ def build_recommendations(stats: dict[str, object]) -> list[str]:
         )[:3]
         if top_items:
             top_src = ", ".join(f"{k}={v}" for k, v in top_items)
-            recs.append(
-                f"{truncated} outputs truncated ({top_src}); cap noisy calls (e.g. gh --jq, git diff --stat, ps/grep | cut -c 1-200, or line-ranged read_file)."
+            agent_diagnostics.append(
+                f"{truncated} outputs truncated ({top_src}); cap noisy calls (e.g. gh ... --json <fields> --jq, git diff --stat, ps/grep | cut -c 1-200, or line-ranged read_file)."
             )
         else:
-            recs.append(
-                f"{truncated} outputs truncated; cap noisy calls (e.g. gh --jq, git diff --stat, ps/grep | cut -c 1-200, or line-ranged read_file)."
+            agent_diagnostics.append(
+                f"{truncated} outputs truncated; cap noisy calls (e.g. gh ... --json <fields> --jq, git diff --stat, ps/grep | cut -c 1-200, or line-ranged read_file)."
             )
 
     repo_rewrites = int(stats.get("repo_write_rewrites", 0))
     edits = int(key_tools["edit_file"])
     if repo_rewrites >= 3 and repo_rewrites > edits * 2:
-        recs.append(
+        agent_diagnostics.append(
             f"{repo_rewrites} non-scratch write_file rewrites vs {edits} edit_file calls; prefer targeted edit_file changes on existing files."
         )
 
     failed = int(stats["failed_steps"])
     run_cmds = int(key_tools.get("run_command", 0))
     if failed >= 3 and failed / max(1, run_cmds) >= 0.15:
-        recs.append(
+        agent_diagnostics.append(
             f"{failed} commands exited non-zero; isolate unsandboxed git/network commands and check flags upfront to avoid retry turns."
         )
 
-    return recs[:4]
+    return user_actions, agent_diagnostics[:4]
+
+
+def build_recommendations(stats: dict[str, object]) -> list[str]:
+    user_actions, agent_diagnostics = build_audience_recommendations(stats)
+    return (user_actions + agent_diagnostics)[:4]
 
 
 def _path_exists_safe(path: Path) -> bool:
@@ -600,6 +610,19 @@ def _path_exists_safe(path: Path) -> bool:
         return False
 
 
+def resolve_brain_dir(conv_id: str, brain_dir_arg: str | None) -> Path:
+    if brain_dir_arg is not None:
+        return validate_no_traversal(brain_dir_arg, "brain directory")
+    home = Path.home()
+    primary_brain = home / ".gemini" / "antigravity" / "brain"
+    cli_brain = home / ".gemini" / "antigravity-cli" / "brain"
+    if _path_exists_safe(primary_brain / conv_id) or not _path_exists_safe(
+        cli_brain / conv_id
+    ):
+        return primary_brain
+    return cli_brain
+
+
 def resolve_inputs(
     transcript_arg: str | None,
     conversation_id: str | None,
@@ -607,18 +630,7 @@ def resolve_inputs(
 ) -> tuple[Path, Path | None, str | None]:
     if conversation_id is not None:
         conv_id = validate_conversation_id(conversation_id)
-        if brain_dir_arg is not None:
-            brain_dir = validate_no_traversal(brain_dir_arg, "brain directory")
-        else:
-            home = Path.home()
-            primary_brain = home / ".gemini" / "antigravity" / "brain"
-            cli_brain = home / ".gemini" / "antigravity-cli" / "brain"
-            if _path_exists_safe(primary_brain / conv_id) or not _path_exists_safe(
-                cli_brain / conv_id
-            ):
-                brain_dir = primary_brain
-            else:
-                brain_dir = cli_brain
+        brain_dir = resolve_brain_dir(conv_id, brain_dir_arg)
         transcript_path = ensure_no_symlink_chain(
             brain_dir, (conv_id, ".system_generated", "logs", "transcript.jsonl")
         )
@@ -708,11 +720,16 @@ def collect_session_stats(
         transcript_path, parent_conv_id=conv_id, collect_subagents=True
     )
     subagents = rollup_subagents(brain_dir, subagent_ids)
-    recommendations = build_recommendations(metrics)
+    user_actions, agent_diagnostics = build_audience_recommendations(metrics)
     result = dict(metrics)
     result["subagents"] = subagents
-    result["recommendations"] = recommendations
+    result["user_actions"] = user_actions
+    result["agent_diagnostics"] = agent_diagnostics
+    result["recommendations"] = (user_actions + agent_diagnostics)[:4]
     return result
+
+
+build_report = collect_session_stats
 
 
 def fmt_duration(seconds: int) -> str:
@@ -778,14 +795,32 @@ def format_compact_text(stats: dict[str, object]) -> str:
         )
     turns = int(stats["turns"])
     total_in = int(stats["fresh_input_tokens"]) + int(stats["cache_read_tokens"])
-    lines.append("Optimisations:")
-    if recs:
-        for rec in recs:
-            lines.append(f"- {rec}")
-    elif turns == 0 or total_in == 0:
+    raw_user_actions = stats.get("user_actions")
+    raw_agent_diags = stats.get("agent_diagnostics")
+    user_actions = (
+        [str(item) for item in raw_user_actions]
+        if isinstance(raw_user_actions, list)
+        else []
+    )
+    agent_diagnostics = (
+        [str(item) for item in raw_agent_diags]
+        if isinstance(raw_agent_diags, list)
+        else []
+    )
+    if turns == 0 or total_in == 0:
+        lines.append("User actions:")
         lines.append("- Insufficient transcript token data to evaluate session health.")
+    elif not user_actions and not agent_diagnostics:
+        lines.append("Status: No issues flagged.")
     else:
-        lines.append("- No issues flagged.")
+        if user_actions:
+            lines.append("User actions:")
+            for item in user_actions:
+                lines.append(f"- {item}")
+        if agent_diagnostics:
+            lines.append("Agent diagnostics:")
+            for item in agent_diagnostics:
+                lines.append(f"- {item}")
     return "\n".join(lines)
 
 
@@ -893,10 +928,10 @@ def render_html_widget(report: dict[str, object]) -> str:
         last_x, last_y = coords[-1]
         series_svg = f'<polyline fill="none" stroke="var(--chart-1)" stroke-width="2" points="{pts}" /><circle cx="{last_x}" cy="{last_y}" r="3.5" fill="var({peak_var})" />'
 
-    raw_recs = report["recommendations"]
+    raw_user_actions = report.get("user_actions")
     total_in = int(report["fresh_input_tokens"]) + int(report["cache_read_tokens"])
-    if isinstance(raw_recs, list) and raw_recs:
-        items = [str(r) for r in raw_recs]
+    if isinstance(raw_user_actions, list) and raw_user_actions:
+        items = [str(r) for r in raw_user_actions]
     elif turns == 0 or total_in == 0:
         items = ["Insufficient transcript token data to evaluate session health."]
     else:
@@ -906,7 +941,7 @@ def render_html_widget(report: dict[str, object]) -> str:
     opt_block = (
         [
             "    <div>",
-            '      <div class="muted" style="font-weight:600">Optimisations</div>',
+            '      <div class="muted" style="font-weight:600">Action needed</div>',
             f"      <ul>{''.join(f'<li>{esc(item)}</li>' for item in items)}</ul>",
             "    </div>",
         ]

@@ -1,0 +1,482 @@
+#!/usr/bin/env python3
+"""Deterministic, strictly read-only handoff preflight receipt.
+
+Checks git repository/worktree dirty state, stashes, unpushed ahead/behind
+counts, untracked throwaway candidates (with tracked-file reference checks),
+scratch files, and optional in-process session_stats metrics.
+
+Standard library only. Zero network calls. Strictly read-only (writes no files).
+"""
+
+from __future__ import annotations
+
+import argparse
+import fnmatch
+import json
+import os
+import subprocess
+import sys
+from pathlib import Path, PurePosixPath
+
+SCRIPT_DIR = Path(__file__).resolve().parent
+if str(SCRIPT_DIR) not in sys.path:
+    sys.path.insert(0, str(SCRIPT_DIR))
+
+import session_stats
+
+MAX_FILES_LIST = 25
+MAX_THROWAWAY_CANDIDATES = 50
+MAX_SCRATCH_FILES = 30
+THROWAWAY_PATTERNS = (
+    "test_*",
+    "*_test.*",
+    "*.tmp",
+    "*.bak",
+    "scratch*",
+    "tmp_*",
+)
+
+
+def _run_git(
+    repo_dir: Path, args: tuple[str, ...], timeout: int = 5
+) -> subprocess.CompletedProcess[str]:
+    return subprocess.run(
+        ["git", "-C", str(repo_dir), *args],
+        shell=False,
+        capture_output=True,
+        text=True,
+        timeout=timeout,
+        check=False,
+    )
+
+
+def _validate_dir(
+    raw_path: str, label: str, *, allow_missing: bool = False
+) -> tuple[Path, bool]:
+    path = session_stats.validate_no_traversal(raw_path, label)
+    session_stats.ensure_no_symlinks(path, label)
+    if not path.exists():
+        if allow_missing:
+            return path, False
+        raise FileNotFoundError(f"{label} directory not found: {path.name}")
+    if not path.is_dir():
+        raise ValueError(f"{label} is not a directory: {path.name}")
+    return path, True
+
+
+def _is_throwaway_name(rel_path: str) -> bool:
+    basename = PurePosixPath(rel_path).name.lower()
+    return any(fnmatch.fnmatch(basename, pat) for pat in THROWAWAY_PATTERNS)
+
+
+def _parse_porcelain_v2(
+    stdout: str,
+) -> tuple[str | None, int, int, set[str], list[str]]:
+    branch: str | None = None
+    ahead = 0
+    behind = 0
+    modified: set[str] = set()
+    untracked: list[str] = []
+
+    for line in stdout.splitlines():
+        if not line:
+            continue
+        if line.startswith("# branch.head "):
+            branch = line[len("# branch.head ") :].strip() or None
+        elif line.startswith("# branch.ab "):
+            parts = line[len("# branch.ab ") :].split()
+            for part in parts:
+                if part.startswith("+"):
+                    try:
+                        ahead = max(0, int(part[1:]))
+                    except ValueError:
+                        ahead = 0
+                elif part.startswith("-"):
+                    try:
+                        behind = max(0, int(part[1:]))
+                    except ValueError:
+                        behind = 0
+        elif line.startswith("1 "):
+            fields = line.split(" ", 8)
+            if len(fields) == 9:
+                modified.add(fields[8])
+        elif line.startswith("2 "):
+            fields = line.split(" ", 9)
+            if len(fields) == 10:
+                new_path = fields[9].split("\t", 1)[0]
+                modified.add(new_path)
+        elif line.startswith("u "):
+            fields = line.split(" ", 10)
+            if len(fields) == 11:
+                modified.add(fields[10])
+        elif line.startswith("? "):
+            untracked.append(line[2:])
+
+    return branch, ahead, behind, modified, untracked
+
+
+def _find_throwaway_candidates(
+    repo_dir: Path,
+    repo_name: str,
+    scope: str,
+    untracked_all: list[str],
+    has_tracked: bool,
+) -> list[dict[str, object]]:
+    candidates: list[dict[str, object]] = []
+    for rel_path in sorted(untracked_all):
+        if not _is_throwaway_name(rel_path):
+            continue
+        basename = PurePosixPath(rel_path).name
+        referenced = False
+        if has_tracked and basename:
+            grep_proc = _run_git(
+                repo_dir,
+                ("grep", "-F", "-l", "--", basename),
+                timeout=3,
+            )
+            referenced = grep_proc.returncode == 0 and bool(grep_proc.stdout.strip())
+        candidates.append(
+            {
+                "repo": repo_name,
+                "scope": scope,
+                "path": rel_path,
+                "referenced_by_tracked": referenced,
+            }
+        )
+        if len(candidates) >= MAX_THROWAWAY_CANDIDATES:
+            break
+    return candidates
+
+
+def inspect_git_dir(
+    raw_path: str, label: str, scope: str, *, allow_missing: bool = False
+) -> tuple[dict[str, object], list[dict[str, object]]]:
+    repo_dir, exists = _validate_dir(raw_path, label, allow_missing=allow_missing)
+    repo_name = repo_dir.name or label
+    if not exists:
+        return (
+            {
+                "name": repo_name,
+                "exists": False,
+                "branch": None,
+                "dirty_count": 0,
+                "modified_files": [],
+                "untracked_files": [],
+                "stash_count": 0,
+                "ahead": 0,
+                "behind": 0,
+            },
+            [],
+        )
+
+    status_proc = _run_git(repo_dir, ("status", "--porcelain=v2", "--branch"))
+    if status_proc.returncode != 0:
+        raise RuntimeError(f"git status failed for {repo_name}.")
+    branch, ahead, behind, modified_set, untracked_all = _parse_porcelain_v2(
+        status_proc.stdout
+    )
+
+    diff_proc = _run_git(repo_dir, ("diff", "--name-only", "HEAD"))
+    if diff_proc.returncode != 0:
+        diff_proc = _run_git(repo_dir, ("diff", "--cached", "--name-only"))
+    if diff_proc.returncode == 0:
+        for line in diff_proc.stdout.splitlines():
+            clean = line.strip()
+            if clean:
+                modified_set.add(clean)
+
+    stash_proc = _run_git(repo_dir, ("stash", "list"))
+    stash_count = (
+        sum(1 for line in stash_proc.stdout.splitlines() if line.strip())
+        if stash_proc.returncode == 0
+        else 0
+    )
+
+    ls_proc = _run_git(repo_dir, ("ls-files", "-z"))
+    has_tracked = ls_proc.returncode == 0 and bool(ls_proc.stdout)
+
+    modified_sorted = sorted(modified_set)
+    untracked_sorted = sorted(untracked_all)
+    dirty_count = len(modified_sorted) + len(untracked_sorted)
+
+    candidates = _find_throwaway_candidates(
+        repo_dir, repo_name, scope, untracked_sorted, has_tracked
+    )
+    summary: dict[str, object] = {
+        "name": repo_name,
+        "exists": True,
+        "branch": branch,
+        "dirty_count": dirty_count,
+        "modified_files": modified_sorted[:MAX_FILES_LIST],
+        "untracked_files": untracked_sorted[:MAX_FILES_LIST],
+        "stash_count": stash_count,
+        "ahead": ahead,
+        "behind": behind,
+    }
+    return summary, candidates
+
+
+def collect_scratch_files(
+    conversation_id: str | None, brain_dir_arg: str | None
+) -> list[str]:
+    if conversation_id is None:
+        return []
+    conv_id = session_stats.validate_conversation_id(conversation_id)
+    brain_dir = session_stats.resolve_brain_dir(conv_id, brain_dir_arg)
+    scratch_dir = session_stats.ensure_no_symlink_chain(brain_dir, (conv_id, "scratch"))
+    if not scratch_dir.exists():
+        return []
+    if not scratch_dir.is_dir():
+        raise ValueError("Scratch path is not a directory.")
+
+    found: list[str] = []
+    for root, dirs, files in os.walk(scratch_dir, followlinks=False):
+        root_path = Path(root)
+        dirs[:] = sorted(d for d in dirs if not (root_path / d).is_symlink())
+        for fname in sorted(files):
+            fpath = root_path / fname
+            if fpath.is_symlink():
+                continue
+            found.append(fpath.relative_to(scratch_dir).as_posix())
+            if len(found) >= MAX_SCRATCH_FILES:
+                return found
+    return found
+
+
+def _build_main_summary(stats: dict[str, object]) -> dict[str, object]:
+    excluded = {"subagents", "user_actions", "agent_diagnostics", "recommendations"}
+    return {k: v for k, v in stats.items() if k not in excluded}
+
+
+def collect_handoff_receipt(
+    *,
+    repos: list[str],
+    worktree: str | None,
+    conversation_id: str | None,
+    brain_dir: str | None,
+    transcript: str | None,
+) -> dict[str, object]:
+    repo_summaries: list[dict[str, object]] = []
+    throwaway_candidates: list[dict[str, object]] = []
+
+    for raw_repo in repos:
+        summary, candidates = inspect_git_dir(
+            raw_repo, "repo", "repo", allow_missing=False
+        )
+        repo_summaries.append(summary)
+        for item in candidates:
+            if len(throwaway_candidates) >= MAX_THROWAWAY_CANDIDATES:
+                break
+            throwaway_candidates.append(item)
+
+    worktree_summary: dict[str, object] | None = None
+    if worktree is not None:
+        wt_summary, wt_candidates = inspect_git_dir(
+            worktree, "worktree", "worktree", allow_missing=True
+        )
+        worktree_summary = wt_summary
+        for item in wt_candidates:
+            if len(throwaway_candidates) >= MAX_THROWAWAY_CANDIDATES:
+                break
+            throwaway_candidates.append(item)
+
+    if brain_dir is not None:
+        bd = session_stats.validate_no_traversal(brain_dir, "brain directory")
+        session_stats.ensure_no_symlinks(bd, "brain directory")
+    if conversation_id is not None:
+        session_stats.validate_conversation_id(conversation_id)
+    if transcript is not None:
+        tp = session_stats.validate_no_traversal(transcript, "transcript path")
+        session_stats.ensure_no_symlinks(tp, "transcript path")
+
+    scratch_files = collect_scratch_files(conversation_id, brain_dir)
+
+    stats_result: dict[str, object] | None = None
+    stats_error: str | None = None
+    if conversation_id is not None or transcript is not None:
+        try:
+            raw_stats = session_stats.build_report(
+                transcript, conversation_id, brain_dir
+            )
+            stats_result = dict(raw_stats)
+            stats_result["main"] = _build_main_summary(raw_stats)
+        except (FileNotFoundError, PermissionError, OSError) as exc:
+            stats_error = str(exc)
+
+    needs_save = any(
+        int(r["dirty_count"]) > 0 or int(r["ahead"]) > 0 for r in repo_summaries
+    ) or (
+        worktree_summary is not None
+        and bool(worktree_summary["exists"])
+        and (
+            int(worktree_summary["dirty_count"]) > 0
+            or int(worktree_summary["ahead"]) > 0
+        )
+    )
+
+    return {
+        "repos": repo_summaries,
+        "worktree": worktree_summary,
+        "throwaway_candidates": throwaway_candidates,
+        "scratch_files": scratch_files,
+        "session_stats": stats_result,
+        "stats_error": stats_error,
+        "needs_save": needs_save,
+    }
+
+
+def _format_git_line(prefix: str, item: dict[str, object]) -> str:
+    if not item["exists"]:
+        return f"{prefix}: {item['name']} (not present)"
+    return (
+        f"{prefix}: {item['name']} [{item['branch'] or 'unknown'}] "
+        f"| dirty={item['dirty_count']} (mod={len(item['modified_files'])}, "
+        f"untracked={len(item['untracked_files'])}) "
+        f"| ahead={item['ahead']} behind={item['behind']} stash={item['stash_count']}"
+    )
+
+
+def format_compact_text(receipt: dict[str, object]) -> str:
+    lines: list[str] = []
+    repos = receipt["repos"]
+    assert isinstance(repos, list)
+    for repo in repos:
+        assert isinstance(repo, dict)
+        lines.append(_format_git_line("Repo", repo))
+
+    worktree = receipt["worktree"]
+    if isinstance(worktree, dict):
+        lines.append(_format_git_line("Worktree", worktree))
+
+    candidates = receipt["throwaway_candidates"]
+    assert isinstance(candidates, list)
+    if candidates:
+        lines.append(f"Throwaway candidates ({len(candidates)}):")
+        for cand in candidates[:10]:
+            assert isinstance(cand, dict)
+            ref_label = (
+                "referenced" if cand["referenced_by_tracked"] else "unreferenced"
+            )
+            lines.append(
+                f"- {cand['repo']}/{cand['path']} ({cand['scope']}, {ref_label})"
+            )
+
+    scratch = receipt["scratch_files"]
+    assert isinstance(scratch, list)
+    if scratch:
+        lines.append(
+            f"Scratch files ({len(scratch)}): {', '.join(str(s) for s in scratch[:10])}"
+        )
+
+    stats = receipt["session_stats"]
+    if isinstance(stats, dict):
+        lines.append(session_stats.format_compact_text(stats))
+    elif receipt["stats_error"]:
+        lines.append(f"Session stats unavailable: {receipt['stats_error']}")
+
+    lines.append(f"Needs save: {'yes' if receipt['needs_save'] else 'no'}")
+    return "\n".join(lines)
+
+
+def build_parser() -> argparse.ArgumentParser:
+    parser = argparse.ArgumentParser(
+        description="Run a deterministic, read-only handoff preflight receipt."
+    )
+    parser.add_argument(
+        "--repo",
+        action="append",
+        default=[],
+        help="Git repository path to inspect (repeatable).",
+    )
+    parser.add_argument(
+        "--worktree",
+        default=None,
+        help="Optional sibling git worktree path for this session.",
+    )
+    parser.add_argument(
+        "--conversation-id",
+        default=None,
+        help="Optional Antigravity conversation ID for scratch and session stats.",
+    )
+    parser.add_argument(
+        "--brain-dir",
+        default=None,
+        help="Optional Antigravity brain directory override.",
+    )
+    parser.add_argument(
+        "--transcript",
+        default=None,
+        help="Optional transcript.jsonl path override for session stats.",
+    )
+    parser.add_argument(
+        "--json",
+        action="store_true",
+        help="Emit structured JSON only.",
+    )
+    parser.add_argument(
+        "--quiet",
+        action="store_true",
+        help="Emit compact plain-text summary without the SCRIPT REPORT footer.",
+    )
+    return parser
+
+
+def main(argv: list[str] | None = None) -> int:
+    parser = build_parser()
+    args = parser.parse_args(argv)
+    try:
+        receipt = collect_handoff_receipt(
+            repos=args.repo,
+            worktree=args.worktree,
+            conversation_id=args.conversation_id,
+            brain_dir=args.brain_dir,
+            transcript=args.transcript,
+        )
+        if args.json:
+            print(json.dumps(receipt, separators=(",", ":"), ensure_ascii=False))
+            return 0
+        print(format_compact_text(receipt))
+        if not args.quiet:
+            repos = receipt["repos"]
+            assert isinstance(repos, list)
+            candidates = receipt["throwaway_candidates"]
+            assert isinstance(candidates, list)
+            next_steps: list[str] = []
+            if receipt["needs_save"]:
+                next_steps.append(
+                    "Sweep in-scope changes, verify, and complete save/PR handoff."
+                )
+            else:
+                next_steps.append(
+                    "Verify chat items are swept to disk and finish close-out."
+                )
+            if candidates:
+                next_steps.append(
+                    f"Review {len(candidates)} untracked throwaway candidate(s) in Step 5."
+                )
+            summary = (
+                f"repos={len(repos)}, needs_save={receipt['needs_save']}, "
+                f"throwaways={len(candidates)}"
+            )
+            session_stats.print_script_report("OK", 0, summary, next_steps)
+        return 0
+    except Exception as exc:  # noqa: BLE001
+        if args.json:
+            print(
+                json.dumps({"status": "FAIL", "error": str(exc)}),
+                file=sys.stderr,
+            )
+        elif not args.quiet:
+            session_stats.print_script_report(
+                "FAIL",
+                1,
+                f"handoff_check failed: {exc}",
+                ["Check the repo, worktree, or conversation arguments and retry."],
+            )
+        else:
+            print(f"error: {exc}", file=sys.stderr)
+        return 1
+
+
+if __name__ == "__main__":
+    sys.exit(main())

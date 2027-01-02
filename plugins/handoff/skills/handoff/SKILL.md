@@ -2,7 +2,7 @@
 name: handoff
 description: Use when wrapping up a session, checking if it is safe to stop, or before compacting or pausing work, to sweep chat items to disk and confirm close-out.
 license: MPL-2.0
-compatibility: Any agent that can read and write files or notes; no scripts required. Git, PR, and GitHub Project updates require git, gh CLI, and write access. Optional Python 3.9+ scripts/session_stats.py summarises Antigravity session logs. Reads ~/.config/skillknot/handoff.md.
+compatibility: Any agent that can read and write files or notes; no scripts required. Git, PR, and GitHub Project updates require git, gh CLI, and write access. Optional Python 3.9+ scripts/handoff_check.py and scripts/session_stats.py run deterministic repo/worktree/session checks. Reads ~/.config/skillknot/handoff.md.
 ---
 
 # handoff: end a session with nothing left only in the chat
@@ -12,6 +12,17 @@ compatibility: Any agent that can read and write files or notes; no scripts requ
 **Before step 0, read project rules, then `~/.config/skillknot/handoff.md` if present** (names
 where decisions, tasks, notes, and checks live). If neither exists, ask once where tasks and
 decisions go (default: `decisions/` and `tasks/`).
+
+When Python 3.9+ is available, run the deterministic preflight check upfront in one `<1s` pass
+instead of multi-turn status commands:
+
+```sh
+python3 "${CLAUDE_SKILL_DIR}/scripts/handoff_check.py" --repo <repo> [--worktree <worktree>] [--conversation-id <id>] --quiet
+```
+
+Use `--json` for structured output. Determinism replaces manual inspection, **never** action
+completion: sweep the conversation against the receipt and complete and save every decided in-scope
+action, task, doc update, or commit/push that has not yet been closed out.
 
 ```text
 0 Scope -> 1 Sweep -> 2 Filter -> 3 Mark -> 4 Release -> 5 Clean up -> 6 Sync docs -> 7 Verify -> 8 Report -> 9 Confirm & close out
@@ -36,6 +47,8 @@ Widen only if asked. Scope filters **reporting**, never what you **write** in st
 | **Dropped item** | Named in the report so silence is not read as forgotten |
 
 Record reversals as reversals (keep old reasoning). Edit **source files**, never generated roll-ups.
+Complete every decided in-scope action before reporting; do not hold the chat open on in-thread
+timers waiting for remote CI once background PR automation is registered.
 
 ## 2. Filter hard
 
@@ -95,10 +108,17 @@ inline under **Session stats & optimisations** via
 `<agent-embed src="file:///<artifact-dir>/handoff-stats.html"></agent-embed>` (falling back to
 `--quiet` text mode only in headless CLI sessions without `<agent-embed>`).
 
-When `session_stats.py` flags optimisations (or repeatable workflow friction surfaced during the
-session), translate them into concrete **Proposed optimisation fixes** — naming the specific skill,
-runbook, helper script, command pattern, or thread action (`/compact` / fresh thread) that would
-stop the issue recurring.
+Keep the strict audience split between user actions and agent diagnostics:
+
+- The `--html` visual card shows metrics and **user-owned** actions only (`Action needed` for
+  `/compact` or starting a fresh thread at `>=150K`, omitted cleanly on valid runs below `150K`).
+- Agent-only `agent_diagnostics` (from `handoff_check.py` / `session_stats.py --json`) stay out of
+  the visual card; either fix them in scope or offer 1 plain-English yes/no prompt when protected
+  config approval is needed.
+
+When `agent_diagnostics` (or repeatable workflow friction surfaced during the session) requires a
+durable change, translate it into concrete **Proposed optimisation fixes** naming the specific
+skill, runbook, helper script, or command pattern.
 
 ## 9. Close-out check & confirmation
 
@@ -106,13 +126,15 @@ Inspect uncommitted/untracked in-scope edits, stashes, unpushed commits, branch/
 GitHub Project items, and active sub-threads/drafts (confirm no secrets, scratch, or out-of-scope
 edits).
 
-When **Proposed optimisation fixes** exist, **offer to make (or log) those fixes** in 1 line
-instead of leaving them as passive commentary: ask whether to apply the durable skill, runbook, or
-script tweaks now (or file them as tracked follow-up tasks/issues). Never silently modify protected
-user or global configs, hooks, or `AGENTS.md` without explicit confirmation (even when
-`~/.config/skillknot/handoff.md` opts into unattended **Save** for in-scope repo work): list
-unapplied optimisation fixes under `Handoff done — outstanding actions:` and end with a clear offer
-to apply or file them.
+Whenever any unclosed item from the conversation needs user guidance, a choice, or protected-path
+approval (including durable skill or config fixes surfaced by `agent_diagnostics`), **prompt the user
+explicitly in plain English**. Ask whether to apply the durable tweaks now (or file them as tracked
+follow-up tasks/issues). Never silently modify protected user or global configs, hooks, or
+`AGENTS.md` without explicit confirmation (even when `~/.config/skillknot/handoff.md` opts into
+unattended **Save** for in-scope repo work): list unapplied fixes under
+`Handoff done — outstanding actions:` and end with a clear offer to apply or file them. If the user
+approves applying a repo, skill, or script fix during Step 9, **re-run Step 7 verification** before
+committing or pushing.
 
 **Never commit, push, open/update a PR, or modify a GitHub Project without explicit confirmation**
 (unless `~/.config/skillknot/handoff.md` opts into unattended save/push). List what would change and
@@ -139,9 +161,9 @@ actions remain for the user to check:
   tracker updates): `Handoff done — outstanding actions:` followed by a concise bullet list of what
   the user needs to check.
 
-Never output `Handoff done` prematurely while waiting on the 4-choice Step 9 confirmation prompt, or
-when **Save** halts on a blocker before completing (report `Handoff blocked — <exact blocker>`
-instead).
+Never output `Handoff done` prematurely while waiting on the 4-choice Step 9 confirmation prompt,
+while an unclosed item awaits user guidance or remains unsaved, or when **Save** halts on a
+blocker before completing (report `Handoff blocked — <exact blocker>` instead).
 
 ## Compaction order
 

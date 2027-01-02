@@ -15,11 +15,12 @@ on the `v1-claude-archive` Git tag.
 - `apple-reminders` — Token-lean, fail-closed macOS Apple Reminders `EventKit` CLI and compact stdio
   MCP server driven by a local `~/.config/skillknot/apple-reminders.md` allowlist and routing
   overlay.
-- `handoff` — Sweeps decisions, findings, open questions, and next steps from chat to disk, syncs
-  docs for consistency, verifies, reports (with optional inline Antigravity visual session stats
-  and offered fixes for flagged optimisations), checks close-out state, confirms before committing,
-  pushing, or updating any linked GitHub Project, and finishes with an explicit `Handoff done`
-  close-out status (`handoff` first, then compact second).
+- `handoff` — Runs a deterministic repo/worktree/session preflight check (`handoff_check.py`),
+  sweeps decisions, findings, open questions, and next steps from chat to disk, syncs docs,
+  verifies, reports (with optional Antigravity session stats splitting `user_actions` from
+  `agent_diagnostics`), prompts plainly on open items, confirms before committing/pushing or
+  updating any linked GitHub Project, and finishes with an explicit `Handoff done` close-out status
+  (`handoff` first, then compact second).
 - `ownership-map` — Climbs corporate registries to ultimate control, maps sister assets, and
   separates aligned interest from proven coordination.
 - `taxonomy-review` — Measures folder, category, or tag balance and proposes merges or splits

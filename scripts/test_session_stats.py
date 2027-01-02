@@ -132,6 +132,8 @@ class SessionStatsTests(unittest.TestCase):
         self.assertEqual(data["tool_calls_total"], 4)
         self.assertEqual(data["tool_turns"], 2)
         self.assertEqual(data["avg_tools_per_turn"], 2.0)
+        self.assertEqual(data["user_actions"], [])
+        self.assertEqual(data["agent_diagnostics"], [])
         self.assertEqual(data["recommendations"], [])
 
         rc_q, out_q, _ = self._run_cli(["--transcript", str(transcript), "--quiet"])
@@ -239,13 +241,27 @@ class SessionStatsTests(unittest.TestCase):
         self.assertEqual(data["peak_context_tokens"], 152_000)
         self.assertEqual(data["truncated_steps"], 5)
         self.assertEqual(data["failed_steps"], 3)
+        self.assertEqual(len(data["user_actions"]), 1)
+        self.assertIn("Context reached 152K (>=150K ceiling)", data["user_actions"][0])
+        self.assertEqual(len(data["agent_diagnostics"]), 4)
+        diag_joined = "\n".join(data["agent_diagnostics"])
+        self.assertIn("Avoid switching models mid-thread past 50K context", diag_joined)
+        self.assertIn("Low parallel batching", diag_joined)
+        self.assertIn("Main thread reached 152K peak context", diag_joined)
+        self.assertIn("outputs truncated", diag_joined)
+        self.assertIn("gh ... --json <fields> --jq", diag_joined)
         recs = data["recommendations"]
         self.assertEqual(len(recs), 4)
-        joined = "\n".join(recs)
-        self.assertIn("Avoid switching models mid-thread past 50K context", joined)
-        self.assertIn("Low parallel batching", joined)
-        self.assertIn("Peak context hit 152K (>=150K)", joined)
-        self.assertIn("outputs truncated", joined)
+        self.assertEqual(recs[0], data["user_actions"][0])
+
+        rc_hh, out_hh, _ = self._run_cli(["--transcript", str(transcript), "--html"])
+        self.assertEqual(rc_hh, 0)
+        self.assertIn("Action needed", out_hh)
+        self.assertIn("Context reached 152K (&gt;=150K ceiling)", out_hh)
+        self.assertNotIn("Avoid switching models", out_hh)
+        self.assertNotIn("Low parallel batching", out_hh)
+        self.assertNotIn("outputs truncated", out_hh)
+        self.assertNotIn("gh ... --json", out_hh)
 
         # 2) Cache bust without model switch + un-delegated reads + write > edit + failed commands
         transcript2 = self.root / "bust_and_reads.jsonl"
@@ -305,11 +321,26 @@ class SessionStatsTests(unittest.TestCase):
         data2 = json.loads(out2)
         self.assertEqual(data2["idle_gaps_over_5m"], 1)
         self.assertEqual(data2["cache_busts"], 1)
-        joined2 = "\n".join(data2["recommendations"])
-        self.assertIn("KV cache drop(s)", joined2)
+        self.assertEqual(data2["user_actions"], [])
+        joined2 = "\n".join(data2["agent_diagnostics"])
+        self.assertIn("mid-turn KV cache drop(s)", joined2)
+        self.assertNotIn(">5m idle pauses", joined2)
+        self.assertNotIn("before parking", joined2)
         self.assertIn("8 file reads and 0 subagents", joined2)
         self.assertIn("3 non-scratch write_file rewrites vs 0 edit_file calls", joined2)
         self.assertIn("3 commands exited non-zero", joined2)
+
+        rc2_q, out2_q, _ = self._run_cli(["--transcript", str(transcript2), "--quiet"])
+        self.assertEqual(rc2_q, 0)
+        self.assertNotIn("User actions:", out2_q)
+        self.assertIn("Agent diagnostics:", out2_q)
+
+        rc2_h, out2_h, _ = self._run_cli(["--transcript", str(transcript2), "--html"])
+        self.assertEqual(rc2_h, 0)
+        self.assertNotIn("Action needed", out2_h)
+        self.assertNotIn("Optimisations", out2_h)
+        self.assertNotIn("KV cache drop", out2_h)
+        self.assertNotIn("write_file rewrites", out2_h)
 
         # 3) Singular grammar check for 1 file read and 1 subagent at >=100K peak
         recs3 = session_stats.build_recommendations(
@@ -684,6 +715,9 @@ class SessionStatsTests(unittest.TestCase):
         self.assertEqual(rc_m, 0)
         self.assertNotIn("<script", out_m.lower())
         self.assertIn("var(--error)", out_m)
+        self.assertIn("Action needed", out_m)
+        self.assertIn("Context reached 165K (&gt;=150K ceiling)", out_m)
+        self.assertNotIn("Main thread reached", out_m)
         self.assertIn("75K", out_m)
         self.assertIn("150K", out_m)
         pts_marker = 'points="'
@@ -719,10 +753,13 @@ class SessionStatsTests(unittest.TestCase):
                 "unreadable_count": 0,
                 "fresh_input_tokens": 0,
             },
+            "user_actions": ['Check "<tag>" & details'],
+            "agent_diagnostics": ["Hidden CLI diagnostic"],
             "recommendations": ['Check "<tag>" & details'],
         }
         escaped_html = session_stats.render_html_widget(crafted_report)
         self.assertNotIn('<script>alert("xss")</script>', escaped_html)
+        self.assertNotIn("Hidden CLI diagnostic", escaped_html)
         self.assertIn(
             "&lt;script&gt;alert(&quot;xss&quot;)&lt;/script&gt;", escaped_html
         )
@@ -987,7 +1024,7 @@ class SessionStatsTests(unittest.TestCase):
             ],
         )
 
-        for flag in ("--json", "--quiet", "--html"):
+        for flag in ("--json", "--quiet"):
             rc_r, out_r, _ = self._run_cli(["--transcript", str(rewrite_log), flag])
             self.assertEqual(rc_r, 0)
             self.assertNotIn("canary_module_alpha", out_r)
@@ -996,6 +1033,11 @@ class SessionStatsTests(unittest.TestCase):
             self.assertIn(
                 "3 non-scratch write_file rewrites vs 0 edit_file calls", out_r
             )
+
+        rc_rh, out_rh, _ = self._run_cli(["--transcript", str(rewrite_log), "--html"])
+        self.assertEqual(rc_rh, 0)
+        self.assertNotIn("Action needed", out_rh)
+        self.assertNotIn("write_file rewrites", out_rh)
 
         data_r = json.loads(
             self._run_cli(["--transcript", str(rewrite_log), "--json"])[1]
@@ -1088,7 +1130,7 @@ class SessionStatsTests(unittest.TestCase):
             ],
         )
 
-        for flag in ("--json", "--quiet", "--html"):
+        for flag in ("--json", "--quiet"):
             rc_f, out_f, _ = self._run_cli(["--transcript", str(trunc_log), flag])
             self.assertEqual(rc_f, 0)
             self.assertNotIn("custom_corp_tool", out_f)
@@ -1096,6 +1138,13 @@ class SessionStatsTests(unittest.TestCase):
             self.assertIn(
                 "5 outputs truncated (cmd:gh=2, cmd:git=1, cmd:other=1)", out_f
             )
+            self.assertIn("gh ... --json <fields> --jq", out_f)
+
+        rc_fh, out_fh, _ = self._run_cli(["--transcript", str(trunc_log), "--html"])
+        self.assertEqual(rc_fh, 0)
+        self.assertNotIn("Action needed", out_fh)
+        self.assertNotIn("outputs truncated", out_fh)
+        self.assertNotIn("gh ... --json", out_fh)
 
         # Singular 1 drop vs 2 drops in HTML widget
         base_report: dict[str, object] = {

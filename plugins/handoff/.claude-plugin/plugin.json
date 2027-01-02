@@ -1,7 +1,7 @@
 {
   "name": "handoff",
   "description": "End a working session with nothing left only in the chat: sweep, sync docs, verify, report, and confirm before committing/pushing",
-  "version": "1.3.0",
+  "version": "1.4.0",
   "author": {
     "name": "rogerbucks"
   },
