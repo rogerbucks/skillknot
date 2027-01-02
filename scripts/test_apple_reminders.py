@@ -4,13 +4,16 @@ from __future__ import annotations
 
 import contextlib
 import datetime
+import hashlib
 import io
 import json
+import os
 import subprocess
 import sys
 import tempfile
 import unittest
 from pathlib import Path
+from unittest import mock
 
 REMINDERS_SCRIPTS = (
     Path(__file__).resolve().parent.parent
@@ -489,6 +492,140 @@ class AppleRemindersTests(unittest.TestCase):
         self.assertEqual(
             json.loads(payload), {"jsonrpc": "2.0", "id": 11, "result": {}}
         )
+
+    def test_cloud_mode_filters_private_aliases_default_and_notes(self) -> None:
+        policy_file = Path(self.tmp.name) / "filtered-policy.md"
+        policy_file.write_text(
+            """---
+default_list: Personal Vault
+cloud_lists:
+  - Inbox
+  - Projects
+private_lists:
+  - Personal Vault
+aliases:
+  in: Inbox
+  pv: Personal Vault
+  un: Mystery Phone List
+---
+
+# Routing notes
+
+- Capture quick tasks in `Inbox`.
+- Keep sensitive things in `Personal Vault`.
+
+# Private notes
+
+- Secret routing detail that must stay local.
+
+## Still private subheading
+
+- Nested private item.
+
+# Cloud tips
+
+- Use `Projects` for milestones.
+""",
+            encoding="utf-8",
+        )
+        policy = reminders_ctl.load_policy(policy_file)
+        svc = reminders_ctl.RemindersService(
+            policy, backend=self.backend, local_private=False, now=self.fixed_now
+        )
+
+        # Private/unclassified aliases and private default_list are stripped in list_calendars().
+        cal = svc.list_calendars()
+        self.assertEqual(cal["default_list"], "")
+        self.assertEqual(cal["aliases"], {"in": "Inbox"})
+        self.assertIn("Capture quick tasks in `Inbox`.", cal["routing_notes"])
+        self.assertIn("Use `Projects` for milestones.", cal["routing_notes"])
+        self.assertNotIn("Personal Vault", cal["routing_notes"])
+        self.assertNotIn("Secret routing detail", cal["routing_notes"])
+        self.assertNotIn("Nested private item", cal["routing_notes"])
+
+        # Using a private or unclassified alias fails closed without echoing target name.
+        with self.assertRaises(reminders_ctl.PolicyError) as ctx_pv:
+            svc.query(lists=["pv"])
+        self.assertNotIn("Personal Vault", str(ctx_pv.exception))
+        with self.assertRaises(reminders_ctl.PolicyError) as ctx_un:
+            svc.query(lists=["un"])
+        self.assertNotIn("Mystery Phone List", str(ctx_un.exception))
+
+        # CLI `policy`, `--json policy`, and `--json lists` redact private aliases/default/notes.
+        for cmd in (["policy"], ["--json", "policy"], ["--json", "lists"]):
+            buf = io.StringIO()
+            with contextlib.redirect_stdout(buf):
+                rc = reminders_ctl.main(
+                    ["--policy", str(policy_file), *cmd], backend=self.backend
+                )
+            self.assertEqual(rc, 0)
+            out = buf.getvalue()
+            self.assertNotIn("Personal Vault", out)
+            self.assertNotIn("Mystery Phone List", out)
+            self.assertNotIn("Secret routing detail", out)
+            self.assertIn("Inbox", out)
+
+        # MCP `reminders_lists` filters private aliases/notes and returns safe routing notes.
+        mcp_reply = reminders_mcp.handle_rpc_message(
+            {
+                "jsonrpc": "2.0",
+                "id": 20,
+                "method": "tools/call",
+                "params": {"name": "reminders_lists", "arguments": {}},
+            },
+            policy_path=policy_file,
+            backend=self.backend,
+        )
+        mcp_text = mcp_reply["result"]["content"][0]["text"]
+        self.assertIn("aliases: in->Inbox", mcp_text)
+        self.assertIn("Capture quick tasks in `Inbox`.", mcp_text)
+        self.assertNotIn("Personal Vault", mcp_text)
+        self.assertNotIn("Mystery Phone List", mcp_text)
+        self.assertNotIn("Secret routing detail", mcp_text)
+
+    def test_cached_binary_requires_owner_and_private_permissions(self) -> None:
+        swift_src = Path(self.tmp.name) / "helper.swift"
+        swift_src.write_bytes(b"// dummy swift source\n")
+        digest = hashlib.sha256(swift_src.read_bytes()).hexdigest()[:16]
+
+        cache_dir = Path(self.tmp.name) / "bin-cache"
+        cache_dir.mkdir()
+        os.chmod(cache_dir, 0o700)
+        bin_path = cache_dir / "remctl"
+        bin_path.write_bytes(b"#!/bin/sh\nexit 0\n")
+        os.chmod(bin_path, 0o700)
+        stamp_path = cache_dir / "remctl.sha256"
+        stamp_path.write_text(digest + "\n", encoding="utf-8")
+        os.chmod(stamp_path, 0o600)
+
+        # Valid 0o700 directory + 0o700 binary + 0o600 stamp owned by current uid passes.
+        self.assertEqual(
+            reminders_ctl._is_verified_cached_binary(cache_dir, digest), bin_path
+        )
+
+        # Group/world-readable binary is rejected.
+        os.chmod(bin_path, 0o755)
+        self.assertIsNone(reminders_ctl._is_verified_cached_binary(cache_dir, digest))
+        os.chmod(bin_path, 0o700)
+
+        # Group/world-accessible directory is rejected.
+        os.chmod(cache_dir, 0o755)
+        self.assertIsNone(reminders_ctl._is_verified_cached_binary(cache_dir, digest))
+        os.chmod(cache_dir, 0o700)
+
+        # Wrong owner UID is rejected.
+        with mock.patch.object(os, "getuid", return_value=os.getuid() + 1):
+            self.assertIsNone(
+                reminders_ctl._is_verified_cached_binary(cache_dir, digest)
+            )
+
+        # Symlinked binary is rejected.
+        real_bin = Path(self.tmp.name) / "real_remctl"
+        real_bin.write_bytes(b"#!/bin/sh\nexit 0\n")
+        os.chmod(real_bin, 0o700)
+        bin_path.unlink()
+        bin_path.symlink_to(real_bin)
+        self.assertIsNone(reminders_ctl._is_verified_cached_binary(cache_dir, digest))
 
 
 if __name__ == "__main__":

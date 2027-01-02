@@ -2,7 +2,7 @@
 name: apple-reminders
 description: Use when the user asks to view, capture, schedule, complete, move, reorganize, or delete Apple Reminders on macOS. Uses a native EventKit CLI and compact stdio MCP server with 6-character ID prefixes, strict all-day vs. timed local dates, single-commit batch actions, and a fail-closed list policy enforced in code from ~/.config/skillknot/apple-reminders.md.
 license: MPL-2.0
-compatibility: Live EventKit access requires macOS with Xcode Command Line Tools (swiftc) and Python 3.9+. Policy parsing and MCP protocol layers run anywhere on Python 3.9+. Reads ~/.config/skillknot/apple-reminders.md.
+compatibility: Live EventKit access requires macOS 14+ with Xcode Command Line Tools (swiftc) and Python 3.9+. Policy parsing and MCP protocol layers run anywhere on Python 3.9+. Enforces ~/.config/skillknot/apple-reminders.md (overridable via SKILLKNOT_REMINDERS_POLICY).
 ---
 
 # apple-reminders: token-lean, fail-closed EventKit workflow
@@ -11,19 +11,28 @@ compatibility: Live EventKit access requires macOS with Xcode Command Line Tools
 of tokens, pop open the `Reminders.app` window, shift all-day due dates across timezones, delete the
 wrong item by fuzzy title match, or dump personal lists into a cloud conversation.
 
-## 1. Read the local overlay first
+## 1. Query the filtered policy view first (never read the raw overlay)
 
-Read `~/.config/skillknot/apple-reminders.md` if it exists before routing items:
+**Do not read `~/.config/skillknot/apple-reminders.md` directly in a cloud session.** That file
+contains `private_lists` and possibly private notes, so reading it raw exposes them before any code
+filter applies.
+
+Instead, call `reminders_lists` (MCP) or `python3 "${CLAUDE_SKILL_DIR}/scripts/reminders_ctl.py" policy`
+(or `lists`) first:
 
 - **Code enforces the YAML frontmatter (`0o600`):** both `reminders_ctl.py` and the `apple-reminders`
   MCP server parse `cloud_lists`, `private_lists`, `aliases`, and `default_list` on every call
   **before** returning items. Any list not in `cloud_lists` (including newly created iPhone lists)
-  fails closed in cloud mode, and `private_lists` titles stay redacted.
-- **You follow the Markdown notes below frontmatter:** use the owner's routing notes and list
-  conventions so items land in the intended list without asking twice.
+  fails closed in cloud mode; `private_lists` titles, aliases targeting non-cloud lists, and
+  private routing notes stay redacted.
+- **Filtered routing notes:** cloud-safe routing notes (anything not under a `# Private` /
+  `# Local-only` / `# Tier 1` heading and not naming a `private_lists` entry) are returned by
+  `reminders_lists` and `reminders_ctl.py policy` so items land in the intended list without asking
+  twice.
 
-If `~/.config/skillknot/apple-reminders.md` does not exist yet, create it at mode `0o600` after
-confirming with the user which Apple Reminders lists belong in `cloud_lists` vs. `private_lists`:
+If `reminders_lists` or `policy` reports that `~/.config/skillknot/apple-reminders.md` does not exist
+yet, ask the user to create it locally at mode `0o600` with their `cloud_lists` and `private_lists`
+(or ask only for safe `cloud_lists` to initialize and let the user add `private_lists` locally):
 
 ```yaml
 ---

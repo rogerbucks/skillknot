@@ -14,6 +14,7 @@ import hashlib
 import json
 import os
 import re
+import stat
 import subprocess
 import sys
 import tempfile
@@ -90,6 +91,27 @@ class ListPolicy:
         priv_keys = {fold_name(x) for x in self.private_lists}
         return [x for x in self.cloud_lists if fold_name(x) not in priv_keys]
 
+    def visible_default_list(self, *, local_private: bool = False) -> str:
+        allowed_keys = {
+            fold_name(x) for x in self.allowed_names(local_private=local_private)
+        }
+        return self.default_list if fold_name(self.default_list) in allowed_keys else ""
+
+    def visible_aliases(self, *, local_private: bool = False) -> dict[str, str]:
+        allowed_by_key = {
+            fold_name(x): x for x in self.allowed_names(local_private=local_private)
+        }
+        return {
+            alias: allowed_by_key[fold_name(target)]
+            for alias, target in self.aliases.items()
+            if fold_name(target) in allowed_by_key
+        }
+
+    def visible_notes(self, *, local_private: bool = False) -> str:
+        if local_private or not self.notes_markdown:
+            return self.notes_markdown
+        return filter_notes_for_cloud(self.notes_markdown, self.private_lists)
+
     def classify(self, list_title: str) -> str:
         key = fold_name(list_title)
         cloud_keys = {fold_name(x) for x in self.cloud_lists}
@@ -110,9 +132,11 @@ class ListPolicy:
                 f"No list specified and no default_list configured in {self.path}."
             )
         folded = fold_name(target)
+        used_alias = False
         if folded in self.aliases:
             target = self.aliases[folded]
             folded = fold_name(target)
+            used_alias = True
 
         allowed_by_key = {
             fold_name(x): x for x in self.allowed_names(local_private=local_private)
@@ -125,10 +149,86 @@ class ListPolicy:
             raise PolicyError(
                 "Target list is marked private (local-only) in apple-reminders.md and blocked in cloud mode."
             )
+        if used_alias and not local_private:
+            raise PolicyError(
+                f"Alias '{raw_name}' does not point to an allowed list in cloud_lists in {self.path}."
+            )
         raise PolicyError(
             f"List '{target}' is not in cloud_lists in {self.path}. "
             "Add it to cloud_lists first if it is safe for cloud assistants."
         )
+
+
+PRIVATE_HEADING_RE = re.compile(
+    r"\b(private|local[- ]only|tier\s*1|secret|confidential|sensitive)\b",
+    re.IGNORECASE,
+)
+MD_HEADING_RE = re.compile(r"^\s{0,3}(#{1,6})\s+(.*)$")
+MD_FENCE_RE = re.compile(r"^\s{0,3}(`{3,}|~{3,})")
+
+
+def _line_mentions_private_list(line: str, private_lists: tuple[str, ...]) -> bool:
+    folded_line = fold_name(line)
+    for priv in private_lists:
+        clean = priv.strip()
+        if not clean:
+            continue
+        if clean[0].isalnum() and clean[-1].isalnum():
+            if re.search(rf"(?<!\w){re.escape(clean)}(?!\w)", line, re.IGNORECASE):
+                return True
+        elif fold_name(clean) in folded_line:
+            return True
+    return False
+
+
+def filter_notes_for_cloud(notes_markdown: str, private_lists: tuple[str, ...]) -> str:
+    """Strip private sections and lines mentioning private_lists from overlay notes."""
+    if not notes_markdown.strip():
+        return ""
+    kept: list[str] = []
+    skip_level: int | None = None
+    in_fence = False
+    fence_char = ""
+    fence_len = 0
+
+    for line in notes_markdown.splitlines():
+        fence_m = MD_FENCE_RE.match(line)
+        if fence_m:
+            marker = fence_m.group(1)
+            if not in_fence:
+                in_fence = True
+                fence_char = marker[0]
+                fence_len = len(marker)
+            elif marker[0] == fence_char and len(marker) >= fence_len:
+                in_fence = False
+        elif not in_fence:
+            hdr_m = MD_HEADING_RE.match(line)
+            if hdr_m:
+                level = len(hdr_m.group(1))
+                heading_text = hdr_m.group(2)
+                if skip_level is not None and level <= skip_level:
+                    skip_level = None
+                if skip_level is None and (
+                    PRIVATE_HEADING_RE.search(heading_text)
+                    or _line_mentions_private_list(heading_text, private_lists)
+                ):
+                    skip_level = level
+                    continue
+
+        if skip_level is not None:
+            continue
+        if _line_mentions_private_list(line, private_lists):
+            continue
+        kept.append(line)
+
+    out_lines: list[str] = []
+    for line in kept:
+        if not line.strip() and (not out_lines or not out_lines[-1].strip()):
+            continue
+        out_lines.append(line)
+    while out_lines and not out_lines[-1].strip():
+        out_lines.pop()
+    return "\n".join(out_lines)
 
 
 def fold_name(text: str) -> str:
@@ -543,14 +643,63 @@ def resolve_target_uids(
     return matched
 
 
+def _is_verified_cached_binary(candidate: Path, digest: str) -> Path | None:
+    """Verify owner and 0o700/0o600 permissions before trusting any cached helper."""
+    uid = os.getuid()
+    try:
+        dir_st = candidate.lstat()
+    except OSError:
+        return None
+    if (
+        not stat.S_ISDIR(dir_st.st_mode)
+        or dir_st.st_uid != uid
+        or (dir_st.st_mode & 0o077) != 0
+    ):
+        return None
+
+    binary_path = candidate / "remctl"
+    stamp_path = candidate / "remctl.sha256"
+    try:
+        bin_st = binary_path.lstat()
+        stamp_st = stamp_path.lstat()
+    except OSError:
+        return None
+
+    if (
+        not stat.S_ISREG(bin_st.st_mode)
+        or bin_st.st_uid != uid
+        or (bin_st.st_mode & 0o077) != 0
+        or (bin_st.st_mode & 0o100) == 0
+    ):
+        return None
+    if (
+        not stat.S_ISREG(stamp_st.st_mode)
+        or stamp_st.st_uid != uid
+        or (stamp_st.st_mode & 0o077) != 0
+    ):
+        return None
+    try:
+        if stamp_path.read_text(encoding="utf-8").strip() != digest:
+            return None
+    except (OSError, UnicodeDecodeError):
+        return None
+    return binary_path
+
+
 def _prepare_secure_bin_dir(candidate: Path) -> Path | None:
     try:
         candidate.mkdir(parents=True, exist_ok=True)
-        if candidate.is_symlink():
-            return None
-        os.chmod(candidate, 0o700)
         st = candidate.lstat()
-        if st.st_uid != os.getuid() or (st.st_mode & 0o077) != 0:
+        if not stat.S_ISDIR(st.st_mode) or st.st_uid != os.getuid():
+            return None
+        if (st.st_mode & 0o077) != 0:
+            os.chmod(candidate, 0o700)
+            st = candidate.lstat()
+        if (
+            not stat.S_ISDIR(st.st_mode)
+            or st.st_uid != os.getuid()
+            or (st.st_mode & 0o077) != 0
+        ):
             return None
         probe = candidate / ".write_probe"
         fd = os.open(
@@ -580,20 +729,18 @@ def ensure_compiled_binary(
     )
     digest = hashlib.sha256(swift_source.read_bytes()).hexdigest()[:16]
 
-    for candidate in (
-        preferred,
-        Path(tempfile.gettempdir()) / f"skillknot-remctl-{os.getuid()}",
-    ):
-        binary_path = candidate / "remctl"
-        stamp_path = candidate / "remctl.sha256"
-        if (
-            not candidate.is_symlink()
-            and binary_path.is_file()
-            and not binary_path.is_symlink()
-            and stamp_path.is_file()
-            and stamp_path.read_text(encoding="utf-8").strip() == digest
-        ):
-            return binary_path
+    candidates = (
+        (preferred,)
+        if bin_dir is not None
+        else (
+            preferred,
+            Path(tempfile.gettempdir()) / f"skillknot-remctl-{os.getuid()}",
+        )
+    )
+    for candidate in candidates:
+        verified = _is_verified_cached_binary(candidate, digest)
+        if verified is not None:
+            return verified
 
     target_dir = _prepare_secure_bin_dir(preferred)
     if target_dir is None and bin_dir is None:
@@ -876,8 +1023,13 @@ class RemindersService:
         return {
             "policy_path": str(self.policy.path),
             "policy_exists": self.policy.exists,
-            "default_list": self.policy.default_list,
-            "aliases": dict(self.policy.aliases),
+            "default_list": self.policy.visible_default_list(
+                local_private=self.local_private
+            ),
+            "aliases": self.policy.visible_aliases(local_private=self.local_private),
+            "routing_notes": self.policy.visible_notes(
+                local_private=self.local_private
+            ),
             "lists": visible,
             "private_hidden_count": private_hidden,
             "unclassified_hidden_count": unclassified_hidden,
@@ -1307,14 +1459,21 @@ def main(
         )
 
         if args.command == "policy":
+            allowed_cloud = policy.allowed_names(local_private=False)
+            visible_default = policy.visible_default_list(
+                local_private=svc.local_private
+            )
+            visible_aliases = policy.visible_aliases(local_private=svc.local_private)
+            visible_notes = policy.visible_notes(local_private=svc.local_private)
             data = {
                 "policy_path": str(policy.path),
                 "exists": policy.exists,
-                "default_list": policy.default_list,
-                "cloud_lists": list(policy.cloud_lists),
+                "default_list": visible_default,
+                "cloud_lists": allowed_cloud,
                 "private_lists_count": len(policy.private_lists),
-                "aliases": dict(policy.aliases),
-                "has_notes": bool(policy.notes_markdown),
+                "aliases": visible_aliases,
+                "has_notes": bool(visible_notes),
+                "routing_notes": visible_notes,
             }
             if args.json:
                 print(json.dumps(data, indent=2))
@@ -1322,26 +1481,30 @@ def main(
             print(
                 f"policy: {policy.path} ({'present' if policy.exists else 'missing'})"
             )
-            print(f"default_list: {policy.default_list or '-'}")
+            print(f"default_list: {visible_default or '-'}")
             print(
-                f"cloud_lists ({len(policy.cloud_lists)}): {', '.join(policy.cloud_lists) or '-'}"
+                f"cloud_lists ({len(allowed_cloud)}): {', '.join(allowed_cloud) or '-'}"
             )
             print(f"private_lists: {len(policy.private_lists)} configured")
-            if policy.aliases:
+            if visible_aliases:
                 pairs = ", ".join(
-                    f"{k}->{v}" for k, v in sorted(policy.aliases.items())
+                    f"{k}->{v}" for k, v in sorted(visible_aliases.items())
                 )
                 print(f"aliases: {pairs}")
+            if visible_notes:
+                print("routing_notes:")
+                for nline in visible_notes.splitlines():
+                    print(f"  {nline}")
             if not args.quiet:
-                status = "OK" if policy.exists and policy.cloud_lists else "WARN"
+                status = "OK" if policy.exists and allowed_cloud else "WARN"
                 next_step = (
                     "Run 'query' or 'lists' to inspect allowed reminders."
-                    if policy.cloud_lists
+                    if allowed_cloud
                     else f"Add at least one list under cloud_lists in {policy.path}."
                 )
                 print_script_report(
                     status,
-                    f"{len(policy.cloud_lists)} cloud list(s), {len(policy.private_lists)} private list(s).",
+                    f"{len(allowed_cloud)} cloud list(s), {len(policy.private_lists)} private list(s).",
                     [next_step],
                 )
             return 0

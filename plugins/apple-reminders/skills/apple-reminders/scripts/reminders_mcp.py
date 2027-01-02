@@ -28,7 +28,7 @@ DEFAULT_PROTOCOL_VERSION = "2024-11-05"
 TOOLS: list[dict[str, Any]] = [
     {
         "name": "reminders_lists",
-        "description": "List allowed Apple Reminders lists, open item counts, aliases, and hidden private/unclassified counts.",
+        "description": "List allowed Apple Reminders lists, open item counts, safe aliases, cloud routing notes, and hidden private/unclassified counts.",
         "inputSchema": {
             "type": "object",
             "properties": {},
@@ -250,6 +250,8 @@ def dispatch_tool_call(
                 f"{'*' if e['is_default'] else ' '} {e['open_count']:>3} open | {e['title']}"
                 for e in res["lists"]
             ]
+            if not res["policy_exists"]:
+                lines.append(f"[policy missing at {res['policy_path']}]")
             if res["private_hidden_count"]:
                 lines.append(f"[hidden: {res['private_hidden_count']} private list(s)]")
             if res["unclassified_hidden_count"]:
@@ -261,6 +263,9 @@ def dispatch_tool_call(
                     f"{k}->{v}" for k, v in sorted(res["aliases"].items())
                 )
                 lines.append(f"aliases: {pairs}")
+            if res.get("routing_notes"):
+                lines.append("routing_notes:")
+                lines.append(res["routing_notes"])
             return _text_result("\n".join(lines) if lines else "(no visible lists)")
 
         if name == "reminders_query":

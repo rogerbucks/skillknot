@@ -147,7 +147,9 @@ func fetchRemindersSync(_ store: EKEventStore, calendars: [EKCalendar]?) -> [EKR
         fetched = items ?? []
         sem.signal()
     }
-    _ = sem.wait(timeout: .now() + 20)
+    if sem.wait(timeout: .now() + 20) == .timedOut {
+        fail("fetch_timeout", "Timed out waiting for macOS Reminders fetch.")
+    }
     return fetched
 }
 
