@@ -40,7 +40,7 @@ Read `~/.config/skillknot/document-synthesis.md` if present. In Antigravity, als
 | **1 Preflight** | Intake + `preflight` | Deduplicate, extract text, index spans | `manifest.json` |
 | **2 Wave slice** | `wave` | Pull next bounded doc packets | Wave packets + `checkpoint.jsonl` |
 | **3 Map extract** | Isolated Tier 2 workers (loopback for Tier 1) | Per-doc claims, entities, questions, `span_id`s | Verified JSONL |
-| **4 Reduce** | Strong synthesis pass | Cross-doc themes, tensions, links (JSON) | `synthesis.json` |
+| **4 Reduce** | Strong synthesis pass (loopback only for Tier 1) | Cross-doc themes, tensions, links (JSON) | `synthesis.json` |
 | **5 Verify & land** | `verify` + `render` | Validate citations; emit low-trust source | `synthesis-preview.md` + `proposal-bundle.json` |
 
 ## Procedure
@@ -59,14 +59,18 @@ Read `~/.config/skillknot/document-synthesis.md` if present. In Antigravity, als
 3. **Map waves:** Never dump raw files into the coordinator context. Pull packets via
    `doc_synth.py wave --out-dir <run_dir> --json`. For Tier 2 (`research`), pass packets only to
    isolated worker subagents per [references/lenses.md](references/lenses.md). For Tier 1
-   (`local-private`), redirect `doc_synth.py wave --out-dir <run_dir> --json` output straight to a
-   local `0o600` file read only by a local loopback script (never print it to stdout or a cloud
-   coordinator context; if no local-script route exists, stop and report **BLOCKED**). Commit with
+   (`local-private`), write wave output with `(umask 077; python3 scripts/doc_synth.py wave --out-dir <run_dir> --json > <local_wave_file>)`
+   so the file is created `0o600` and read only by a local loopback script (never print it to
+   stdout or a cloud coordinator context; if no local-script route exists, stop and report
+   **BLOCKED**). Commit with
    `doc_synth.py record --out-dir <run_dir> --input <wave_out.json>`, escalating only
    `needs_escalation: true`.
 4. **Reduce:** Pass **only** `checkpoint.jsonl` records (plus manifest metadata and `pending_ocr`)
    to one synthesis pass citing `(source_id, span_id)` pairs; above ~80 docs use a two-level cluster
-   reduce ([references/cli-and-stages.md](references/cli-and-stages.md)).
+   reduce ([references/cli-and-stages.md](references/cli-and-stages.md)). For Tier 1
+   (`local-private`), the reduce pass and any reading of `checkpoint.jsonl` or synthesis results
+   must stay strictly on the local loopback model via a local script (never read into a cloud
+   coordinator), or stop and report **BLOCKED**.
 5. **Verify & render:** Run `doc_synth.py verify --out-dir <run_dir> --synthesis <run_dir>/synthesis.json`
    then `doc_synth.py render --out-dir <run_dir> --topic workspace-main`. Items with no valid
    citation move to `ungrounded` (**Ungrounded / Needs Check**); items with at least one valid span
