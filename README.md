@@ -16,8 +16,10 @@ on the `v1-claude-archive` Git tag.
   MCP server driven by a local `~/.config/skillknot/apple-reminders.md` allowlist and routing
   overlay.
 - `handoff` — Sweeps decisions, findings, open questions, and next steps from chat to disk, syncs
-  docs for consistency, verifies, reports, checks close-out state, and confirms before committing,
-  pushing, or updating any linked GitHub Project (`handoff` first, then compact second).
+  docs for consistency, verifies, reports (with optional low-token Antigravity session stats),
+  checks close-out state, confirms before committing, pushing, or updating any linked GitHub
+  Project, and finishes with an explicit `Handoff done` close-out status (`handoff` first, then
+  compact second).
 - `ownership-map` — Climbs corporate registries to ultimate control, maps sister assets, and
   separates aligned interest from proven coordination.
 - `taxonomy-review` — Measures folder, category, or tag balance and proposes merges or splits

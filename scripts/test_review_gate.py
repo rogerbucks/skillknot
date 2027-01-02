@@ -70,6 +70,33 @@ class GateTests(unittest.TestCase):
         line = self.line()
         self.assertIsNone(self.decide(claude(line)))
         self.assertIsNone(self.decide(antigravity(("adversarial-reviewer", line))))
+        single = json.dumps(
+            {
+                "toolCall": {
+                    "name": "invoke_subagent",
+                    "args": {"TypeName": "adversarial-reviewer", "Prompt": line},
+                }
+            }
+        )
+        self.assertIsNone(self.decide(single))
+        single_no_receipt = json.dumps(
+            {
+                "toolCall": {
+                    "name": "invoke_subagent",
+                    "args": {"TypeName": "adversarial-reviewer", "Prompt": "go"},
+                }
+            }
+        )
+        self.assertIn("no `Receipt", self.decide(single_no_receipt))
+        single_missing_prompt = json.dumps(
+            {
+                "toolCall": {
+                    "name": "invoke_subagent",
+                    "args": {"TypeName": "adversarial-reviewer"},
+                }
+            }
+        )
+        self.assertIn("no `Receipt", self.decide(single_missing_prompt))
 
     def test_reviewer_without_a_good_receipt_is_stopped(self):
         line = self.line()

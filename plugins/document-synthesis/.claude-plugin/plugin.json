@@ -1,7 +1,7 @@
 {
   "name": "document-synthesis",
   "description": "Privacy-gated, resumable multi-document synthesis with deterministic citation checks, low-trust source landing, and an Antigravity workflow adapter.",
-  "version": "1.0.0",
+  "version": "1.0.1",
   "author": {
     "name": "rogerbucks"
   },
