@@ -55,7 +55,8 @@ python3 "<skill_dir>/scripts/redact.py" \
   nothing was replaced. Never bypass a refusal.
 - **Limitations:** Does not detect unlisted names, street addresses, or identifying prose. Always
   have the user read and approve `--out`, re-run `preflight.py` on `--out` with
-  `--sensitivity general`, and keep `--map-out` strictly local (`0o600`).
+  `--sensitivity general`, pass **only** the approved `--out` copy to `tier2_trusted` (never the
+  original), and keep `--map-out` strictly local (`0o600`).
 
 ## 3. Cross-cutting standards & external baselines
 

@@ -10,8 +10,10 @@ compatibility: Python 3.9+ for deterministic preflight, checkpointing, and verif
 Keep large batches out of one context window so citations stay grounded, bad files do not abort
 runs, and outputs land cleanly.
 
-Execution: when your host supports subagents, delegate per-document map waves to fast isolated
-worker subagents so raw document text stays out of the main conversation.
+Execution: on Tier 2 (`research`) batches only, when your host supports subagents, delegate
+per-document map waves to fast isolated worker subagents so raw document text stays out of the
+main conversation. Tier 1 (`local-private`) packets go only to the local loopback endpoint — never
+send Tier 1 content to a subagent that runs in the cloud.
 
 Read `~/.config/skillknot/document-synthesis.md` if present. In Antigravity, also read
 [references/antigravity.md](references/antigravity.md) and [references/models.md](references/models.md).
@@ -37,7 +39,7 @@ Read `~/.config/skillknot/document-synthesis.md` if present. In Antigravity, als
 | **0 Privacy gate** | `doc_synth.py` | Block Tier 1 markers or hidden Unicode | Cleared list or stop |
 | **1 Preflight** | Intake + `preflight` | Deduplicate, extract text, index spans | `manifest.json` |
 | **2 Wave slice** | `wave` | Pull next bounded doc packets | Wave packets + `checkpoint.jsonl` |
-| **3 Map extract** | Isolated cheap workers | Per-doc claims, entities, questions, `span_id`s | Verified JSONL |
+| **3 Map extract** | Isolated Tier 2 workers (loopback for Tier 1) | Per-doc claims, entities, questions, `span_id`s | Verified JSONL |
 | **4 Reduce** | Strong synthesis pass | Cross-doc themes, tensions, links (JSON) | `synthesis.json` |
 | **5 Verify & land** | `verify` + `render` | Validate citations; emit low-trust source | `synthesis-preview.md` + `proposal-bundle.json` |
 
@@ -54,10 +56,11 @@ Read `~/.config/skillknot/document-synthesis.md` if present. In Antigravity, als
 
    Stop on `blocked_privacy > 0` or `blocked_hidden_chars > 0` (never bypass). Note `pending_ocr`
    files (local OCR or list as gaps).
-3. **Map waves:** Pull packets via `doc_synth.py wave --out-dir <run_dir>`, extract per-doc JSON in
-   isolated workers per [references/lenses.md](references/lenses.md), and commit with
-   `doc_synth.py record --out-dir <run_dir> --input <wave_out.json>`. Escalate only
-   `needs_escalation: true`.
+3. **Map waves:** Pull packets via `doc_synth.py wave --out-dir <run_dir>`. For Tier 2 (`research`),
+   extract per-doc JSON in isolated workers per [references/lenses.md](references/lenses.md); for
+   Tier 1 (`local-private`), send packets only to the local loopback endpoint, never to a subagent
+   that runs in the cloud. Commit with `doc_synth.py record --out-dir <run_dir> --input <wave_out.json>`,
+   escalating only `needs_escalation: true`.
 4. **Reduce:** Pass **only** `checkpoint.jsonl` records (plus manifest metadata and `pending_ocr`)
    to one synthesis pass citing `(source_id, span_id)` pairs; above ~80 docs use a two-level cluster
    reduce ([references/cli-and-stages.md](references/cli-and-stages.md)).

@@ -25,8 +25,11 @@ python3 "${CLAUDE_SKILL_DIR}/scripts/preflight.py" <paths> --sensitivity private
 python3 "${CLAUDE_SKILL_DIR}/scripts/preflight.py" <paths> --public-repo --receipt
 ```
 
+- **`--provider` is the company that runs the model you are using now** (do not copy a name from
+  the overlay's `approved-providers:` list for a different host). On `NEEDS_PROVIDER`, ask the user
+  if that provider may see this material and pass `--owner-approved` only after yes.
 - **Scan every file the reviewer reads** (save PR diffs first; receipts expire in 1 hour or on
-  edit). On `NEEDS_PROVIDER`, ask the user and pass `--owner-approved` only after yes.
+  edit).
 - **State `--sensitivity`:** `private` (health, family, identity, personal finance, local legal) or
   `general` (including emailed legal/gov notices). Ask if unclear.
 - **`BLOCKED_UNSCANNED` stops cloud review:** Extract PDFs/Office docs locally first; use
@@ -42,9 +45,12 @@ Route by tier:
     (`0o600` report, zero stdout echo). If unreachable, stop and report **BLOCKED**.
   - **Promote via redaction (`tier1_redactable` -> `tier2_trusted`):** For non-credential files
     outside private folders, run
-    `python3 "${CLAUDE_SKILL_DIR}/scripts/redact.py" --input <path> --out <scrubbed_path> [--map-out <local_map>]`,
-    get user approval of `--out`, re-preflight with `--sensitivity general`, and keep `--map-out`
-    at `0o600`. See [references/lenses-and-redaction.md](references/lenses-and-redaction.md).
+    `python3 "${CLAUDE_SKILL_DIR}/scripts/redact.py" --input <path> --out <scrubbed_path> [--map-out <local_map>]`.
+    Redaction misses unlisted names, street addresses, and private prose (never work around a
+    refusal). Have the user read and approve `--out`, re-preflight `--out` with
+    `--sensitivity general`, pass **only** that redacted copy to `tier2_trusted` (never the
+    original), and keep `--map-out` strictly local (`0o600`). See
+    [references/lenses-and-redaction.md](references/lenses-and-redaction.md).
 - **`tier2_trusted` (vetted paid / no-training providers):** General comms, voice guides, emailed
   legal/gov letters, non-confidential code/docs/plans, and approved redacted docs.
   - Delegate to `adversarial-reviewer` (or a fresh read-only subagent on a vetted provider) with
