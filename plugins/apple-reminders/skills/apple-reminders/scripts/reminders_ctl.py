@@ -163,8 +163,14 @@ PRIVATE_HEADING_RE = re.compile(
     r"\b(private|local[- ]only|tier\s*1|secret|confidential|sensitive)\b",
     re.IGNORECASE,
 )
-MD_HEADING_RE = re.compile(r"^\s{0,3}(#{1,6})\s+(.*)$")
-MD_FENCE_RE = re.compile(r"^\s{0,3}(`{3,}|~{3,})")
+MD_HEADING_RE = re.compile(r"^\s{0,3}(#{1,6})(?:\s+(.*?))?\s*$")
+MD_SETEXT_RE = re.compile(r"^\s{0,3}(=+|-+)\s*$")
+MD_FENCE_RE = re.compile(r"^\s{0,3}(`{3,}|~{3,})(.*)$")
+MD_THEMATIC_BREAK_RE = re.compile(
+    r"^\s{0,3}(?:(?:\*\s*){3,}|(?:-\s*){3,}|(?:_\s*){3,})\s*$"
+)
+MD_LIST_ITEM_RE = re.compile(r"^(\s*)(?:[-*+]|\d+[.)])(?:\s+(.*))?$")
+MD_BLOCKQUOTE_RE = re.compile(r"^\s{0,3}>")
 
 
 def _line_mentions_private_list(line: str, private_lists: tuple[str, ...]) -> bool:
@@ -181,45 +187,218 @@ def _line_mentions_private_list(line: str, private_lists: tuple[str, ...]) -> bo
     return False
 
 
-def filter_notes_for_cloud(notes_markdown: str, private_lists: tuple[str, ...]) -> str:
-    """Strip private sections and lines mentioning private_lists from overlay notes."""
-    if not notes_markdown.strip():
-        return ""
-    kept: list[str] = []
-    skip_level: int | None = None
+def _match_fence_open(line: str) -> tuple[str, int] | None:
+    m = MD_FENCE_RE.match(line)
+    if not m:
+        return None
+    marker, info = m.group(1), m.group(2)
+    if marker[0] == "`" and "`" in info:
+        return None
+    return marker[0], len(marker)
+
+
+def _is_fence_close(line: str, fence_char: str, fence_len: int) -> bool:
+    m = MD_FENCE_RE.match(line)
+    if not m:
+        return False
+    marker, tail = m.group(1), m.group(2)
+    return marker[0] == fence_char and len(marker) >= fence_len and not tail.strip()
+
+
+def _has_unclosed_fence(lines: list[str]) -> bool:
     in_fence = False
     fence_char = ""
     fence_len = 0
-
-    for line in notes_markdown.splitlines():
-        fence_m = MD_FENCE_RE.match(line)
-        if fence_m:
-            marker = fence_m.group(1)
-            if not in_fence:
+    for line in lines:
+        if not in_fence:
+            opened = _match_fence_open(line)
+            if opened is not None:
                 in_fence = True
-                fence_char = marker[0]
-                fence_len = len(marker)
-            elif marker[0] == fence_char and len(marker) >= fence_len:
-                in_fence = False
-        elif not in_fence:
-            hdr_m = MD_HEADING_RE.match(line)
-            if hdr_m:
-                level = len(hdr_m.group(1))
-                heading_text = hdr_m.group(2)
-                if skip_level is not None and level <= skip_level:
-                    skip_level = None
-                if skip_level is None and (
-                    PRIVATE_HEADING_RE.search(heading_text)
-                    or _line_mentions_private_list(heading_text, private_lists)
-                ):
-                    skip_level = level
-                    continue
+                fence_char, fence_len = opened
+        elif _is_fence_close(line, fence_char, fence_len):
+            in_fence = False
+    return in_fence
 
-        if skip_level is not None:
+
+def _is_block_start(line: str) -> bool:
+    return bool(
+        not line.strip()
+        or MD_HEADING_RE.match(line)
+        or _match_fence_open(line) is not None
+        or MD_LIST_ITEM_RE.match(line)
+        or MD_BLOCKQUOTE_RE.match(line)
+        or MD_THEMATIC_BREAK_RE.match(line)
+    )
+
+
+def _advance_skip_level(
+    skip_level: int | None,
+    level: int,
+    heading_text: str,
+    private_lists: tuple[str, ...],
+) -> int | None:
+    if skip_level is not None and level <= skip_level:
+        skip_level = None
+    if skip_level is None and (
+        PRIVATE_HEADING_RE.search(heading_text)
+        or _line_mentions_private_list(heading_text, private_lists)
+    ):
+        skip_level = level
+    return skip_level
+
+
+def _skip_indented_children(lines: list[str], start: int, item_indent: int) -> int:
+    """Skip blank-separated indented blocks or nested list items under a dropped item."""
+    i = start
+    n = len(lines)
+    while i < n:
+        j = i
+        while j < n and not lines[j].strip():
+            j += 1
+        if j >= n or MD_HEADING_RE.match(lines[j]):
+            break
+        indent = len(lines[j]) - len(lines[j].lstrip(" "))
+        if indent <= item_indent:
+            break
+        opened = _match_fence_open(lines[j])
+        if opened is not None:
+            f_char, f_len = opened
+            i = j + 1
+            while i < n and not _is_fence_close(lines[i], f_char, f_len):
+                i += 1
+            if i < n:
+                i += 1
             continue
-        if _line_mentions_private_list(line, private_lists):
+        i = j + 1
+        while i < n and lines[i].strip() and not MD_HEADING_RE.match(lines[i]):
+            if _match_fence_open(lines[i]) is not None:
+                break
+            child_li = MD_LIST_ITEM_RE.match(lines[i])
+            if child_li and len(child_li.group(1)) <= item_indent:
+                break
+            i += 1
+    return i
+
+
+def filter_notes_for_cloud(notes_markdown: str, private_lists: tuple[str, ...]) -> str:
+    """Strip private sections, paragraphs, list items, and unclosed fences from overlay notes."""
+    if not notes_markdown.strip():
+        return ""
+    lines = notes_markdown.splitlines()
+    # Fail closed if any code fence is unclosed, since it can mask later private headings.
+    if _has_unclosed_fence(lines):
+        return ""
+
+    kept: list[str] = []
+    skip_level: int | None = None
+    i = 0
+    n = len(lines)
+
+    while i < n:
+        line = lines[i]
+        if not line.strip():
+            if skip_level is None:
+                kept.append(line)
+            i += 1
             continue
-        kept.append(line)
+
+        opened = _match_fence_open(line)
+        if opened is not None:
+            f_char, f_len = opened
+            fence_lines = [line]
+            i += 1
+            while i < n:
+                fence_lines.append(lines[i])
+                if _is_fence_close(lines[i], f_char, f_len):
+                    i += 1
+                    break
+                i += 1
+            if skip_level is None and not any(
+                _line_mentions_private_list(fl, private_lists) for fl in fence_lines
+            ):
+                kept.extend(fence_lines)
+            continue
+
+        hdr_m = MD_HEADING_RE.match(line)
+        if hdr_m:
+            level = len(hdr_m.group(1))
+            heading_text = re.sub(r"\s+#+\s*$", "", hdr_m.group(2) or "")
+            skip_level = _advance_skip_level(
+                skip_level, level, heading_text, private_lists
+            )
+            if skip_level is None:
+                kept.append(line)
+            i += 1
+            continue
+
+        if MD_THEMATIC_BREAK_RE.match(line):
+            if skip_level is None:
+                kept.append(line)
+            i += 1
+            continue
+
+        if MD_BLOCKQUOTE_RE.match(line):
+            bq_lines = [line]
+            i += 1
+            while (
+                i < n
+                and lines[i].strip()
+                and (MD_BLOCKQUOTE_RE.match(lines[i]) or not _is_block_start(lines[i]))
+            ):
+                bq_lines.append(lines[i])
+                i += 1
+            if skip_level is None and not any(
+                _line_mentions_private_list(bl, private_lists) for bl in bq_lines
+            ):
+                kept.extend(bq_lines)
+            continue
+
+        li_m = MD_LIST_ITEM_RE.match(line)
+        if li_m:
+            item_indent = len(li_m.group(1))
+            own_lines = [line]
+            i += 1
+            while i < n and lines[i].strip() and not _is_block_start(lines[i]):
+                own_lines.append(lines[i])
+                i += 1
+            item_private = skip_level is not None or any(
+                _line_mentions_private_list(ol, private_lists) for ol in own_lines
+            )
+            if item_private:
+                i = _skip_indented_children(lines, i, item_indent)
+            else:
+                kept.extend(own_lines)
+            continue
+
+        para_lines: list[str] = []
+        while (
+            i < n and not _is_block_start(lines[i]) and not MD_SETEXT_RE.match(lines[i])
+        ):
+            para_lines.append(lines[i])
+            i += 1
+
+        if para_lines and i < n and MD_SETEXT_RE.match(lines[i]):
+            underline = lines[i]
+            i += 1
+            level = 1 if underline.lstrip().startswith("=") else 2
+            heading_text = " ".join(pl.strip() for pl in para_lines)
+            skip_level = _advance_skip_level(
+                skip_level, level, heading_text, private_lists
+            )
+            if skip_level is None:
+                kept.extend(para_lines)
+                kept.append(underline)
+            continue
+
+        if not para_lines and i < n:
+            # Standalone '=' underline without preceding paragraph text.
+            para_lines.append(lines[i])
+            i += 1
+
+        if skip_level is None and not any(
+            _line_mentions_private_list(pl, private_lists) for pl in para_lines
+        ):
+            kept.extend(para_lines)
 
     out_lines: list[str] = []
     for line in kept:
@@ -595,8 +774,32 @@ def assign_short_ids(items: list[dict[str, Any]]) -> dict[str, str]:
     return result
 
 
+def _redact_hidden_unicode(
+    text: str, *, local_private: bool = False
+) -> tuple[str, list[str]]:
+    """Redact text containing hidden or control Unicode when running in cloud mode."""
+    hits = find_hidden_unicode(text)
+    if hits and not local_private:
+        return f"[BLOCKED hidden Unicode {', '.join(hits[:3])}]", hits
+    return text, hits
+
+
+def _safe_error_title(
+    raw_title: Any, *, local_private: bool = False, limit: int | None = None
+) -> str:
+    safe, hits = _redact_hidden_unicode(
+        str(raw_title or ""), local_private=local_private
+    )
+    if hits and not local_private:
+        return safe
+    return safe[:limit] if limit is not None else safe
+
+
 def resolve_target_uids(
-    tokens: list[str], candidates: list[dict[str, Any]]
+    tokens: list[str],
+    candidates: list[dict[str, Any]],
+    *,
+    local_private: bool = False,
 ) -> list[dict[str, Any]]:
     """Resolve short prefixes or full UIDs fail-closed against candidate reminders."""
     matched: list[dict[str, Any]] = []
@@ -627,7 +830,7 @@ def resolve_target_uids(
                 )
             if len(hits) > 1:
                 sample = ", ".join(
-                    f"{clean_id_chars(str(h['uid']))[:8]} ({h.get('title', '')[:24]})"
+                    f"{clean_id_chars(str(h['uid']))[:8]} ({_safe_error_title(h.get('title', ''), local_private=local_private, limit=24)})"
                     for h in hits[:3]
                 )
                 raise ValidationError(
@@ -757,34 +960,44 @@ def ensure_compiled_binary(
     fd, tmp_bin = tempfile.mkstemp(prefix=".remctl-", dir=str(target_dir))
     os.close(fd)
     try:
-        proc = subprocess.run(
-            [
-                "/usr/bin/swiftc",
-                "-O",
-                "-module-cache-path",
-                str(mod_cache),
-                "-framework",
-                "EventKit",
-                str(swift_source),
-                "-o",
-                tmp_bin,
-            ],
-            capture_output=True,
-            text=True,
-            timeout=90,
-            check=False,
-        )
+        try:
+            proc = subprocess.run(
+                [
+                    "/usr/bin/swiftc",
+                    "-O",
+                    "-module-cache-path",
+                    str(mod_cache),
+                    "-framework",
+                    "EventKit",
+                    str(swift_source),
+                    "-o",
+                    tmp_bin,
+                ],
+                capture_output=True,
+                text=True,
+                timeout=90,
+                check=False,
+            )
+        except subprocess.TimeoutExpired as exc:
+            raise BackendError(
+                "Timed out compiling EventKit helper with swiftc after 90s."
+            ) from exc
+        except OSError as exc:
+            raise BackendError(f"Failed to run swiftc: {exc}") from exc
         if proc.returncode != 0:
             err = (proc.stderr or proc.stdout or "swiftc failed").strip()
             raise BackendError(f"Failed to compile EventKit helper: {err}")
         os.chmod(tmp_bin, 0o700)
-        subprocess.run(
-            ["/usr/bin/codesign", "-f", "-s", "-", tmp_bin],
-            capture_output=True,
-            text=True,
-            timeout=15,
-            check=False,
-        )
+        try:
+            subprocess.run(
+                ["/usr/bin/codesign", "-f", "-s", "-", tmp_bin],
+                capture_output=True,
+                text=True,
+                timeout=15,
+                check=False,
+            )
+        except (subprocess.TimeoutExpired, OSError) as exc:
+            raise BackendError(f"Failed to codesign EventKit helper: {exc}") from exc
         os.replace(tmp_bin, binary_path)
         stamp_path.write_text(digest + "\n", encoding="utf-8")
         os.chmod(stamp_path, 0o600)
@@ -799,14 +1012,22 @@ def ensure_compiled_binary(
 
 def invoke_eventkit_backend(payload: dict[str, Any]) -> dict[str, Any]:
     binary = ensure_compiled_binary()
-    proc = subprocess.run(
-        [str(binary)],
-        input=json.dumps(payload),
-        capture_output=True,
-        text=True,
-        timeout=35,
-        check=False,
-    )
+    try:
+        proc = subprocess.run(
+            [str(binary)],
+            input=json.dumps(payload),
+            capture_output=True,
+            text=True,
+            timeout=60,
+            check=False,
+        )
+    except subprocess.TimeoutExpired as exc:
+        raise BackendError(
+            "EventKit helper timed out after 60s (first-run Reminders permission prompt or slow fetch). "
+            "Check current reminder state before retrying any write."
+        ) from exc
+    except OSError as exc:
+        raise BackendError(f"Failed to execute EventKit helper: {exc}") from exc
     raw = (proc.stdout or "").strip()
     if not raw:
         err = (proc.stderr or f"remctl exited {proc.returncode}").strip()
@@ -835,21 +1056,10 @@ def sanitize_record_for_output(
     url = str(item.get("url") or "")
     list_name = str(item.get("list") or "")
 
-    title_hits = find_hidden_unicode(title)
-    note_hits = find_hidden_unicode(notes)
+    safe_title, title_hits = _redact_hidden_unicode(title, local_private=local_private)
+    safe_notes, note_hits = _redact_hidden_unicode(notes, local_private=local_private)
     url_hits = find_hidden_unicode(url)
     blocked_unicode = sorted(set(title_hits + note_hits + url_hits))
-
-    safe_title = (
-        f"[BLOCKED hidden Unicode {', '.join(title_hits[:3])}]"
-        if title_hits and not local_private
-        else title
-    )
-    safe_notes = (
-        f"[BLOCKED hidden Unicode {', '.join(note_hits[:3])}]"
-        if note_hits and not local_private
-        else notes
-    )
     safe_url = "" if (url_hits and not local_private) else url
 
     return {
@@ -1104,7 +1314,7 @@ class RemindersService:
             if fold_name(str(it.get("list") or "")) in {fold_name(s) for s in scope}
         ]
         short_ids = assign_short_ids(raw_items)
-        resolved = resolve_target_uids(ids, raw_items)
+        resolved = resolve_target_uids(ids, raw_items, local_private=self.local_private)
         return [
             sanitize_record_for_output(
                 it, short_ids[str(it["uid"])], local_private=self.local_private
@@ -1203,8 +1413,7 @@ class RemindersService:
             if fold_name(str(it.get("list") or "")) in {fold_name(s) for s in scope}
         ]
         short_ids = assign_short_ids(raw_items)
-        targets = resolve_target_uids(ids, raw_items)
-
+        targets = resolve_target_uids(ids, raw_items, local_private=self.local_private)
         mutation_template: dict[str, Any] = {}
         if patch.get("title") is not None:
             title = str(patch["title"]).strip()
@@ -1255,8 +1464,11 @@ class RemindersService:
                 else ("due" in mutation_template or has_existing_due)
             )
             if "recurrence" in mutation_template and not will_have_due:
+                safe_title = _safe_error_title(
+                    target.get("title", ""), local_private=self.local_private
+                )
                 raise ValidationError(
-                    f"Cannot set recurrence on '{target.get('title', '')}' without a due date."
+                    f"Cannot set recurrence on '{safe_title}' without a due date."
                 )
             entry = dict(mutation_template)
             entry["uid"] = str(target["uid"])
@@ -1309,7 +1521,7 @@ class RemindersService:
             if fold_name(str(it.get("list") or "")) in {fold_name(s) for s in scope}
         ]
         short_ids = assign_short_ids(raw_items)
-        targets = resolve_target_uids(ids, raw_items)
+        targets = resolve_target_uids(ids, raw_items, local_private=self.local_private)
         preview = [
             sanitize_record_for_output(
                 t, short_ids[str(t["uid"])], local_private=self.local_private
@@ -1351,7 +1563,7 @@ def build_parser() -> argparse.ArgumentParser:
     parser.add_argument(
         "--local-private",
         action="store_true",
-        help="Local-only runner flag unlocking private_lists (never use in cloud sessions)",
+        help="Local-only model flag unlocking private_lists (never use when backed by a hosted/cloud model, even in a local terminal)",
     )
     parser.add_argument(
         "--json", action="store_true", help="Emit machine-readable JSON only"

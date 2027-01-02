@@ -10,6 +10,7 @@ guards identically to the CLI.
 from __future__ import annotations
 
 import json
+import subprocess
 import sys
 from collections.abc import Callable
 from pathlib import Path
@@ -365,6 +366,11 @@ def dispatch_tool_call(
 
         return _text_result(f"Unknown tool: {name}", is_error=True)
 
+    except subprocess.TimeoutExpired as exc:
+        return _text_result(
+            f"ERROR: EventKit helper timed out ({exc}); check current reminder state before retrying.",
+            is_error=True,
+        )
     except (
         reminders_ctl.PolicyError,
         reminders_ctl.ValidationError,

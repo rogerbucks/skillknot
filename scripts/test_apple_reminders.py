@@ -627,6 +627,173 @@ aliases:
         bin_path.symlink_to(real_bin)
         self.assertIsNone(reminders_ctl._is_verified_cached_binary(cache_dir, digest))
 
+    def test_notes_filter_handles_setext_wrapped_blocks_and_unclosed_fences(
+        self,
+    ) -> None:
+        # Setext H1/H2 private headings hide sections until an equal-or-higher heading;
+        # wrapped bullets/paragraphs drop the whole block, not just the matching line.
+        notes = """Public intro
+============
+
+- Safe item in `Inbox`.
+- In Personal Vault, keep
+  the clinic follow-ups.
+  - Nested clinic child detail.
+- Keep tax receipts
+  in Personal Vault.
+
+Wrapped paragraph mentioning
+Personal Vault on the second line.
+
+Private
+=======
+
+- Secret setext H1 detail.
+
+Subheading under private
+------------------------
+
+- Still secret under setext H1.
+
+Cloud tips
+==========
+
+- Safe tip in `Projects`.
+
+Personal Vault routing
+----------------------
+
+- Hidden setext H2 detail.
+
+# Back to public
+
+- Final safe line.
+"""
+        filtered = reminders_ctl.filter_notes_for_cloud(notes, ("Personal Vault",))
+        self.assertIn("Safe item in `Inbox`.", filtered)
+        self.assertIn("Safe tip in `Projects`.", filtered)
+        self.assertIn("Final safe line.", filtered)
+        self.assertNotIn("clinic follow-ups", filtered)
+        self.assertNotIn("Nested clinic child detail", filtered)
+        self.assertNotIn("Keep tax receipts", filtered)
+        self.assertNotIn("Wrapped paragraph mentioning", filtered)
+        self.assertNotIn("Secret setext H1 detail", filtered)
+        self.assertNotIn("Still secret under setext H1", filtered)
+        self.assertNotIn("Hidden setext H2 detail", filtered)
+
+        # Unclosed code fence fails closed and returns no notes.
+        unclosed = """# Routing
+
+```
+unclosed fence
+# Private
+- Secret detail after unclosed fence.
+"""
+        self.assertEqual(
+            reminders_ctl.filter_notes_for_cloud(unclosed, ("Personal Vault",)), ""
+        )
+
+        # Closed code fence still allows subsequent # Private headings to be stripped.
+        closed = """```
+# Example heading inside fence
+```
+
+# Private
+- Secret after closed fence.
+
+# Public
+- Kept after closed fence.
+"""
+        closed_filtered = reminders_ctl.filter_notes_for_cloud(
+            closed, ("Personal Vault",)
+        )
+        self.assertIn("Kept after closed fence.", closed_filtered)
+        self.assertNotIn("Secret after closed fence.", closed_filtered)
+
+    def test_error_messages_redact_hidden_unicode_titles(self) -> None:
+        self.backend.items.extend(
+            [
+                {
+                    "uid": "CAFE0011-0000-4000-8000-000000000001",
+                    "list": "Inbox",
+                    "title": "Shared item \U000e0041 payload",
+                    "notes": "",
+                    "url": "",
+                    "completed": False,
+                    "completionDate": "",
+                    "due": "",
+                    "allDay": False,
+                    "priority": 0,
+                    "recurrence": "",
+                },
+                {
+                    "uid": "CAFE0022-0000-4000-8000-000000000002",
+                    "list": "Inbox",
+                    "title": "Second \u202e bidi item",
+                    "notes": "",
+                    "url": "",
+                    "completed": False,
+                    "completionDate": "",
+                    "due": "",
+                    "allDay": False,
+                    "priority": 0,
+                    "recurrence": "",
+                },
+            ]
+        )
+        svc = self.make_service()
+
+        with self.assertRaises(reminders_ctl.ValidationError) as amb_ctx:
+            svc.get_by_ids(["cafe00"])
+        amb_msg = str(amb_ctx.exception)
+        self.assertIn("BLOCKED hidden Unicode", amb_msg)
+        self.assertNotIn("\U000e0041", amb_msg)
+        self.assertNotIn("\u202e", amb_msg)
+
+        with self.assertRaises(reminders_ctl.ValidationError) as rec_ctx:
+            svc.update_items(["cafe0011"], {"recur": "weekly"})
+        rec_msg = str(rec_ctx.exception)
+        self.assertIn("BLOCKED hidden Unicode", rec_msg)
+        self.assertNotIn("\U000e0041", rec_msg)
+
+    def test_helper_timeout_converts_to_backend_error_and_mcp_error_result(
+        self,
+    ) -> None:
+        fake_bin = Path(self.tmp.name) / "remctl"
+        fake_bin.write_bytes(b"#!/bin/sh\nexit 0\n")
+        with (
+            mock.patch.object(
+                reminders_ctl, "ensure_compiled_binary", return_value=fake_bin
+            ),
+            mock.patch.object(
+                reminders_ctl.subprocess,
+                "run",
+                side_effect=subprocess.TimeoutExpired(cmd=[str(fake_bin)], timeout=60),
+            ),
+        ):
+            with self.assertRaises(reminders_ctl.BackendError) as ctx:
+                reminders_ctl.invoke_eventkit_backend({"action": "lists"})
+            self.assertIn("check current reminder state", str(ctx.exception).lower())
+
+        def _timeout_backend(_payload: dict) -> dict:
+            raise subprocess.TimeoutExpired(cmd=["remctl"], timeout=60)
+
+        mcp_reply = reminders_mcp.handle_rpc_message(
+            {
+                "jsonrpc": "2.0",
+                "id": 99,
+                "method": "tools/call",
+                "params": {"name": "reminders_lists", "arguments": {}},
+            },
+            policy_path=self.policy_path,
+            backend=_timeout_backend,
+        )
+        self.assertTrue(mcp_reply["result"]["isError"])
+        self.assertIn(
+            "check current reminder state",
+            mcp_reply["result"]["content"][0]["text"].lower(),
+        )
+
 
 if __name__ == "__main__":
     unittest.main()
