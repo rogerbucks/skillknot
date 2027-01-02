@@ -16,7 +16,7 @@ on the `v1-claude-archive` Git tag.
   MCP server driven by a local `~/.config/skillknot/apple-reminders.md` allowlist and routing
   overlay.
 - `handoff` — Sweeps decisions, findings, open questions, and next steps from chat to disk, syncs
-  docs for consistency, verifies, reports (with optional low-token Antigravity session stats),
+  docs for consistency, verifies, reports (with optional inline Antigravity visual session stats),
   checks close-out state, confirms before committing, pushing, or updating any linked GitHub
   Project, and finishes with an explicit `Handoff done` close-out status (`handoff` first, then
   compact second).
