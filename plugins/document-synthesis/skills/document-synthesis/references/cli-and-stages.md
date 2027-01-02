@@ -66,8 +66,10 @@ python3 "<skill_dir>/scripts/doc_synth.py" verify \
 ```
 
 - Checks every `(source_id, span_id)` citation in `themes` and `tensions` against `manifest.json`.
-- Any theme or claim with missing or non-existent spans is moved to `ungrounded_items` (`Ungrounded
-  claims (needs human check)`) rather than published as verified evidence.
+- Moves a theme or tension into `ungrounded` (`Ungrounded claims (needs human check)`) **only when
+  it has no valid citation**; an item with at least one valid span alongside bad ones stays
+  published, with bad spans dropped into `dropped_citations` and counted under
+  `stats.ungrounded_citations`. Always inspect both `ungrounded` and `ungrounded_citations`.
 
 ### `render` — emit low-trust source & proposal bundle
 
