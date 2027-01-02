@@ -9,6 +9,7 @@ from __future__ import annotations
 
 import argparse
 import datetime
+import html
 import json
 import re
 import stat
@@ -153,6 +154,7 @@ def parse_transcript_file(
     output_tokens = 0
     peak_context_tokens = 0
     final_context_tokens = 0
+    context_history: list[int] = []
 
     models: list[str] = []
     models_seen: set[str] = set()
@@ -232,6 +234,7 @@ def parse_transcript_file(
                 output_tokens += out_tok
                 peak_context_tokens = max(peak_context_tokens, ctx_tok)
                 final_context_tokens = ctx_tok
+                context_history.append(ctx_tok)
 
                 cur_model = sanitize_token(obj.get("model"), MODEL_DISALLOWED_RE)
                 if cur_model is not None:
@@ -290,6 +293,10 @@ def parse_transcript_file(
                     collect_subagents
                     and expecting_subagent_result
                     and isinstance(content, str)
+                    and (
+                        "Created the following subagent:" in content
+                        or '"conversationId"' in content
+                    )
                     and len(subagent_ids) < MAX_SUBAGENTS
                 ):
                     for uid in UUID_RE.findall(content):
@@ -322,6 +329,7 @@ def parse_transcript_file(
         "output_tokens": output_tokens,
         "peak_context_tokens": peak_context_tokens,
         "final_context_tokens": final_context_tokens,
+        "context_samples": [val for _, val in _downsample_history(context_history, 24)],
         "cache_hit_pct": cache_hit_pct,
         "models": models,
         "model_switches": model_switches,
@@ -402,6 +410,13 @@ def build_recommendations(stats: dict[str, object]) -> list[str]:
     return recs[:4]
 
 
+def _path_exists_safe(path: Path) -> bool:
+    try:
+        return path.is_symlink() or path.exists()
+    except OSError:
+        return False
+
+
 def resolve_inputs(
     transcript_arg: str | None,
     conversation_id: str | None,
@@ -409,11 +424,18 @@ def resolve_inputs(
 ) -> tuple[Path, Path | None, str | None]:
     if conversation_id is not None:
         conv_id = validate_conversation_id(conversation_id)
-        brain_dir = (
-            validate_no_traversal(brain_dir_arg, "brain directory")
-            if brain_dir_arg is not None
-            else (Path.home() / ".gemini" / "antigravity" / "brain")
-        )
+        if brain_dir_arg is not None:
+            brain_dir = validate_no_traversal(brain_dir_arg, "brain directory")
+        else:
+            home = Path.home()
+            primary_brain = home / ".gemini" / "antigravity" / "brain"
+            cli_brain = home / ".gemini" / "antigravity-cli" / "brain"
+            if _path_exists_safe(primary_brain / conv_id) or not _path_exists_safe(
+                cli_brain / conv_id
+            ):
+                brain_dir = primary_brain
+            else:
+                brain_dir = cli_brain
         transcript_path = ensure_no_symlink_chain(
             brain_dir, (conv_id, ".system_generated", "logs", "transcript.jsonl")
         )
@@ -451,6 +473,7 @@ def resolve_inputs(
 
 def rollup_subagents(brain_dir: Path | None, subagent_ids: list[str]) -> dict[str, int]:
     resolved = 0
+    unreadable = 0
     turns = 0
     fresh_in = 0
     cache_read = 0
@@ -463,15 +486,15 @@ def rollup_subagents(brain_dir: Path | None, subagent_ids: list[str]) -> dict[st
                 sub_path = ensure_no_symlink_chain(
                     brain_dir, (uid, ".system_generated", "logs", "transcript.jsonl")
                 )
-            except ValueError:
-                continue
-            if not sub_path.exists():
-                continue
-            try:
+                if not sub_path.exists():
+                    continue
                 sub_metrics, _ = parse_transcript_file(
                     sub_path, parent_conv_id=uid, collect_subagents=False
                 )
-            except (ValueError, FileNotFoundError, OSError):
+            except FileNotFoundError:
+                continue
+            except (PermissionError, OSError, ValueError):
+                unreadable += 1
                 continue
             resolved += 1
             turns += int(sub_metrics["turns"])
@@ -482,6 +505,7 @@ def rollup_subagents(brain_dir: Path | None, subagent_ids: list[str]) -> dict[st
     return {
         "invoked_ids_found": len(subagent_ids),
         "resolved_count": resolved,
+        "unreadable_count": unreadable,
         "turns": turns,
         "fresh_input_tokens": fresh_in,
         "cache_read_tokens": cache_read,
@@ -560,10 +584,12 @@ def format_compact_text(stats: dict[str, object]) -> str:
     invoked = int(key_tools["invoke_subagent"])
     found = int(sub["invoked_ids_found"])
     resolved = int(sub["resolved_count"])
-    if invoked > 0 or found > 0 or resolved > 0:
+    unreadable = int(sub.get("unreadable_count", 0))
+    if invoked > 0 or found > 0 or resolved > 0 or unreadable > 0:
         call_label = "call" if invoked == 1 else "calls"
+        unreadable_note = f", {unreadable} unreadable" if unreadable > 0 else ""
         lines.append(
-            f"Subagents ({resolved}/{found} logs, {invoked} {call_label}): {sub['turns']} turns "
+            f"Subagents ({resolved}/{found} logs{unreadable_note}, {invoked} {call_label}): {sub['turns']} turns "
             f"| in {fmt_tokens(int(sub['fresh_input_tokens']))} + cache {fmt_tokens(int(sub['cache_read_tokens']))} "
             f"| out {fmt_tokens(int(sub['output_tokens']))}"
         )
@@ -576,8 +602,187 @@ def format_compact_text(stats: dict[str, object]) -> str:
     elif turns == 0 or total_in == 0:
         lines.append("- Insufficient transcript token data to evaluate session health.")
     else:
-        lines.append("- None — good batching, KV cache reuse, and context discipline.")
+        lines.append("- No issues flagged.")
     return "\n".join(lines)
+
+
+def _downsample_history(history: list[int], limit: int = 24) -> list[tuple[int, int]]:
+    n = len(history)
+    if n <= limit:
+        return list(enumerate(history))
+    max_idx = max(range(n), key=lambda idx: history[idx])
+    indices = {round(k * (n - 1) / (limit - 1)) for k in range(limit)}
+    indices.update((0, max_idx, n - 1))
+    if len(indices) > limit:
+        protected = {0, max_idx, n - 1}
+        removable = [idx for idx in sorted(indices) if idx not in protected]
+        for idx in removable[: len(indices) - limit]:
+            indices.discard(idx)
+    return [(idx, history[idx]) for idx in sorted(indices)]
+
+
+def render_html_widget(report: dict[str, object]) -> str:
+    esc = lambda val: html.escape(str(val), quote=True)
+    turns = int(report["turns"])
+    duration = esc(fmt_duration(int(report["wall_seconds"])))
+    peak = int(report["peak_context_tokens"])
+    peak_fmt = esc(fmt_tokens(peak))
+    peak_var = (
+        "--error"
+        if peak >= 150_000
+        else ("--warning" if peak >= 75_000 else "--success")
+    )
+    peak_pct = min(100.0, round(100.0 * peak / 150_000, 1))
+
+    hit = float(report["cache_hit_pct"])
+    cache_busts = int(report["cache_busts"])
+    hit_var = (
+        "--success"
+        if (hit >= 80 and cache_busts == 0)
+        else ("--error" if (turns >= 3 and hit < 50) else "--warning")
+    )
+    hit_pct = min(100.0, max(0.0, hit))
+    raw_models = report["models"]
+    models_str = (
+        ", ".join(str(m) for m in raw_models)
+        if isinstance(raw_models, list) and raw_models
+        else "none"
+    )
+    models_esc = esc(models_str)
+
+    in_fmt = esc(fmt_tokens(int(report["fresh_input_tokens"])))
+    cache_fmt = esc(fmt_tokens(int(report["cache_read_tokens"])))
+    out_fmt = esc(fmt_tokens(int(report["output_tokens"])))
+    key_tools = report["key_tools"]
+    assert isinstance(key_tools, dict)
+    sub = report["subagents"]
+    assert isinstance(sub, dict)
+    found = int(sub["invoked_ids_found"])
+    resolved = int(sub["resolved_count"])
+    unreadable = int(sub.get("unreadable_count", 0))
+    invoked_calls = int(key_tools["invoke_subagent"])
+    if found > 0 or invoked_calls > 0:
+        sub_in_fmt = fmt_tokens(int(sub["fresh_input_tokens"]))
+        skip_note = f", {unreadable} sandbox-skipped" if unreadable > 0 else ""
+        tok_sub = esc(f"+{resolved}/{found} subagent logs ({sub_in_fmt} in{skip_note})")
+    else:
+        tok_sub = esc(f"{int(report['user_turns'])} user turns")
+
+    avg = float(report["avg_tools_per_turn"])
+    total_calls = int(report["tool_calls_total"])
+    tool_turns = int(report["tool_turns"])
+    avg_var = "--success" if avg >= 1.5 else "--warning"
+    avg_pct = min(100.0, round(100.0 * avg / 3.0, 1))
+    failed = int(report["failed_steps"])
+    truncated = int(report["truncated_steps"])
+
+    raw_hist = report.get("context_samples")
+    history = (
+        [
+            max(0, int(v))
+            for v in raw_hist
+            if isinstance(v, int) and not isinstance(v, bool)
+        ]
+        if isinstance(raw_hist, list)
+        else []
+    )
+    y_max = max(160_000, peak)
+
+    def map_y(val: int) -> float:
+        return round(58.0 - 50.0 * (min(val, y_max) / y_max), 1)
+
+    y_150 = map_y(150_000)
+    y_75 = map_y(75_000)
+    if not history:
+        series_svg = ""
+    elif len(history) == 1:
+        y0 = map_y(history[0])
+        series_svg = f'<polyline fill="none" stroke="var(--chart-1)" stroke-width="2" points="0,{y0} 360,{y0}" /><circle cx="360" cy="{y0}" r="3.5" fill="var({peak_var})" />'
+    else:
+        sampled = _downsample_history(history, 24)
+        total_len = len(sampled)
+        coords = [
+            (round(360.0 * idx / (total_len - 1), 1), map_y(val))
+            for idx, (_, val) in enumerate(sampled)
+        ]
+        pts = " ".join(f"{x},{y}" for x, y in coords)
+        last_x, last_y = coords[-1]
+        series_svg = f'<polyline fill="none" stroke="var(--chart-1)" stroke-width="2" points="{pts}" /><circle cx="{last_x}" cy="{last_y}" r="3.5" fill="var({peak_var})" />'
+
+    raw_recs = report["recommendations"]
+    total_in = int(report["fresh_input_tokens"]) + int(report["cache_read_tokens"])
+    if isinstance(raw_recs, list) and raw_recs:
+        items = [str(r) for r in raw_recs]
+    elif turns == 0 or total_in == 0:
+        items = ["Insufficient transcript token data to evaluate session health."]
+    else:
+        items = ["No issues flagged."]
+    rec_items = "".join(f"<li>{esc(item)}</li>" for item in items)
+
+    return "\n".join(
+        [
+            "<!DOCTYPE html>",
+            '<html lang="en">',
+            "<head>",
+            '  <meta charset="utf-8" />',
+            "  <style>",
+            "    body{margin:0;padding:0;background:transparent;color:var(--foreground);font-size:12px;line-height:1.4;-webkit-font-smoothing:antialiased}",
+            "    .wrap{padding:8px 0;min-width:0;display:grid;gap:10px}",
+            "    .sec{padding-bottom:10px;border-bottom:1px solid var(--card-border)}",
+            "    .cards{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}",
+            "    @media(min-width:520px){.cards{grid-template-columns:repeat(4,minmax(0,1fr))}}",
+            "    .card{min-width:0;display:grid;gap:3px;align-content:start}",
+            "    .muted{color:var(--muted-foreground)}.val{font-family:ui-monospace,SFMono-Regular,Menlo,monospace;font-weight:600;font-variant-numeric:tabular-nums}",
+            "    .dot{display:inline-block;width:8px;height:8px;border-radius:9999px;margin-right:6px}.lbl{display:flex;align-items:center}",
+            "    .bar{height:6px;width:100%;border-radius:4px;background:var(--card);overflow:hidden}.bar>div{height:100%}",
+            "    .trunc{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.hdr{display:flex;justify-content:space-between;align-items:center;margin-bottom:4px}",
+            "    svg{width:100%;height:64px;display:block;overflow:visible}ul{margin:4px 0 0;padding-left:16px;display:grid;gap:3px}",
+            "  </style>",
+            "</head>",
+            "<body>",
+            '  <div class="wrap">',
+            '    <div class="sec cards">',
+            '      <div class="card">',
+            f'        <div class="lbl muted"><span class="dot" style="background:var({peak_var})"></span>Peak Context</div>',
+            f'        <div class="val">{peak_fmt} / 150K</div>',
+            f'        <div class="bar"><div style="width:{peak_pct}%;background:var({peak_var})"></div></div>',
+            f'        <div class="muted">{turns} turns · {duration}</div>',
+            "      </div>",
+            '      <div class="card">',
+            '        <div class="muted">KV Cache Hit</div>',
+            f'        <div class="val">{esc(hit)}% ({cache_busts} drops)</div>',
+            f'        <div class="bar"><div style="width:{hit_pct}%;background:var({hit_var})"></div></div>',
+            f'        <div class="muted trunc" title="{models_esc}">models: {models_esc}</div>',
+            "      </div>",
+            '      <div class="card">',
+            '        <div class="muted">Tokens (In / Out)</div>',
+            f'        <div class="val">{in_fmt} + {cache_fmt} cache / {out_fmt}</div>',
+            f'        <div class="muted">{tok_sub}</div>',
+            "      </div>",
+            '      <div class="card">',
+            '        <div class="muted">Batching &amp; Health</div>',
+            f'        <div class="val">{avg:.1f} tools/turn ({total_calls}/{tool_turns})</div>',
+            f'        <div class="bar"><div style="width:{avg_pct}%;background:var({avg_var})"></div></div>',
+            f'        <div class="muted">{failed} failed · {truncated} truncated</div>',
+            "      </div>",
+            "    </div>",
+            '    <div class="sec">',
+            '      <div class="hdr"><span style="font-weight:600">Context trajectory</span><span class="muted">75K nudge · 150K ceiling</span></div>',
+            '      <svg viewBox="0 0 360 64" role="img" aria-label="Context tokens across turns">',
+            f'        <line x1="0" y1="{y_150}" x2="360" y2="{y_150}" stroke="var(--error)" stroke-width="1" stroke-dasharray="3 3" opacity="0.65" /><text x="358" y="{max(10.0, round(y_150 - 2.0, 1))}" text-anchor="end" font-size="12" fill="var(--muted-foreground)">150K</text>',
+            f'        <line x1="0" y1="{y_75}" x2="360" y2="{y_75}" stroke="var(--warning)" stroke-width="1" stroke-dasharray="3 3" opacity="0.65" /><text x="358" y="{max(10.0, round(y_75 - 2.0, 1))}" text-anchor="end" font-size="12" fill="var(--muted-foreground)">75K</text>',
+            f"        {series_svg}",
+            "      </svg>",
+            "    </div>",
+            "    <div>",
+            '      <div class="muted" style="font-weight:600">Optimisations</div>',
+            f"      <ul>{rec_items}</ul>",
+            "    </div>",
+            "  </div>",
+            "</body>",
+            "</html>",
+        ]
+    )
 
 
 def build_parser() -> argparse.ArgumentParser:
@@ -598,10 +803,16 @@ def build_parser() -> argparse.ArgumentParser:
         default=None,
         help="Optional Antigravity brain directory override.",
     )
-    parser.add_argument(
+    fmt = parser.add_mutually_exclusive_group()
+    fmt.add_argument(
         "--json",
         action="store_true",
         help="Emit compact JSON only.",
+    )
+    fmt.add_argument(
+        "--html",
+        action="store_true",
+        help="Emit a self-contained Antigravity Generative UI HTML widget.",
     )
     parser.add_argument(
         "--quiet",
@@ -620,6 +831,9 @@ def main(argv: list[str] | None = None) -> int:
         )
         if args.json:
             print(json.dumps(stats, separators=(",", ":"), ensure_ascii=False))
+            return 0
+        if args.html:
+            print(render_html_widget(stats))
             return 0
         print(format_compact_text(stats))
         if not args.quiet:
@@ -649,7 +863,7 @@ def main(argv: list[str] | None = None) -> int:
                 json.dumps({"status": "FAIL", "error": str(exc)}),
                 file=sys.stderr,
             )
-        elif not args.quiet:
+        elif not args.quiet and not args.html:
             print_script_report(
                 "FAIL",
                 1,

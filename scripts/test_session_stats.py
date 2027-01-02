@@ -12,6 +12,7 @@ import tempfile
 import unittest
 from contextlib import redirect_stderr, redirect_stdout
 from pathlib import Path
+from unittest import mock
 
 HELPER_DIR = (
     Path(__file__).resolve().parent.parent
@@ -136,10 +137,7 @@ class SessionStatsTests(unittest.TestCase):
         rc_q, out_q, _ = self._run_cli(["--transcript", str(transcript), "--quiet"])
         self.assertEqual(rc_q, 0)
         self.assertIn("Run stats: 2 turns (1m)", out_q)
-        self.assertIn(
-            "None — good batching, KV cache reuse, and context discipline.",
-            out_q,
-        )
+        self.assertIn("No issues flagged.", out_q)
         self.assertNotIn("=== SCRIPT REPORT ===", out_q)
 
         rc_d, out_d, _ = self._run_cli(["--transcript", str(transcript)])
@@ -324,12 +322,14 @@ class SessionStatsTests(unittest.TestCase):
         sub1_log = brain / sub1_id / ".system_generated" / "logs" / "transcript.jsonl"
         sub2_log = brain / sub2_id / ".system_generated" / "logs" / "transcript.jsonl"
 
+        ignored_uuid = "66666666-6666-6666-6666-666666666666"
         write_jsonl(
             parent_log,
             [
                 planner_step(
                     "2027-01-02T09:00:00Z",
                     tool_calls=[
+                        {"name": "read_file", "args": {"Path": "notes.md"}},
                         {"name": "invoke_subagent", "args": {}},
                         {"name": "invoke_subagent", "args": {}},
                     ],
@@ -337,7 +337,12 @@ class SessionStatsTests(unittest.TestCase):
                 {
                     "type": "GENERIC",
                     "created_at": "2027-01-02T09:00:01Z",
-                    "content": f"Started {sub1_id}, {sub2_id}, duplicate {sub1_id}, parent {parent_id}, missing {missing_id}",
+                    "content": f"File body mentions random UUID {ignored_uuid} without subagent marker.",
+                },
+                {
+                    "type": "GENERIC",
+                    "created_at": "2027-01-02T09:00:02Z",
+                    "content": f"Created the following subagent: {sub1_id}, {sub2_id}, duplicate {sub1_id}, parent {parent_id}, missing {missing_id}",
                 },
                 planner_step("2027-01-02T09:01:00Z"),
             ],
@@ -421,7 +426,9 @@ class SessionStatsTests(unittest.TestCase):
                 {
                     "type": "GENERIC",
                     "created_at": "2027-01-02T09:00:01Z",
-                    "content": f"Parallel workers {sub1_id} and {sub2_id}",
+                    "content": json.dumps(
+                        {"conversationId": sub1_id, "other": sub2_id}
+                    ),
                 },
             ],
         )
@@ -439,7 +446,7 @@ class SessionStatsTests(unittest.TestCase):
         self.assertIn(
             "Insufficient transcript token data to evaluate session health.", out_e
         )
-        self.assertNotIn("None — good batching", out_e)
+        self.assertNotIn("No issues flagged.", out_e)
 
         zero_tok_file = self.root / "zero_tok.jsonl"
         write_jsonl(
@@ -458,7 +465,7 @@ class SessionStatsTests(unittest.TestCase):
         self.assertIn(
             "Insufficient transcript token data to evaluate session health.", out_z
         )
-        self.assertNotIn("None — good batching", out_z)
+        self.assertNotIn("No issues flagged.", out_z)
 
     def test_security_symlinks_traversal_malformed_and_no_content_leak(self):
         brain = self.root / "brain"
@@ -571,6 +578,248 @@ class SessionStatsTests(unittest.TestCase):
             )
             self.assertEqual(rc_bad, 1)
             self.assertIn("Invalid conversation ID", err_bad)
+
+    def test_html_widget_0_1_and_multi_turn_downsampling_and_escaping(self):
+        # 0-turn transcript
+        empty_file = self.root / "empty_html.jsonl"
+        empty_file.write_text("", encoding="utf-8")
+        rc0, out0, err0 = self._run_cli(
+            ["--transcript", str(empty_file), "--html", "--quiet"]
+        )
+        self.assertEqual(rc0, 0)
+        self.assertEqual(err0, "")
+        self.assertIn("<!DOCTYPE html>", out0)
+        self.assertIn("<style>", out0)
+        self.assertNotIn("<script", out0.lower())
+        self.assertIn("@media(min-width:520px)", out0)
+        self.assertIn("var(--foreground)", out0)
+        self.assertNotIn(":root", out0)
+        self.assertNotIn("var(--vscode-", out0)
+        self.assertNotIn("var(--app-", out0)
+        self.assertNotIn("overflow-y-auto", out0)
+        self.assertNotIn("<polyline", out0)
+        self.assertNotIn("=== SCRIPT REPORT ===", out0)
+        self.assertIn(
+            "Insufficient transcript token data to evaluate session health.", out0
+        )
+
+        # 1-turn transcript -> flat line + No issues flagged
+        one_file = self.root / "one_html.jsonl"
+        write_jsonl(
+            one_file,
+            [
+                planner_step(
+                    "2027-01-02T09:00:00Z",
+                    input_tokens=5000,
+                    cache_read_tokens=15000,
+                    output_tokens=200,
+                )
+            ],
+        )
+        rc1, out1, _ = self._run_cli(["--transcript", str(one_file), "--html"])
+        self.assertEqual(rc1, 0)
+        self.assertIn('<polyline fill="none" stroke="var(--chart-1)"', out1)
+        self.assertIn('points="0,', out1)
+        self.assertIn("360,", out1)
+        self.assertIn("<circle ", out1)
+        self.assertIn("No issues flagged.", out1)
+        self.assertNotIn("=== SCRIPT REPORT ===", out1)
+
+        # 60-turn transcript -> --json keeps bounded context_samples (<=24), no context_history
+        many_file = self.root / "many_html.jsonl"
+        steps = []
+        for idx in range(60):
+            ctx_cache = 160_000 if idx == 29 else 20_000 + idx * 1000
+            hour = 9 + idx // 60
+            minute = idx % 60
+            steps.append(
+                planner_step(
+                    f"2027-01-02T{hour:02d}:{minute:02d}:00Z",
+                    input_tokens=5_000,
+                    cache_read_tokens=ctx_cache,
+                    tool_calls=[
+                        {"name": "read_file", "args": {}},
+                        {"name": "edit_file", "args": {}},
+                    ],
+                )
+            )
+        write_jsonl(many_file, steps)
+        rc_j, out_j, _ = self._run_cli(["--transcript", str(many_file), "--json"])
+        self.assertEqual(rc_j, 0)
+        data = json.loads(out_j)
+        self.assertNotIn("context_history", data)
+        self.assertLessEqual(len(data["context_samples"]), 24)
+        self.assertEqual(len(data["context_samples"]), 24)
+        self.assertIn(165_000, data["context_samples"])
+
+        rc_m, out_m, _ = self._run_cli(["--transcript", str(many_file), "--html"])
+        self.assertEqual(rc_m, 0)
+        self.assertNotIn("<script", out_m.lower())
+        self.assertIn("var(--error)", out_m)
+        self.assertIn("75K", out_m)
+        self.assertIn("150K", out_m)
+        pts_marker = 'points="'
+        start = out_m.index(pts_marker) + len(pts_marker)
+        end = out_m.index('"', start)
+        points = out_m[start:end].split(" ")
+        self.assertEqual(len(points), 24)
+        self.assertTrue(points[0].startswith("0.0,"))
+        self.assertTrue(points[-1].startswith("360.0,"))
+
+        # Strict HTML escaping on interpolated strings
+        crafted_report: dict[str, object] = {
+            "turns": 2,
+            "user_turns": 1,
+            "wall_seconds": 30,
+            "fresh_input_tokens": 1000,
+            "cache_read_tokens": 9000,
+            "output_tokens": 250,
+            "peak_context_tokens": 10000,
+            "context_samples": [10000, 10000],
+            "cache_hit_pct": 90.0,
+            "cache_busts": 0,
+            "models": ['<script>alert("xss")</script>'],
+            "tool_calls_total": 4,
+            "tool_turns": 2,
+            "avg_tools_per_turn": 2.0,
+            "key_tools": {"invoke_subagent": 0},
+            "failed_steps": 0,
+            "truncated_steps": 0,
+            "subagents": {
+                "invoked_ids_found": 0,
+                "resolved_count": 0,
+                "unreadable_count": 0,
+                "fresh_input_tokens": 0,
+            },
+            "recommendations": ['Check "<tag>" & details'],
+        }
+        escaped_html = session_stats.render_html_widget(crafted_report)
+        self.assertNotIn('<script>alert("xss")</script>', escaped_html)
+        self.assertIn(
+            "&lt;script&gt;alert(&quot;xss&quot;)&lt;/script&gt;", escaped_html
+        )
+        self.assertIn("Check &quot;&lt;tag&gt;&quot; &amp; details", escaped_html)
+
+        # Error under --html suppresses SCRIPT REPORT
+        rc_err, out_err, err_err = self._run_cli(
+            ["--transcript", str(self.root / "missing.jsonl"), "--html"]
+        )
+        self.assertEqual(rc_err, 1)
+        self.assertEqual(out_err, "")
+        self.assertIn("error:", err_err)
+
+    def test_subagent_permission_error_graceful_skip(self):
+        brain = self.root / "brain"
+        parent_id = "11111111-1111-1111-1111-111111111111"
+        sub1_id = "22222222-2222-2222-2222-222222222222"
+        sub2_id = "33333333-3333-3333-3333-333333333333"
+
+        parent_log = (
+            brain / parent_id / ".system_generated" / "logs" / "transcript.jsonl"
+        )
+        sub1_log = brain / sub1_id / ".system_generated" / "logs" / "transcript.jsonl"
+        sub2_log = brain / sub2_id / ".system_generated" / "logs" / "transcript.jsonl"
+
+        write_jsonl(
+            parent_log,
+            [
+                planner_step(
+                    "2027-01-02T09:00:00Z",
+                    tool_calls=[
+                        {"name": "invoke_subagent", "args": {}},
+                        {"name": "invoke_subagent", "args": {}},
+                    ],
+                ),
+                {
+                    "type": "GENERIC",
+                    "created_at": "2027-01-02T09:00:01Z",
+                    "content": f"Created the following subagent: {sub1_id} and {sub2_id}",
+                },
+            ],
+        )
+        write_jsonl(
+            sub1_log,
+            [
+                planner_step(
+                    "2027-01-02T09:00:05Z", input_tokens=400, cache_read_tokens=1600
+                )
+            ],
+        )
+        write_jsonl(
+            sub2_log,
+            [
+                planner_step(
+                    "2027-01-02T09:00:10Z", input_tokens=600, cache_read_tokens=2400
+                )
+            ],
+        )
+
+        orig_parse = session_stats.parse_transcript_file
+
+        def guarded_parse(path, parent_conv_id=None, collect_subagents=True):
+            if parent_conv_id == sub1_id:
+                raise PermissionError("Operation not permitted")
+            return orig_parse(
+                path,
+                parent_conv_id=parent_conv_id,
+                collect_subagents=collect_subagents,
+            )
+
+        with mock.patch.object(
+            session_stats, "parse_transcript_file", side_effect=guarded_parse
+        ):
+            rc, out, _ = self._run_cli(
+                ["--conversation-id", parent_id, "--brain-dir", str(brain), "--json"]
+            )
+            self.assertEqual(rc, 0)
+            data = json.loads(out)
+            self.assertEqual(data["subagents"]["resolved_count"], 1)
+            self.assertEqual(data["subagents"]["unreadable_count"], 1)
+
+            rc_q, out_q, _ = self._run_cli(
+                ["--conversation-id", parent_id, "--brain-dir", str(brain), "--quiet"]
+            )
+            self.assertEqual(rc_q, 0)
+            self.assertIn("1/2 logs, 1 unreadable, 2 calls", out_q)
+
+            rc_h, out_h, _ = self._run_cli(
+                ["--conversation-id", parent_id, "--brain-dir", str(brain), "--html"]
+            )
+            self.assertEqual(rc_h, 0)
+            self.assertIn("1 sandbox-skipped", out_h)
+
+    def test_cli_brain_dir_fallback(self):
+        fake_home = self.root / "fake_home"
+        conv_id = "77777777-7777-7777-7777-777777777777"
+        cli_log = (
+            fake_home
+            / ".gemini"
+            / "antigravity-cli"
+            / "brain"
+            / conv_id
+            / ".system_generated"
+            / "logs"
+            / "transcript.jsonl"
+        )
+        write_jsonl(
+            cli_log,
+            [
+                planner_step(
+                    "2027-01-02T09:00:00Z",
+                    input_tokens=2000,
+                    cache_read_tokens=8000,
+                    output_tokens=150,
+                )
+            ],
+        )
+
+        with mock.patch.object(Path, "home", return_value=fake_home):
+            rc, out, err = self._run_cli(["--conversation-id", conv_id, "--json"])
+        self.assertEqual(rc, 0)
+        self.assertEqual(err, "")
+        data = json.loads(out)
+        self.assertEqual(data["turns"], 1)
+        self.assertEqual(data["peak_context_tokens"], 10000)
 
 
 if __name__ == "__main__":

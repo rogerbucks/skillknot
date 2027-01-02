@@ -77,9 +77,13 @@ it unblocks); **files written/updated** (links); **omissions, open choices, and 
 dates); and **one recommended next step** (note any skipped or blocked step).
 
 In Antigravity sessions (when the session transcript log is available), run
-`python3 "${CLAUDE_SKILL_DIR}/scripts/session_stats.py" --conversation-id <conversation-id> --quiet`
+`python3 "${CLAUDE_SKILL_DIR}/scripts/session_stats.py" --conversation-id <conversation-id> --html`
 ([references/antigravity.md](references/antigravity.md) — never read raw `transcript.jsonl` into
-chat context) and include its compact **Session stats & optimisations** block in the report.
+chat context), save the emitted HTML to `handoff-stats.html` in the conversation's artifact
+directory as a user-facing artifact (`UserFacing: true`, `RequestFeedback: false`), and embed it
+inline under **Session stats & optimisations** via
+`<agent-embed src="file:///<artifact-dir>/handoff-stats.html"></agent-embed>` (falling back to
+`--quiet` text mode only in headless CLI sessions without `<agent-embed>`).
 
 ## 9. Close-out check & confirmation
 
@@ -106,10 +110,11 @@ final response with an explicit **`Handoff done`** status line noting whether an
 actions remain for the user to check:
 
 - Clean close-out: `Handoff done — no outstanding actions.`
-- Items needing user review or action (open questions or decisions waiting on the user, skipped or
-  blocked steps, out-of-scope edits left untouched, pending PR checks or reviews, or manual tracker
-  updates): `Handoff done — outstanding actions:` followed by a concise bullet list of what the
-  user needs to check.
+- Items needing user review or action (uncommitted edits, stashes, or unpushed commits—for
+  example when the user declines **Save**—open questions or decisions waiting on the user, skipped
+  or blocked steps, out-of-scope edits left untouched, pending PR checks or reviews, or manual
+  tracker updates): `Handoff done — outstanding actions:` followed by a concise bullet list of what
+  the user needs to check.
 
 Never output `Handoff done` prematurely while waiting on the 4-choice Step 9 confirmation prompt, or
 when **Save** halts on a blocker before completing (report `Handoff blocked — <exact blocker>`
