@@ -33,8 +33,8 @@ python3 "${CLAUDE_SKILL_DIR}/scripts/preflight.py" <paths> --public-repo --recei
   matters; `general` otherwise (including emailed legal/gov notices). Ask the user when unsure — a
   clean pattern scan alone never clears private prose.
 - **Non-zero exit stops review:** Extract PDFs/Office locally; use `--exclude-unscanned` only for
-  folder images (never send excluded files); on `BLOCKED_CONFIG`, fix permissions or re-run
-  outside the sandbox.
+  folder images (never send excluded files); on `BLOCKED_CONFIG`, stop and show the user the
+  error; they decide whether to fix access or allow a run outside the sandbox.
 
 Route by tier:
 

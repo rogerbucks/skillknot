@@ -50,7 +50,7 @@ TIER_NEXT_NOTES = {
     "NEEDS_SENSITIVITY": "No pattern found, which proves nothing. State --sensitivity private (health/family/ID/finance/legal) or --sensitivity general.",
     "NEEDS_PROVIDER": "Ask owner if this provider may see the data; re-run with --provider NAME --owner-approved (or add `approved-providers: NAME` in ~/.config/skillknot/adversarial-review.md).",
     "BLOCKED_PUBLIC_LEAK": "Remove or redact the flagged leak categories before sending to a public repository or open provider.",
-    "BLOCKED_CONFIG": "Provide a readable blocked-terms file, or re-run preflight.py outside the command sandbox so it can read ~/.config/skillknot/ and write ~/.local/state/skillknot/receipts.",
+    "BLOCKED_CONFIG": "Stop and inspect the `error` field first (e.g., a bad --terms-file path or empty list with --require-terms); report the error to the user and ask whether to fix access or allow a run outside the command sandbox.",
     "tier1_local": "Route strictly to the local loopback inference runner (omlx_review.py) and never send raw text to cloud.",
     "tier1_redactable": "Review locally via omlx_review.py or run redact.py first to promote a scrubbed copy to tier2_trusted.",
     "tier3_public": "No known leak pattern found; run the isolated reviewer thread.",
