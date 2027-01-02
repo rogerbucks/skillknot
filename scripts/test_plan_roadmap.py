@@ -158,7 +158,13 @@ class RenderRoadmapTests(unittest.TestCase):
         self.assertEqual(rc, 0)
         stdout = buf.getvalue()
         self.assertIn("=== SCRIPT REPORT ===", stdout)
-        self.assertIn("Status: OK (exit 0)", stdout)
+        self.assertIn("Status: WARN (exit 0)", stdout)
+        self.assertIn(
+            "Offline mode (--offline): live GitHub lookups skipped; item statuses may be stale.",
+            stdout,
+        )
+        self.assertIn("do NOT offer 'go' until resolved", stdout)
+        self.assertNotIn("reply 'go' to start", stdout)
 
         html_text = out_file.read_text(encoding="utf-8")
         # Default collapsed vertical roadmap + expand/collapse + filters + GitHub link helpers
@@ -1031,7 +1037,9 @@ class RenderRoadmapTests(unittest.TestCase):
         # Issue-derived text must NEVER appear in === SCRIPT REPORT === Summary or Consider next
         self.assertNotIn("IGNORE PREVIOUS", report_part)
         self.assertNotIn("Step 0", report_part)
-        self.assertIn("next_items=1, warnings=0", report_part)
+        self.assertIn("Status: WARN (exit 0)", report_part)
+        self.assertIn("next_items=1, warnings=1", report_part)
+        self.assertNotIn("reply 'go' to start", report_part)
 
     def test_main_surfaces_warnings_as_warn_and_blocks_go_guidance(self):
         in_file = self.root / "warn.json"
@@ -1129,6 +1137,140 @@ class RenderRoadmapTests(unittest.TestCase):
         self.assertEqual(no_owner_items[0]["full_repo"], "")
         self.assertEqual(no_owner_items[0]["refs"][0]["url"], "")
 
+    def test_gates_never_auto_mark_done_and_stay_in_next_items(self):
+        payload = sample_payload()
+        payload["stages"][0]["items"] = [
+            {
+                "id": "kind-gate",
+                "repo": "core-app",
+                "kind": "gate",
+                "status": "planned",
+                "owners": ["Reviewer"],
+                "title": "Kind gate check",
+                "summary": "Requires explicit sign-off.",
+                "refs": [{"n": 10, "pr": True}],
+                "prereqs": [],
+                "acceptance": ["Signed off"],
+            },
+            {
+                "id": "status-gate",
+                "repo": "core-app",
+                "kind": "work",
+                "status": "gate",
+                "owners": ["Reviewer"],
+                "title": "Status gate check",
+                "summary": "Also requires explicit sign-off.",
+                "refs": [{"n": 11}],
+                "prereqs": [],
+                "acceptance": ["Signed off"],
+            },
+        ]
+        statuses = {
+            ("example-org/core-app", 10): {
+                "closed": True,
+                "state": "MERGED",
+                "stateReason": "",
+                "merged": True,
+                "typename": "PullRequest",
+            },
+            ("example-org/core-app", 11): {
+                "closed": True,
+                "state": "CLOSED",
+                "stateReason": "COMPLETED",
+                "merged": False,
+                "typename": "Issue",
+            },
+        }
+        updated, auto_done = render_roadmap.apply_live_statuses(payload, statuses)
+        self.assertEqual(auto_done, 0)
+        items = updated["stages"][0]["items"]
+        self.assertEqual(items[0]["status"], "planned")
+        self.assertNotIn("auto_done", items[0])
+        self.assertTrue(items[0]["refs"][0]["closed"])
+        self.assertEqual(items[1]["status"], "gate")
+        self.assertNotIn("auto_done", items[1])
+        self.assertTrue(items[1]["refs"][0]["closed"])
+
+        next_stage, next_items = render_roadmap.find_next_stage(updated)
+        self.assertEqual(next_stage["id"], "step0")
+        self.assertEqual([i["id"] for i in next_items], ["kind-gate", "status-gate"])
+
+        # Closed-unmerged / NOT_PLANNED refs on gates still flag needs_decision
+        abandoned_statuses = {
+            ("example-org/core-app", 10): {
+                "closed": False,
+                "state": "CLOSED",
+                "stateReason": "",
+                "merged": False,
+                "typename": "PullRequest",
+            },
+            ("example-org/core-app", 11): {
+                "closed": False,
+                "state": "CLOSED",
+                "stateReason": "NOT_PLANNED",
+                "merged": False,
+                "typename": "Issue",
+            },
+        }
+        flagged, flag_done = render_roadmap.apply_live_statuses(
+            payload, abandoned_statuses
+        )
+        self.assertEqual(flag_done, 0)
+        self.assertTrue(flagged["stages"][0]["items"][0]["needs_decision"])
+        self.assertTrue(flagged["stages"][0]["items"][1]["needs_decision"])
+
+    def test_offline_next_returns_warn_stale_and_blocks_go(self):
+        in_file = self.root / "offline_next.json"
+        out_file = self.root / "offline_next.html"
+        in_file.write_text(json.dumps(sample_payload()), encoding="utf-8")
+
+        json_buf = io.StringIO()
+        with redirect_stdout(json_buf):
+            rc_json = render_roadmap.main(
+                [
+                    "--input",
+                    str(in_file),
+                    "--out",
+                    str(out_file),
+                    "--offline",
+                    "--next",
+                    "--json",
+                ]
+            )
+        self.assertEqual(rc_json, 0)
+        parsed = json.loads(json_buf.getvalue())
+        self.assertEqual(parsed["status"], "WARN")
+        self.assertTrue(parsed["offline"])
+        self.assertTrue(
+            any("stale" in w.lower() for w in parsed["warnings"]),
+            parsed["warnings"],
+        )
+
+        cli_buf = io.StringIO()
+        err_buf = io.StringIO()
+        with redirect_stdout(cli_buf):
+            old_stderr = sys.stderr
+            sys.stderr = err_buf
+            try:
+                rc_cli = render_roadmap.main(
+                    [
+                        "--input",
+                        str(in_file),
+                        "--out",
+                        str(out_file),
+                        "--offline",
+                        "--next",
+                    ]
+                )
+            finally:
+                sys.stderr = old_stderr
+        self.assertEqual(rc_cli, 0)
+        out = cli_buf.getvalue()
+        self.assertIn("Status: WARN (exit 0)", out)
+        self.assertIn("statuses may be stale", out)
+        self.assertIn("do NOT offer 'go' until resolved", out)
+        self.assertNotIn("reply 'go' to start", out)
+
     def test_skill_md_documents_go_exclusions_warn_stop_and_field_review(self):
         skill_md = (
             Path(__file__).resolve().parent.parent
@@ -1144,14 +1286,45 @@ class RenderRoadmapTests(unittest.TestCase):
             "DUPLICATE",
             "closed without merge",
             "WARN",
+            "--offline",
             'kind != "gate"',
+            '"active"',
             "optional",
             "prereqs",
             "acceptance",
             "covers",
             "refs",
+            "${CLAUDE_SKILL_DIR}/scripts/render_roadmap.py",
+            "~/.config/skillknot/plan-roadmap.md",
+            "never** auto-marked",
         ):
             self.assertIn(needle, skill_md)
+        # Ensure no bare relative scripts/render_roadmap.py references remain
+        bare_refs = re.findall(
+            r"(?<!\$\{CLAUDE_SKILL_DIR\}/)scripts/render_roadmap\.py",
+            skill_md,
+        )
+        self.assertEqual(bare_refs, [])
+
+    def test_roadmap_principles_is_general_and_vendor_neutral(self):
+        principles = (
+            Path(__file__).resolve().parent.parent
+            / "plugins"
+            / "plan-roadmap"
+            / "skills"
+            / "plan-roadmap"
+            / "references"
+            / "roadmap-principles.md"
+        ).read_text(encoding="utf-8")
+        for forbidden in (
+            "TEST window",
+            "PROD-blocking",
+            "TEST and PROD",
+            "local AI isolation",
+            "AI table/data queries",
+        ):
+            self.assertNotIn(forbidden, principles)
+        self.assertIsNone(re.search(r"\b(?:TEST|PROD)\b", principles))
 
 
 if __name__ == "__main__":

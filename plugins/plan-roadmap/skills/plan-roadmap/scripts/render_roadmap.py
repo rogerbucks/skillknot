@@ -2354,7 +2354,13 @@ def apply_live_statuses(
                                     if reason
                                     else "closed without completion"
                                 )
-            if item.get("status") != "done" and all_resolved and all_closed:
+            is_gate = item.get("kind") == "gate" or item.get("status") == "gate"
+            if (
+                not is_gate
+                and item.get("status") != "done"
+                and all_resolved
+                and all_closed
+            ):
                 item["status"] = "done"
                 item["auto_done"] = True
                 auto_done_count += 1
@@ -2717,7 +2723,11 @@ def run(args: argparse.Namespace, runner: Any = subprocess.run) -> dict[str, Any
 
     warnings: list[str] = []
     auto_done_count = 0
-    if not args.offline:
+    if args.offline:
+        warnings.append(
+            "Offline mode (--offline): live GitHub lookups skipped; item statuses may be stale."
+        )
+    else:
         statuses, warnings = fetch_live_ref_statuses(
             payload, default_owner=default_owner, runner=runner
         )
@@ -2752,6 +2762,7 @@ def run(args: argparse.Namespace, runner: Any = subprocess.run) -> dict[str, Any
 
     return {
         "status": "WARN" if warnings else "OK",
+        "offline": bool(args.offline),
         "generated_at": generated_at,
         "updated_label": updated_label,
         "out_path": str(out_path),

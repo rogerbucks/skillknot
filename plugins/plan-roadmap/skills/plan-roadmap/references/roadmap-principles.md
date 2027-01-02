@@ -11,15 +11,15 @@ that follows it.
 
 ## 2. Data trust, privacy & security gates first
 
-- Pull read-only privacy and security reviews forward into the **prior ship's TEST window** so
+- Pull read-only privacy and security reviews forward into the **preceding release cycle** so
   findings resolve before implementation begins.
-- Land privacy layers, lock/unlock boundaries, attribution, and local AI isolation **before**
-  external feeds, automations, or broad AI table/data queries.
+- Land privacy boundaries, access controls, provenance tracking, and data isolation **before**
+  external integrations, automations, or broad data queries.
 
 ## 3. Speed & quality floors early
 
-Front-load automated cross-platform checks, performance regression gates, and PROD-blocking faults
-ahead of new feature work so regressions are caught immediately rather than compounded.
+Front-load automated cross-platform checks, performance regression gates, and release-blocking
+faults ahead of new feature work so regressions are caught immediately rather than compounded.
 
 ## 4. Dependency-driven & parallel-safe lanes
 
@@ -30,7 +30,7 @@ ahead of new feature work so regressions are caught immediately rather than comp
 ## 5. User value & daily pace
 
 Deliver highest daily leverage early, keep unfinished work behind flags or clean defaults, and keep
-each ship small enough to reach TEST and PROD on schedule.
+each ship small enough to reach verification and release on schedule.
 
 ## 6. Surface ambiguities instead of guessing
 
@@ -44,8 +44,8 @@ Before writing or updating the canonical GitHub sequence issue, run an independe
 skill if available, otherwise an independent read-only critique pass). Explicitly check for:
 
 1. **Dependency inversions** — consumers scheduled ahead of the foundations they rely on.
-2. **Privacy or security boundary gaps** — external feeds, automations, or AI queries scheduled
-   before isolation, lock, or consent layers.
+2. **Privacy or security boundary gaps** — external integrations, automations, or data queries
+   scheduled before isolation, access, or consent layers.
 3. **Build-pipeline bottlenecks** — flaky tests, review gates, or missing speed/platform guards
    deferred behind heavy feature work.
 4. **Parallel-lane conflicts** — two concurrent items modifying the same module, schema, or
