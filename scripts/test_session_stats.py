@@ -1309,6 +1309,151 @@ class SessionStatsTests(unittest.TestCase):
         )
         self.assertEqual(recs_ratio, [])
 
+    def test_plan_execute_model_handoff_exempt_and_unexpected_switches_flagged(self):
+        # 1) exit_plan_mode plan->execute at >=50K + USER_INPUT execute->plan return at >=50K (cache_read_tokens=0)
+        handoff_log = self.root / "plan_exec_handoff.jsonl"
+        write_jsonl(
+            handoff_log,
+            [
+                {
+                    "type": "USER_INPUT",
+                    "created_at": "2027-01-02T09:00:00Z",
+                    "content": "Plan the implementation.",
+                },
+                planner_step(
+                    "2027-01-02T09:00:05Z",
+                    model="model-plan-v1",
+                    input_tokens=10_000,
+                    cache_read_tokens=45_000,
+                    tool_calls=[
+                        {"name": "read_file", "args": {"Path": "a.py"}},
+                        {"name": "exit_plan_mode", "args": {}},
+                    ],
+                ),
+                planner_step(
+                    "2027-01-02T09:00:20Z",
+                    model="model-exec-v1",
+                    input_tokens=56_000,
+                    cache_read_tokens=0,
+                    tool_calls=[
+                        {"name": "edit_file", "args": {"Path": "a.py"}},
+                        {"name": "run_command", "args": {"CommandLine": "pytest"}},
+                    ],
+                ),
+                {
+                    "type": "USER_INPUT",
+                    "created_at": "2027-01-02T09:01:00Z",
+                    "content": "Review the next step.",
+                },
+                planner_step(
+                    "2027-01-02T09:01:05Z",
+                    model="model-plan-v1",
+                    input_tokens=60_000,
+                    cache_read_tokens=0,
+                    tool_calls=[
+                        {"name": "read_file", "args": {"Path": "b.py"}},
+                        {"name": "read_file", "args": {"Path": "c.py"}},
+                    ],
+                ),
+            ],
+        )
+        rc_h, out_h, _ = self._run_cli(["--transcript", str(handoff_log), "--json"])
+        self.assertEqual(rc_h, 0)
+        data_h = json.loads(out_h)
+        self.assertEqual(data_h["high_ctx_model_switches"], 0)
+        self.assertEqual(data_h["cache_busts"], 0)
+        self.assertEqual(data_h["orchestrator_switches"], 2)
+        self.assertEqual(data_h["model_switches"], 2)
+        diag_h = "\n".join(data_h["agent_diagnostics"])
+        self.assertNotIn("Avoid switching models mid-thread", diag_h)
+        self.assertNotIn("KV cache drop", diag_h)
+
+        # 2) Switching to a third unexpected model after USER_INPUT at >=50K still flags high_ctx_model_switches
+        third_model_log = self.root / "third_model_switch.jsonl"
+        write_jsonl(
+            third_model_log,
+            [
+                {
+                    "type": "USER_INPUT",
+                    "created_at": "2027-01-02T09:00:00Z",
+                    "content": "Plan the implementation.",
+                },
+                planner_step(
+                    "2027-01-02T09:00:05Z",
+                    model="model-plan-v1",
+                    input_tokens=10_000,
+                    cache_read_tokens=45_000,
+                    tool_calls=[{"name": "exit_plan_mode", "args": {}}],
+                ),
+                planner_step(
+                    "2027-01-02T09:00:20Z",
+                    model="model-exec-v1",
+                    input_tokens=56_000,
+                    cache_read_tokens=0,
+                    tool_calls=[{"name": "edit_file", "args": {"Path": "a.py"}}],
+                ),
+                {
+                    "type": "USER_INPUT",
+                    "created_at": "2027-01-02T09:01:00Z",
+                    "content": "Continue.",
+                },
+                planner_step(
+                    "2027-01-02T09:01:05Z",
+                    model="model-third-v1",
+                    input_tokens=60_000,
+                    cache_read_tokens=0,
+                    tool_calls=[{"name": "read_file", "args": {"Path": "b.py"}}],
+                ),
+            ],
+        )
+        rc_t, out_t, _ = self._run_cli(["--transcript", str(third_model_log), "--json"])
+        self.assertEqual(rc_t, 0)
+        data_t = json.loads(out_t)
+        self.assertEqual(data_t["model_switches"], 2)
+        self.assertEqual(data_t["orchestrator_switches"], 1)
+        self.assertEqual(data_t["high_ctx_model_switches"], 1)
+        self.assertIn(
+            "Avoid switching models mid-thread past 50K context (1 switch(es) busted KV cache)",
+            "\n".join(data_t["agent_diagnostics"]),
+        )
+
+        # 3) Unplanned mid-thread model switch at >=50K without exit_plan_mode still flags and emits diagnostic
+        unplanned_log = self.root / "unplanned_switch.jsonl"
+        write_jsonl(
+            unplanned_log,
+            [
+                {
+                    "type": "USER_INPUT",
+                    "created_at": "2027-01-02T09:00:00Z",
+                    "content": "Start work.",
+                },
+                planner_step(
+                    "2027-01-02T09:00:05Z",
+                    model="model-plan-v1",
+                    input_tokens=10_000,
+                    cache_read_tokens=45_000,
+                    tool_calls=[{"name": "read_file", "args": {"Path": "a.py"}}],
+                ),
+                planner_step(
+                    "2027-01-02T09:00:20Z",
+                    model="model-exec-v1",
+                    input_tokens=56_000,
+                    cache_read_tokens=0,
+                    tool_calls=[{"name": "edit_file", "args": {"Path": "a.py"}}],
+                ),
+            ],
+        )
+        rc_u, out_u, _ = self._run_cli(["--transcript", str(unplanned_log), "--json"])
+        self.assertEqual(rc_u, 0)
+        data_u = json.loads(out_u)
+        self.assertEqual(data_u["model_switches"], 1)
+        self.assertEqual(data_u["orchestrator_switches"], 0)
+        self.assertEqual(data_u["high_ctx_model_switches"], 1)
+        self.assertIn(
+            "Avoid switching models mid-thread past 50K context (1 switch(es) busted KV cache)",
+            "\n".join(data_u["agent_diagnostics"]),
+        )
+
 
 if __name__ == "__main__":
     unittest.main()
