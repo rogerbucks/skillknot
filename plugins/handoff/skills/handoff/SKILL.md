@@ -73,6 +73,7 @@ failures you own; record failures owned by another session without hiding them.
 ## 8. Report honestly
 
 **Concise when done — focus on what's needed:**
+
 - Scale the report to what is **still open**. When work is already landed and verified, summarise
   completed work and links in **1–2 lines** and **omit empty sections** (never print `"None"`
   bullets for next tasks, omissions, waits, or optimisations).
