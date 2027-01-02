@@ -10,8 +10,10 @@ compatibility: Works with any agent that can read and write Markdown files. Diag
 **Formatting alone is the lowest-value pass.** Fix structure before prose, prose before Markdown,
 and Markdown before diagrams.
 
-Execution: when your host supports subagents, delegate multi-file consistency checks or large
-formatting sweeps to isolated worker subagents after reading the full source.
+Execution: for **Tier 2 (non-private) or public** files only, delegate multi-file consistency
+checks or large formatting sweeps to isolated worker subagents after reading the full source
+(never send Tier 1 private files to a cloud-backed subagent; use a local loopback endpoint
+instead).
 
 Read project rules first, then `~/.config/skillknot/polish-document.md` if present. **Read the
 whole file before proposing anything** — never polish from an excerpt.

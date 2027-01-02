@@ -56,8 +56,8 @@ state progress. Never release someone else's claim.
 ## 5. Clean up test files
 
 List throwaway test files created during verification before moving them to trash/archive (never
-delete outright unless asked). Check that nothing links to or depends on a file before removing
-it, and keep any file cited as evidence (if unsure, keep and report it).
+delete outright unless asked). Check that nothing links to or depends on a file before removing or
+moving it, and keep any file cited as evidence (if unsure, keep and report it).
 
 ## 6. Sync docs
 

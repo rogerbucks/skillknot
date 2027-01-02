@@ -10,8 +10,9 @@ compatibility: Needs web search. Works with any agent. Drawing the map needs a d
 Registered owners rarely show who has power. Trace the **ultimate controller**, their **sister
 assets**, and the **gap between stated purpose and where capital actually goes**.
 
-Execution: when your host supports subagents, delegate parallel filing lookups and corporate-tree
-searches to fast isolated research subagents so raw filings stay out of the main conversation.
+Execution: for **public or Tier 2 (non-private)** sources only, delegate parallel filing lookups
+and corporate-tree searches to fast isolated research subagents so raw filings stay out of the
+main conversation (never route Tier 1 private files to a cloud-backed subagent).
 
 Read project rules first, then `~/.config/skillknot/ownership-map.md` if present.
 
