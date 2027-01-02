@@ -11,12 +11,14 @@ stage (`--next`).
 from __future__ import annotations
 
 import argparse
+import base64
 import copy
 import html
 import json
 import re
 import subprocess
 import sys
+from datetime import datetime
 from pathlib import Path
 from typing import Any
 
@@ -35,6 +37,7 @@ HTML_TEMPLATE = """<!DOCTYPE html>
   <title>__PAGE_TITLE__</title>
   <script src="https://www.gstatic.com/antigravity/web/dev/tailwindcss.min.js"></script>
   <style>
+__FONT_CSS__
     * { box-sizing: border-box; }
     body {
       background: var(--background);
@@ -275,7 +278,10 @@ HTML_TEMPLATE = """<!DOCTYPE html>
       const header = ROADMAP.header || {};
       document.getElementById('header-title').textContent = header.title || 'Completion Roadmap';
       document.getElementById('header-subtitle').textContent = header.subtitle || '';
-      const badges = header.badges || [];
+      const badges = [...(header.badges || [])];
+      if (ROADMAP.updated_label) {
+        badges.push({ label: ROADMAP.updated_label, tone: 'muted' });
+      }
       document.getElementById('header-badges').innerHTML = badges.map(b => {
         const color = toneColor(b.tone);
         const dot = b.dot ? `<span class="badge-dot" style="background: ${color}"></span>` : '';
@@ -1070,20 +1076,83 @@ def find_next_stage(
     return None, []
 
 
-def render_html(payload: dict[str, Any]) -> str:
-    """Embed roadmap-v1 JSON into the standalone HTML template."""
-    header = payload.get("header") or {}
+def build_font_css(
+    font_sans_path: str | None = None, font_mono_path: str | None = None
+) -> str:
+    """Build inline @font-face CSS from optional local .woff2 font files."""
+    rules: list[str] = []
+    if font_sans_path:
+        path = Path(font_sans_path)
+        if not path.is_file():
+            raise FileNotFoundError(f"Sans font file not found: {path}")
+        b64 = base64.b64encode(path.read_bytes()).decode("ascii")
+        rules.append(
+            "@font-face {\n"
+            "  font-family: 'RoadmapSans';\n"
+            f"  src: url('data:font/woff2;base64,{b64}') format('woff2');\n"
+            "  font-weight: 100 900;\n"
+            "  font-style: normal;\n"
+            "  font-display: swap;\n"
+            "}\n"
+            "body { font-family: 'RoadmapSans', system-ui, -apple-system, sans-serif; }"
+        )
+    if font_mono_path:
+        path = Path(font_mono_path)
+        if not path.is_file():
+            raise FileNotFoundError(f"Mono font file not found: {path}")
+        b64 = base64.b64encode(path.read_bytes()).decode("ascii")
+        rules.append(
+            "@font-face {\n"
+            "  font-family: 'RoadmapMono';\n"
+            f"  src: url('data:font/woff2;base64,{b64}') format('woff2');\n"
+            "  font-weight: 100 900;\n"
+            "  font-style: normal;\n"
+            "  font-display: swap;\n"
+            "}\n"
+            ".font-mono, code, pre { font-family: 'RoadmapMono', ui-monospace, SFMono-Regular, Menlo, monospace; }"
+        )
+    return "\n".join(rules)
+
+
+def render_html(
+    payload: dict[str, Any],
+    *,
+    font_sans_path: str | None = None,
+    font_mono_path: str | None = None,
+) -> str:
+    """Embed roadmap-v1 JSON and optional inline WOFF2 fonts into HTML template."""
+    data = dict(payload)
+    if not data.get("generated_at") or not data.get("updated_label"):
+        generated_at, updated_label = current_timestamps()
+        data.setdefault("generated_at", generated_at)
+        data.setdefault("updated_label", updated_label)
+    header = data.get("header") or {}
     page_title = str(
         header.get("page_title") or header.get("title") or "Completion Roadmap"
     )
+    font_css = build_font_css(font_sans_path, font_mono_path)
     safe_json = (
-        json.dumps(payload, ensure_ascii=False)
+        json.dumps(data, ensure_ascii=False)
         .replace("</", "<\\/")
         .replace("<!--", "<\\!--")
     )
-    return HTML_TEMPLATE.replace("__PAGE_TITLE__", html.escape(page_title)).replace(
-        "__ROADMAP_JSON__", safe_json
+    return (
+        HTML_TEMPLATE.replace("__PAGE_TITLE__", html.escape(page_title))
+        .replace("__FONT_CSS__", font_css)
+        .replace("__ROADMAP_JSON__", safe_json)
     )
+
+
+def current_timestamps() -> tuple[str, str]:
+    """Return (ISO 8601 local timestamp, human-readable header stamp)."""
+    now_local = datetime.now().astimezone()
+    generated_at = now_local.isoformat(timespec="seconds")
+    tz_part = now_local.strftime("%Z").strip()
+    suffix = f" {tz_part}" if tz_part else ""
+    updated_label = (
+        f"Updated {now_local.day} {now_local.strftime('%b %Y, %H:%M')}{suffix}"
+    )
+    return generated_at, updated_label
 
 
 def format_next_block(
@@ -1142,6 +1211,14 @@ def build_parser() -> argparse.ArgumentParser:
         help="Print the first stage with remaining non-done workstreams/gates.",
     )
     parser.add_argument(
+        "--font-sans",
+        help="Optional local .woff2 font file to embed as inline @font-face for body text.",
+    )
+    parser.add_argument(
+        "--font-mono",
+        help="Optional local .woff2 font file to embed as inline @font-face for monospace text.",
+    )
+    parser.add_argument(
         "--json",
         action="store_true",
         help="Emit compact JSON output and suppress SCRIPT REPORT.",
@@ -1180,9 +1257,20 @@ def run(args: argparse.Namespace, runner: Any = subprocess.run) -> dict[str, Any
             payload, statuses, default_owner=default_owner
         )
 
+    generated_at, updated_label = current_timestamps()
+    payload["generated_at"] = generated_at
+    payload["updated_label"] = updated_label
+
     out_path = Path(args.out)
     out_path.parent.mkdir(parents=True, exist_ok=True)
-    out_path.write_text(render_html(payload), encoding="utf-8")
+    out_path.write_text(
+        render_html(
+            payload,
+            font_sans_path=getattr(args, "font_sans", None),
+            font_mono_path=getattr(args, "font_mono", None),
+        ),
+        encoding="utf-8",
+    )
 
     stages = payload.get("stages", [])
     items_total = sum(len(s.get("items", [])) for s in stages)
@@ -1196,6 +1284,8 @@ def run(args: argparse.Namespace, runner: Any = subprocess.run) -> dict[str, Any
 
     return {
         "status": "OK",
+        "generated_at": generated_at,
+        "updated_label": updated_label,
         "out_path": str(out_path),
         "stages_total": len(stages),
         "stages_remaining": stages_remaining,

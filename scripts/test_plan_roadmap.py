@@ -280,6 +280,65 @@ class RenderRoadmapTests(unittest.TestCase):
         self.assertGreaterEqual(len(result["warnings"]), 1)
         self.assertTrue(out_file.is_file())
 
+    def test_inline_woff2_fonts_embedded_when_provided(self):
+        in_file = self.root / "roadmap.json"
+        out_file = self.root / "fonts.html"
+        sans_font = self.root / "Sans.woff2"
+        mono_font = self.root / "Mono.woff2"
+        in_file.write_text(json.dumps(sample_payload()), encoding="utf-8")
+        sans_font.write_bytes(b"wOF2-SANS-DATA")
+        mono_font.write_bytes(b"wOF2-MONO-DATA")
+
+        rc = render_roadmap.main(
+            [
+                "--input",
+                str(in_file),
+                "--out",
+                str(out_file),
+                "--offline",
+                "--font-sans",
+                str(sans_font),
+                "--font-mono",
+                str(mono_font),
+                "--quiet",
+            ]
+        )
+        self.assertEqual(rc, 0)
+        html_text = out_file.read_text(encoding="utf-8")
+        self.assertIn("font-family: 'RoadmapSans'", html_text)
+        self.assertIn("font-family: 'RoadmapMono'", html_text)
+        self.assertIn("data:font/woff2;base64,", html_text)
+        self.assertIn("system-ui, -apple-system, sans-serif", html_text)
+        self.assertIn("ui-monospace, SFMono-Regular", html_text)
+        self.assertIn('"updated_label": "Updated ', html_text)
+        self.assertIn('"generated_at": "', html_text)
+
+    def test_json_output_includes_generated_at_iso8601(self):
+        in_file = self.root / "roadmap.json"
+        out_file = self.root / "out.html"
+        in_file.write_text(json.dumps(sample_payload()), encoding="utf-8")
+
+        buf = io.StringIO()
+        with redirect_stdout(buf):
+            rc = render_roadmap.main(
+                [
+                    "--input",
+                    str(in_file),
+                    "--out",
+                    str(out_file),
+                    "--offline",
+                    "--json",
+                ]
+            )
+        self.assertEqual(rc, 0)
+        parsed = json.loads(buf.getvalue())
+        self.assertIn("generated_at", parsed)
+        self.assertRegex(
+            parsed["generated_at"],
+            r"^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}[+-]\d{2}:\d{2}$",
+        )
+        self.assertTrue(parsed["updated_label"].startswith("Updated "))
+
 
 if __name__ == "__main__":
     unittest.main()

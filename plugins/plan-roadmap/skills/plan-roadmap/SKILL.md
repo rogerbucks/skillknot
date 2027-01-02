@@ -10,14 +10,23 @@ compatibility: Python 3.9+ and GitHub CLI (gh) authenticated for target reposito
 Keep roadmap ordering in one canonical GitHub issue (`roadmap-v1` JSON) and render a fresh,
 collapsed-by-default HTML viewer with live issue/PR states without spending tokens rebuilding UI.
 
+Always apply [references/roadmap-principles.md](references/roadmap-principles.md) alongside any
+project-specific roadmap or shipping docs whenever creating or re-sequencing a roadmap.
+
 ## Core rules
 
 1. **One canonical source:** Store the `roadmap-v1` JSON block in one public-safe GitHub issue
    (no credentials, personal names, or private paths). To resequence stages or move workstreams,
    update that issue first, then re-render.
-2. **Deterministic renderer:** Always run `scripts/render_roadmap.py` (Python stdlib + `gh` CLI)
+2. **Adversarial review before locking sequence:** Before committing any updated sequence to the
+   canonical GitHub issue, run an independent read-only adversarial review (using an installed
+   `adversarial-review` skill if available, otherwise an independent read-only critique pass)
+   against [references/roadmap-principles.md](references/roadmap-principles.md) to catch
+   dependency inversions, privacy/security boundary gaps, pipeline bottlenecks, parallel-lane
+   conflicts, and unflagged ambiguities.
+3. **Deterministic renderer:** Always run `scripts/render_roadmap.py` (Python stdlib + `gh` CLI)
    rather than hand-coding HTML or polling dozens of issues manually in chat.
-3. **Auto-done from live GitHub state:** When `--offline` is not set, the script queries linked
+4. **Auto-done from live GitHub state:** When `--offline` is not set, the script queries linked
    issues and PRs via `gh` and marks any workstream `done` once all of its `refs` are closed or
    merged.
 
@@ -32,19 +41,26 @@ When the user asks **"what's next in the roadmap"** (or asks to check/refresh th
    python3 scripts/render_roadmap.py --issue <owner/repo#N> --out <artifact.html> --next
    ```
 
+   Pass optional `--font-sans <path.woff2>` and `--font-mono <path.woff2>` to inline local WOFF2
+   fonts as `data:font/woff2;base64,...` rules without external font requests.
 2. Present the exact outstanding `next_stage` workstreams and gates returned by `--next` (repo,
    title, status, owners, GitHub URLs, and prerequisites) alongside a clickable link to the
    regenerated `<artifact.html>` file.
 3. End with a 1-line confirmation prompt so the user can simply reply **`go`** to start executing
    the listed items.
+4. **Spawn separate threads on `go`:** When the user replies **`go`**, launch each independent
+   next-step item in its **own separate conversation/thread** (with sibling git worktree isolation
+   and `handoff` close-out) rather than executing implementation work inside the roadmap thread.
 
 ## Procedure: create or resequence a roadmap
 
-1. **Create or update the canonical issue:** Keep a short plain-English guide above a single fenced
+1. **Draft & review sequence:** Apply [references/roadmap-principles.md](references/roadmap-principles.md)
+   and run the mandatory independent read-only adversarial review before updating GitHub.
+2. **Create or update the canonical issue:** Keep a short plain-English guide above a single fenced
    `json` block with `"schema": "roadmap-v1"`, `owner_repo`, `repos`, `header`, `milestones`,
    `stages` (each with `id`, `code`, `title`, `subtitle`, `tag`, `accent`, `covers`, and `items`),
    `parked`, and optional `not_agreed`.
-2. **Render the standalone HTML viewer:**
+3. **Render the standalone HTML viewer:**
 
    ```sh
    python3 scripts/render_roadmap.py --issue <owner/repo#N> --out roadmap.html
