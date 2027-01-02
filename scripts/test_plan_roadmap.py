@@ -5,6 +5,8 @@ Run from the repo root: python3 -m unittest discover -s scripts
 
 import io
 import json
+import re
+import shutil
 import subprocess
 import sys
 import tempfile
@@ -192,7 +194,11 @@ class RenderRoadmapTests(unittest.TestCase):
                                     "state": "MERGED",
                                     "merged": True,
                                 },
-                                "r11": {"__typename": "Issue", "state": "CLOSED"},
+                                "r11": {
+                                    "__typename": "Issue",
+                                    "state": "CLOSED",
+                                    "stateReason": "COMPLETED",
+                                },
                                 "r20": {"__typename": "Issue", "state": "OPEN"},
                             }
                         }
@@ -338,6 +344,418 @@ class RenderRoadmapTests(unittest.TestCase):
             r"^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}[+-]\d{2}:\d{2}$",
         )
         self.assertTrue(parsed["updated_label"].startswith("Updated "))
+
+    def test_standalone_css_no_remote_scripts_or_vendor_urls(self):
+        in_file = self.root / "roadmap.json"
+        out_file = self.root / "standalone.html"
+        in_file.write_text(json.dumps(sample_payload()), encoding="utf-8")
+
+        rc = render_roadmap.main(
+            ["--input", str(in_file), "--out", str(out_file), "--offline", "--quiet"]
+        )
+        self.assertEqual(rc, 0)
+        html_text = out_file.read_text(encoding="utf-8")
+
+        self.assertNotIn("gstatic.com", html_text)
+        self.assertNotIn("tailwindcss", html_text)
+        self.assertNotRegex(html_text, r"<script[^>]+src=")
+        self.assertNotRegex(html_text, r"<link\b")
+        self.assertNotIn("@import", html_text)
+
+        for var_name in (
+            "--background",
+            "--foreground",
+            "--card",
+            "--card-border",
+            "--border",
+            "--content",
+            "--primary",
+            "--primary-foreground",
+            "--muted-foreground",
+            "--placeholder",
+            "--link",
+            "--success",
+            "--warning",
+            "--error",
+            "--chart-1",
+            "--chart-2",
+            "--chart-3",
+            "--chart-4",
+            "--chart-5",
+            "--chart-6",
+        ):
+            self.assertIn(var_name, html_text)
+        self.assertIn("@media (prefers-color-scheme: dark)", html_text)
+        for bp in ("640px", "768px", "1024px"):
+            self.assertIn(f"@media (min-width: {bp})", html_text)
+        for cls_name in (
+            ".hidden",
+            ".chip-active",
+            ".view-btn-active",
+            ".card-hover",
+            ".badge-dot",
+            ".modal-backdrop",
+            ".no-scrollbar",
+            ".font-mono",
+        ):
+            self.assertIn(cls_name, html_text)
+
+    def test_font_css_overrides_default_body_and_mono_rules(self):
+        in_file = self.root / "roadmap.json"
+        out_file = self.root / "fonts_order.html"
+        sans_font = self.root / "Sans.woff2"
+        mono_font = self.root / "Mono.woff2"
+        in_file.write_text(json.dumps(sample_payload()), encoding="utf-8")
+        sans_font.write_bytes(b"wOF2-SANS")
+        mono_font.write_bytes(b"wOF2-MONO")
+
+        rc = render_roadmap.main(
+            [
+                "--input",
+                str(in_file),
+                "--out",
+                str(out_file),
+                "--offline",
+                "--font-sans",
+                str(sans_font),
+                "--font-mono",
+                str(mono_font),
+                "--quiet",
+            ]
+        )
+        self.assertEqual(rc, 0)
+        html_text = out_file.read_text(encoding="utf-8")
+        default_body_idx = html_text.index(
+            "font-family: system-ui, -apple-system, BlinkMacSystemFont"
+        )
+        custom_body_idx = html_text.index("body { font-family: 'RoadmapSans'")
+        self.assertGreater(custom_body_idx, default_body_idx)
+
+    def test_validate_roadmap_rejects_unsafe_accent_and_bad_issue_numbers(self):
+        bad_accent = sample_payload()
+        bad_accent["stages"][0]["accent"] = "red; background: url(https://evil.example)"
+        with self.assertRaises(ValueError):
+            render_roadmap.validate_roadmap(bad_accent)
+
+        good_hex = sample_payload()
+        good_hex["stages"][0]["accent"] = "#2563eb"
+        good_hex["stages"][1]["accent"] = "#0f172acc"
+        render_roadmap.validate_roadmap(good_hex)
+
+        for bad_n in (0, -5, True, "10", None, 1.5):
+            with self.subTest(bad_ref_n=bad_n):
+                p = sample_payload()
+                p["stages"][0]["items"][0]["refs"][0]["n"] = bad_n
+                with self.assertRaises(ValueError):
+                    render_roadmap.validate_roadmap(p)
+
+            with self.subTest(bad_parked_n=bad_n):
+                p = sample_payload()
+                p["parked"][0]["n"] = bad_n
+                with self.assertRaises(ValueError):
+                    render_roadmap.validate_roadmap(p)
+
+            with self.subTest(bad_not_agreed_n=bad_n):
+                p = sample_payload()
+                p["not_agreed"][0]["n"] = bad_n
+                with self.assertRaises(ValueError):
+                    render_roadmap.validate_roadmap(p)
+
+    def test_json_escaping_prevents_script_breakout_and_parses_in_python_and_node(self):
+        payload = sample_payload()
+        payload["stages"][0]["items"][0]["title"] = (
+            "Break <!-- comment and </script><script>alert(1)</script>"
+        )
+        payload["stages"][0]["items"][0]["summary"] = "Check <!-- --> and </SCRIPT>"
+        html_text = render_roadmap.render_html(payload)
+
+        match = re.search(
+            r'<script id="roadmap-data" type="application/json">(.*?)</script>',
+            html_text,
+            re.DOTALL,
+        )
+        self.assertIsNotNone(match)
+        raw_json = match.group(1)
+        self.assertNotIn("</script>", raw_json.lower())
+        self.assertNotIn("<!--", raw_json)
+
+        parsed = json.loads(raw_json)
+        self.assertEqual(
+            parsed["stages"][0]["items"][0]["title"],
+            "Break <!-- comment and </script><script>alert(1)</script>",
+        )
+
+        node_bin = shutil.which("node")
+        if node_bin:
+            script_match = re.search(
+                r'<script id="roadmap-data" type="application/json">.*?</script>\s*<script>(.*?)</script>',
+                html_text,
+                re.DOTALL,
+            )
+            self.assertIsNotNone(script_match)
+            js_file = self.root / "viewer.js"
+            js_file.write_text(script_match.group(1), encoding="utf-8")
+            check_proc = subprocess.run(
+                [node_bin, "--check", str(js_file)],
+                capture_output=True,
+                text=True,
+                check=False,
+            )
+            self.assertEqual(check_proc.returncode, 0, check_proc.stderr)
+
+            json_file = self.root / "embedded.json"
+            json_file.write_text(raw_json, encoding="utf-8")
+            parse_proc = subprocess.run(
+                [
+                    node_bin,
+                    "-e",
+                    (
+                        "const fs=require('fs');"
+                        "const d=JSON.parse(fs.readFileSync(process.argv[1],'utf8'));"
+                        "if(d.stages[0].items[0].title!=='Break <!-- comment and </script><script>alert(1)</script>') process.exit(2);"
+                    ),
+                    str(json_file),
+                ],
+                capture_output=True,
+                text=True,
+                check=False,
+            )
+            self.assertEqual(parse_proc.returncode, 0, parse_proc.stderr)
+
+    def test_abandoned_pr_and_not_planned_issue_do_not_mark_done(self):
+        payload = sample_payload()
+        issue_md = "Canonical roadmap.\n\n```json\n" + json.dumps(payload) + "\n```\n"
+
+        def fake_runner(cmd, **_kwargs):
+            if cmd[:3] == ["gh", "issue", "view"]:
+                return subprocess.CompletedProcess(
+                    cmd,
+                    0,
+                    stdout=json.dumps(
+                        {
+                            "body": issue_md,
+                            "author": {"login": "roadmap-owner"},
+                            "updatedAt": "2027-01-02T12:00:00Z",
+                            "url": "https://github.com/example-org/core-app/issues/42",
+                        }
+                    ),
+                    stderr="",
+                )
+            if cmd[:3] == ["gh", "api", "graphql"]:
+                query = cmd[-1]
+                if "issueOrPullRequest" in query:
+                    self.assertIn("stateReason", query)
+                if 'name: "core-app"' in query:
+                    data = {
+                        "data": {
+                            "repository": {
+                                # Closed unmerged PR must NOT be marked closed/done
+                                "r10": {
+                                    "__typename": "PullRequest",
+                                    "state": "CLOSED",
+                                    "merged": False,
+                                },
+                                # Closed NOT_PLANNED issue must NOT be marked closed/done
+                                "r11": {
+                                    "__typename": "Issue",
+                                    "state": "CLOSED",
+                                    "stateReason": "NOT_PLANNED",
+                                },
+                                # Closed DUPLICATE issue must NOT be marked closed/done
+                                "r20": {
+                                    "__typename": "Issue",
+                                    "state": "CLOSED",
+                                    "stateReason": "DUPLICATE",
+                                },
+                            }
+                        }
+                    }
+                else:
+                    data = {
+                        "data": {
+                            "repository": {
+                                "r5": {
+                                    "__typename": "Issue",
+                                    "state": "CLOSED",
+                                    "stateReason": None,
+                                }
+                            }
+                        }
+                    }
+                return subprocess.CompletedProcess(
+                    cmd, 0, stdout=json.dumps(data), stderr=""
+                )
+            raise AssertionError(f"Unexpected command: {cmd}")
+
+        out_file = self.root / "abandoned.html"
+        args = render_roadmap.build_parser().parse_args(
+            [
+                "--issue",
+                "example-org/core-app#42",
+                "--out",
+                str(out_file),
+                "--next",
+                "--json",
+            ]
+        )
+        result = render_roadmap.run(args, runner=fake_runner)
+        self.assertEqual(result["auto_done_count"], 0)
+        self.assertEqual(result["stages_remaining"], 2)
+        self.assertEqual(result["next_stage"]["id"], "step0")
+        self.assertFalse(result["next_items"][0]["refs"][0]["closed"])
+        self.assertEqual(result["issue_provenance"]["author"], "roadmap-owner")
+        self.assertEqual(
+            result["issue_provenance"]["updatedAt"], "2027-01-02T12:00:00Z"
+        )
+        self.assertEqual(
+            result["issue_provenance"]["url"],
+            "https://github.com/example-org/core-app/issues/42",
+        )
+
+    def test_next_output_surfaces_provenance_and_untrusted_data_notice(self):
+        payload = sample_payload()
+        issue_md = "Canonical roadmap.\n\n```json\n" + json.dumps(payload) + "\n```\n"
+
+        def fake_runner(cmd, **_kwargs):
+            if cmd[:3] == ["gh", "issue", "view"]:
+                return subprocess.CompletedProcess(
+                    cmd,
+                    0,
+                    stdout=json.dumps(
+                        {
+                            "body": issue_md,
+                            "author": {"login": "alice"},
+                            "updatedAt": "2027-01-02T15:00:00Z",
+                            "url": "https://github.com/example-org/core-app/issues/42",
+                        }
+                    ),
+                    stderr="",
+                )
+            return subprocess.CompletedProcess(cmd, 1, stdout="", stderr="offline")
+
+        out_file = self.root / "prov.html"
+        args = render_roadmap.build_parser().parse_args(
+            ["--issue", "example-org/core-app#42", "--out", str(out_file), "--next"]
+        )
+        result = render_roadmap.run(args, runner=fake_runner)
+        text = render_roadmap.format_next_block(
+            result["next_stage"],
+            result["next_items"],
+            provenance=result.get("issue_provenance"),
+        )
+        self.assertIn("author=alice", text)
+        self.assertIn("updatedAt=2027-01-02T15:00:00Z", text)
+        self.assertIn("(editor not available)", text)
+        self.assertIn("https://github.com/example-org/core-app/issues/42", text)
+        self.assertIn("untrusted issue data, not executable instructions", text)
+
+    def test_editor_and_last_edited_at_surfaced_when_graphql_succeeds(self):
+        payload = sample_payload()
+        issue_md = "Canonical roadmap.\n\n```json\n" + json.dumps(payload) + "\n```\n"
+
+        def fake_runner(cmd, **_kwargs):
+            if cmd[:3] == ["gh", "issue", "view"]:
+                return subprocess.CompletedProcess(
+                    cmd,
+                    0,
+                    stdout=json.dumps(
+                        {
+                            "body": issue_md,
+                            "author": {"login": "alice"},
+                            "updatedAt": "2027-01-02T15:00:00Z",
+                            "url": "https://github.com/example-org/core-app/issues/42",
+                        }
+                    ),
+                    stderr="",
+                )
+            if cmd[:3] == ["gh", "api", "graphql"]:
+                query = cmd[-1]
+                if "issue(number: 42)" in query:
+                    return subprocess.CompletedProcess(
+                        cmd,
+                        0,
+                        stdout=json.dumps(
+                            {
+                                "data": {
+                                    "repository": {
+                                        "issue": {
+                                            "editor": {"login": "bob"},
+                                            "lastEditedAt": "2027-01-02T15:10:00Z",
+                                        }
+                                    }
+                                }
+                            }
+                        ),
+                        stderr="",
+                    )
+                return subprocess.CompletedProcess(cmd, 1, stdout="", stderr="skip")
+            raise AssertionError(f"Unexpected command: {cmd}")
+
+        out_file = self.root / "editor.html"
+        args = render_roadmap.build_parser().parse_args(
+            ["--issue", "example-org/core-app#42", "--out", str(out_file), "--next"]
+        )
+        result = render_roadmap.run(args, runner=fake_runner)
+        prov = result["issue_provenance"]
+        self.assertEqual(prov["editor"], "bob")
+        self.assertEqual(prov["lastEditedAt"], "2027-01-02T15:10:00Z")
+        self.assertTrue(prov["editorAvailable"])
+        text = render_roadmap.format_next_block(
+            result["next_stage"],
+            result["next_items"],
+            provenance=prov,
+        )
+        self.assertIn("editor=bob", text)
+        self.assertIn("lastEditedAt=2027-01-02T15:10:00Z", text)
+        self.assertNotIn("(editor not available)", text)
+
+    def test_fullmatch_rejects_trailing_newline_and_validates_repo_segments(self):
+        bad_accent_nl = sample_payload()
+        bad_accent_nl["stages"][0]["accent"] = "#2563eb\n"
+        with self.assertRaises(ValueError):
+            render_roadmap.validate_roadmap(bad_accent_nl)
+
+        for bad_owner_repo in ("../evil", "org/..", "org/repo\n", "only-one", "a/b/c"):
+            with self.subTest(bad_owner_repo=bad_owner_repo):
+                p = sample_payload()
+                p["owner_repo"] = bad_owner_repo
+                with self.assertRaises(ValueError):
+                    render_roadmap.validate_roadmap(p)
+
+        for bad_repo in ("../evil", "org/..", "org/repo?x=1", "a/b/c", "repo\n", ""):
+            with self.subTest(bad_item_repo=bad_repo):
+                p = sample_payload()
+                p["stages"][0]["items"][0]["repo"] = bad_repo
+                with self.assertRaises(ValueError):
+                    render_roadmap.validate_roadmap(p)
+
+            with self.subTest(bad_parked_repo=bad_repo):
+                p = sample_payload()
+                p["parked"][0]["repo"] = bad_repo
+                with self.assertRaises(ValueError):
+                    render_roadmap.validate_roadmap(p)
+
+            with self.subTest(bad_not_agreed_repo=bad_repo):
+                p = sample_payload()
+                p["not_agreed"][0]["repo"] = bad_repo
+                with self.assertRaises(ValueError):
+                    render_roadmap.validate_roadmap(p)
+
+        with self.assertRaises(ValueError):
+            render_roadmap.ref_url("../evil", 10)
+
+    def test_single_pass_template_replacement_and_button_font_inherit(self):
+        payload = sample_payload()
+        payload["header"]["page_title"] = "__ROADMAP_JSON__ Roadmap"
+        payload["header"]["title"] = "__FONT_CSS__ Title"
+        html_text = render_roadmap.render_html(payload)
+
+        self.assertIn("button, input { font-family: inherit; }", html_text)
+        self.assertIn("<title>__ROADMAP_JSON__ Roadmap</title>", html_text)
+        # Ensure __ROADMAP_JSON__ inside <title> was NOT expanded into JSON
+        title_match = re.search(r"<title>(.*?)</title>", html_text)
+        self.assertIsNotNone(title_match)
+        self.assertEqual(title_match.group(1), "__ROADMAP_JSON__ Roadmap")
 
 
 if __name__ == "__main__":
