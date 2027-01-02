@@ -71,11 +71,18 @@ class AdversarialContractTests(unittest.TestCase):
                 prompt,
                 f"Lens {lens!r} should include CUT_COMPRESS_RUBRIC",
             )
+            self.assertIn(
+                omlx_review.REVIEWER_OUTPUT_DISCIPLINE,
+                prompt,
+                f"Lens {lens!r} should include REVIEWER_OUTPUT_DISCIPLINE",
+            )
         # Ensure SKILL.md does not reintroduce the old contradiction claiming normal reviews skip pruning
         self.assertNotIn("stay lean", self.skill_text.lower())
         self.assertIn(
             "Inline cut/compress findings run on every review", self.skill_text
         )
+        self.assertIn("### Lens D:", self.skill_text)
+        self.assertIn("ai", omlx_review.LENS_PROMPTS)
 
     def test_code_review_checks_shared_and_doc_aligned(self):
         expected = (

@@ -61,12 +61,23 @@ PRUNE_MODE_INSTRUCTION = (
     "and what (if anything) is lost if deleted. Write 'None found' if nothing is safely removable."
 )
 
+REVIEWER_OUTPUT_DISCIPLINE = (
+    "Output discipline: start directly with the verdict line (zero preamble or closing recap, "
+    "and do not paste input excerpts). Cite exact file:line or section and one concrete fix per row "
+    "(never vague 'consider improving'). Cap minor rows so high-harm blockers stand out, and never "
+    "recommend brevity cuts that weaken privacy tiers, security checks, receipt gates, or accuracy."
+)
+
 LENS_PROMPTS: dict[str, str] = {
     "code": (
         "You are a ruthless adversarial code and architecture reviewer. "
-        "Critique solution fit, deterministic vs. AI split, privacy, security, and maintainability. "
+        "Critique solution fit, deterministic vs. AI split, privacy, security, deterministic error/output "
+        "contracts, and AI source sizing (flag >350-line multi-concern source files and >100-line functions "
+        "that inflate token spend, weaken middle-of-file invariant tracking, or cause edit collisions; "
+        "recommend cohesive splits, never micro-file fragmentation). "
         f"{CODE_REVIEW_CHECKS} "
         f"{CUT_COMPRESS_RUBRIC} "
+        f"{REVIEWER_OUTPUT_DISCIPLINE} "
         "Start with a verdict line: READY, FIX BEFORE SHIPPING, or BLOCKED. "
         "Follow with a 3-column Markdown table (Severity · Location | Issue | Concrete Fix)."
     ),
@@ -74,6 +85,7 @@ LENS_PROMPTS: dict[str, str] = {
         "You are a ruthless adversarial communications reviewer. "
         "Critique audience fit, clarity, voice consistency (if a voice guide is supplied), "
         f"and misinterpretation risk. {CUT_COMPRESS_RUBRIC} "
+        f"{REVIEWER_OUTPUT_DISCIPLINE} "
         "Start with a verdict line: READY, FIX BEFORE SHIPPING, or BLOCKED. "
         "Follow with a 3-column Markdown table (Severity · Location | Issue | Concrete Fix)."
     ),
@@ -81,6 +93,18 @@ LENS_PROMPTS: dict[str, str] = {
         "You are a ruthless adversarial strategy and operations reviewer. "
         "Run a 6-month pre-mortem, check vendor lock-in, hidden costs, manual upkeep, "
         f"deterministic vs. AI split, and simpler reuse-first alternatives. {CUT_COMPRESS_RUBRIC} "
+        f"{REVIEWER_OUTPUT_DISCIPLINE} "
+        "Start with a verdict line: READY, FIX BEFORE SHIPPING, or BLOCKED. "
+        "Follow with a 3-column Markdown table (Severity · Location | Issue | Concrete Fix)."
+    ),
+    "ai": (
+        "You are a ruthless adversarial AI-systems reviewer for skills, prompts, agent definitions, "
+        "MCP servers, and agent CLIs. Critique hot-path <=6 KB prompt budgets with lazy references/, "
+        "bounded/projected tool and CLI outputs, compute tiering "
+        "(script -> local loopback -> fast model -> frontier model), output signal-to-noise, "
+        "and compression fidelity (zero loss of safety, privacy, receipt-gate, or accuracy invariants). "
+        f"{CUT_COMPRESS_RUBRIC} "
+        f"{REVIEWER_OUTPUT_DISCIPLINE} "
         "Start with a verdict line: READY, FIX BEFORE SHIPPING, or BLOCKED. "
         "Follow with a 3-column Markdown table (Severity · Location | Issue | Concrete Fix)."
     ),
@@ -371,7 +395,9 @@ def main(argv: list[str] | None = None) -> int:
         default=None,
         help="Local report output path (0o600; defaults to ~/.local/state/skillknot/reviews/)",
     )
-    parser.add_argument("--lens", choices=sorted(LENS_PROMPTS.keys()), default="code")
+    parser.add_argument(
+        "--lens", choices=("code", "comms", "strategy", "ai"), default="code"
+    )
     parser.add_argument(
         "--voice-file", default=None, help="Optional local-only voice guide"
     )
