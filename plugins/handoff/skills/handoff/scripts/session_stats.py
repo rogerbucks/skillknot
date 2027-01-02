@@ -1,0 +1,635 @@
+#!/usr/bin/env python3
+"""Compute compact, privacy-safe session metrics and optimisation hints from an
+Antigravity transcript.jsonl file.
+
+Standard library only. Zero network calls. Zero subprocesses. Strictly read-only.
+"""
+
+from __future__ import annotations
+
+import argparse
+import datetime
+import json
+import re
+import stat
+import sys
+from pathlib import Path
+
+MAX_TRANSCRIPT_BYTES = 100 * 1024 * 1024
+MAX_SUBAGENTS = 50
+UTC = datetime.timezone(datetime.timedelta(0))
+
+CONV_ID_RE = re.compile(r"^[A-Za-z0-9][A-Za-z0-9._-]{0,127}$")
+UUID_RE = re.compile(r"[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}")
+MODEL_DISALLOWED_RE = re.compile(r"[^A-Za-z0-9._:/-]")
+TOOL_DISALLOWED_RE = re.compile(r"[^A-Za-z0-9_.-]")
+
+KEY_TOOLS = (
+    "read_file",
+    "edit_file",
+    "write_file",
+    "run_command",
+    "invoke_subagent",
+    "run_workflow",
+)
+
+
+def print_script_report(
+    status: str, exit_code: int, summary: str, next_steps: list[str]
+) -> None:
+    print("\n=== SCRIPT REPORT ===")
+    print(f"Status: {status} (exit {exit_code})")
+    print(f"Summary: {summary}")
+    print("Consider next:")
+    for step in next_steps:
+        print(f"- {step}")
+
+
+def validate_conversation_id(conv_id: str) -> str:
+    if (
+        not isinstance(conv_id, str)
+        or ".." in conv_id
+        or "/" in conv_id
+        or "\\" in conv_id
+        or not CONV_ID_RE.fullmatch(conv_id)
+    ):
+        raise ValueError("Invalid conversation ID format.")
+    return conv_id
+
+
+def ensure_no_symlink_chain(base_dir: Path, rel_parts: tuple[str, ...]) -> Path:
+    if base_dir.is_symlink():
+        raise ValueError("Refusing symlink brain directory.")
+    cur = base_dir
+    for part in rel_parts:
+        cur = cur / part
+        if cur.is_symlink():
+            raise ValueError(f"Refusing symlink path component: {part}")
+    return cur
+
+
+def check_regular_file(path: Path) -> None:
+    if path.is_symlink():
+        raise ValueError("Refusing symlink transcript file.")
+    try:
+        st = path.lstat()
+    except FileNotFoundError as exc:
+        raise FileNotFoundError("Transcript file not found.") from exc
+    if stat.S_ISLNK(st.st_mode):
+        raise ValueError("Refusing symlink transcript file.")
+    if not stat.S_ISREG(st.st_mode):
+        raise ValueError("Transcript path is not a regular file.")
+    if st.st_size > MAX_TRANSCRIPT_BYTES:
+        raise ValueError(
+            f"Transcript exceeds size limit ({MAX_TRANSCRIPT_BYTES} bytes)."
+        )
+
+
+def parse_iso_timestamp(value: object) -> datetime.datetime | None:
+    if not isinstance(value, str):
+        return None
+    s = value.strip()
+    if not s:
+        return None
+    if s.endswith(("Z", "z")):
+        s = s[:-1] + "+00:00"
+    try:
+        dt = datetime.datetime.fromisoformat(s)
+    except ValueError:
+        return None
+    if dt.tzinfo is None:
+        dt = dt.replace(tzinfo=UTC)
+    return dt
+
+
+def safe_int(value: object) -> int:
+    if isinstance(value, bool) or not isinstance(value, int):
+        return 0
+    return max(0, value)
+
+
+def sanitize_token(value: object, disallowed_re: re.Pattern[str]) -> str | None:
+    if not isinstance(value, str):
+        return None
+    cleaned = disallowed_re.sub("", value.strip())[:64]
+    return cleaned or None
+
+
+def parse_transcript_file(
+    path: Path,
+    parent_conv_id: str | None = None,
+    collect_subagents: bool = True,
+) -> tuple[dict[str, object], list[str]]:
+    check_regular_file(path)
+
+    turns = 0
+    user_turns = 0
+    first_ts: datetime.datetime | None = None
+    last_ts: datetime.datetime | None = None
+    prev_ts: datetime.datetime | None = None
+    idle_gaps_over_5m = 0
+
+    fresh_input_tokens = 0
+    cache_read_tokens = 0
+    output_tokens = 0
+    peak_context_tokens = 0
+    final_context_tokens = 0
+
+    models: list[str] = []
+    models_seen: set[str] = set()
+    prev_model: str | None = None
+    model_switches = 0
+    high_ctx_model_switches = 0
+    prev_ctx: int | None = None
+    cache_busts = 0
+
+    tool_calls_total = 0
+    tool_turns = 0
+    single_tool_turns = 0
+    current_single_streak = 0
+    max_single_tool_streak = 0
+    key_tools = {name: 0 for name in KEY_TOOLS}
+
+    failed_steps = 0
+    truncated_steps = 0
+    blank_lines = 0
+    malformed_lines = 0
+
+    subagent_ids: list[str] = []
+    subagent_seen: set[str] = set()
+    expecting_subagent_result = False
+
+    with path.open("r", encoding="utf-8", errors="replace") as handle:
+        for raw_line in handle:
+            line = raw_line.strip()
+            if not line:
+                blank_lines += 1
+                continue
+            try:
+                obj = json.loads(line)
+            except (json.JSONDecodeError, ValueError):
+                malformed_lines += 1
+                continue
+            if not isinstance(obj, dict):
+                malformed_lines += 1
+                continue
+
+            ts = parse_iso_timestamp(obj.get("created_at"))
+            if ts is not None:
+                if first_ts is None:
+                    first_ts = ts
+                last_ts = ts
+                if prev_ts is not None and (ts - prev_ts).total_seconds() > 300:
+                    idle_gaps_over_5m += 1
+                prev_ts = ts
+
+            exit_code = obj.get("exit_code")
+            if (
+                isinstance(exit_code, int)
+                and not isinstance(exit_code, bool)
+                and exit_code != 0
+            ):
+                failed_steps += 1
+
+            content = obj.get("content")
+            if isinstance(content, str) and (
+                "truncated due to being too long" in content
+                or ("Partial read (" in content and "-byte limit" in content)
+            ):
+                truncated_steps += 1
+
+            step_type = obj.get("type")
+            if step_type == "USER_INPUT":
+                user_turns += 1
+            elif step_type == "PLANNER_RESPONSE":
+                turns += 1
+                in_tok = safe_int(obj.get("input_tokens"))
+                cache_tok = safe_int(obj.get("cache_read_tokens"))
+                out_tok = safe_int(obj.get("output_tokens"))
+                ctx_tok = in_tok + cache_tok
+
+                fresh_input_tokens += in_tok
+                cache_read_tokens += cache_tok
+                output_tokens += out_tok
+                peak_context_tokens = max(peak_context_tokens, ctx_tok)
+                final_context_tokens = ctx_tok
+
+                cur_model = sanitize_token(obj.get("model"), MODEL_DISALLOWED_RE)
+                if cur_model is not None:
+                    if cur_model not in models_seen:
+                        models_seen.add(cur_model)
+                        models.append(cur_model)
+                    if prev_model is not None and cur_model != prev_model:
+                        model_switches += 1
+                        if prev_ctx is not None and prev_ctx >= 50_000:
+                            high_ctx_model_switches += 1
+                    prev_model = cur_model
+
+                if (
+                    prev_ctx is not None
+                    and prev_ctx >= 10_000
+                    and (
+                        (cache_tok == 0 and in_tok >= 10_000)
+                        or (cache_tok < prev_ctx * 0.25 and in_tok > prev_ctx * 0.5)
+                    )
+                ):
+                    cache_busts += 1
+                prev_ctx = ctx_tok
+
+                raw_calls = obj.get("tool_calls")
+                calls = (
+                    [tc for tc in raw_calls if isinstance(tc, dict)]
+                    if isinstance(raw_calls, list)
+                    else []
+                )
+                n_calls = len(calls)
+                tool_calls_total += n_calls
+                called_invoke_subagent = False
+                for tc in calls:
+                    tname = sanitize_token(tc.get("name"), TOOL_DISALLOWED_RE)
+                    if tname in key_tools:
+                        key_tools[tname] += 1
+                    if tname == "invoke_subagent":
+                        called_invoke_subagent = True
+
+                if n_calls >= 1:
+                    tool_turns += 1
+                    if n_calls == 1:
+                        single_tool_turns += 1
+                        current_single_streak += 1
+                        max_single_tool_streak = max(
+                            max_single_tool_streak, current_single_streak
+                        )
+                    else:
+                        current_single_streak = 0
+                else:
+                    current_single_streak = 0
+
+                expecting_subagent_result = called_invoke_subagent
+            else:
+                if (
+                    collect_subagents
+                    and expecting_subagent_result
+                    and isinstance(content, str)
+                    and len(subagent_ids) < MAX_SUBAGENTS
+                ):
+                    for uid in UUID_RE.findall(content):
+                        if uid != parent_conv_id and uid not in subagent_seen:
+                            subagent_seen.add(uid)
+                            subagent_ids.append(uid)
+                            if len(subagent_ids) >= MAX_SUBAGENTS:
+                                break
+
+    wall_seconds = (
+        round(max(0.0, (last_ts - first_ts).total_seconds()))
+        if (first_ts is not None and last_ts is not None)
+        else 0
+    )
+    total_in = fresh_input_tokens + cache_read_tokens
+    cache_hit_pct = (
+        round(100.0 * cache_read_tokens / total_in, 1) if total_in > 0 else 0.0
+    )
+    avg_tools_per_turn = (
+        round(tool_calls_total / tool_turns, 2) if tool_turns > 0 else 0.0
+    )
+
+    metrics: dict[str, object] = {
+        "turns": turns,
+        "user_turns": user_turns,
+        "wall_seconds": wall_seconds,
+        "idle_gaps_over_5m": idle_gaps_over_5m,
+        "fresh_input_tokens": fresh_input_tokens,
+        "cache_read_tokens": cache_read_tokens,
+        "output_tokens": output_tokens,
+        "peak_context_tokens": peak_context_tokens,
+        "final_context_tokens": final_context_tokens,
+        "cache_hit_pct": cache_hit_pct,
+        "models": models,
+        "model_switches": model_switches,
+        "high_ctx_model_switches": high_ctx_model_switches,
+        "cache_busts": cache_busts,
+        "tool_calls_total": tool_calls_total,
+        "tool_turns": tool_turns,
+        "avg_tools_per_turn": avg_tools_per_turn,
+        "single_tool_turns": single_tool_turns,
+        "max_single_tool_streak": max_single_tool_streak,
+        "key_tools": key_tools,
+        "failed_steps": failed_steps,
+        "truncated_steps": truncated_steps,
+        "blank_lines": blank_lines,
+        "malformed_lines": malformed_lines,
+    }
+    return metrics, subagent_ids
+
+
+def build_recommendations(stats: dict[str, object]) -> list[str]:
+    recs: list[str] = []
+    high_sw = int(stats["high_ctx_model_switches"])
+    cache_busts = int(stats["cache_busts"])
+    if high_sw > 0:
+        recs.append(
+            f"Avoid switching models mid-thread past 50K context ({high_sw} switch(es) busted KV cache); delegate to a subagent or fresh thread instead."
+        )
+    elif cache_busts > 0:
+        recs.append(
+            f"{cache_busts} KV cache drop(s) re-sent uncached context (often after >5m idle pauses); batch work or hand off/compact before parking a large thread."
+        )
+
+    tool_turns = int(stats["tool_turns"])
+    avg_tools = float(stats["avg_tools_per_turn"])
+    single_turns = int(stats["single_tool_turns"])
+    max_streak = int(stats["max_single_tool_streak"])
+    if tool_turns >= 5 and (avg_tools < 1.35 or max_streak >= 5):
+        recs.append(
+            f"Low parallel batching ({avg_tools:.1f} tools/turn, {single_turns}/{tool_turns} single-tool turns); batch independent reads, searches, and shell checks in one turn."
+        )
+
+    peak_ctx = int(stats["peak_context_tokens"])
+    peak_k = round(peak_ctx / 1000)
+    key_tools = stats["key_tools"]
+    assert isinstance(key_tools, dict)
+    reads = int(key_tools["read_file"])
+    subs = int(key_tools["invoke_subagent"])
+    if peak_ctx >= 150_000:
+        recs.append(
+            f"Peak context hit {peak_k}K (>=150K); compact or start a fresh thread after handoff, and delegate multi-file sweeps or test loops to subagents."
+        )
+    elif peak_ctx >= 100_000 or (reads >= 8 and subs == 0):
+        read_label = "file read" if reads == 1 else "file reads"
+        sub_label = "subagent" if subs == 1 else "subagents"
+        recs.append(
+            f"Main thread reached {peak_k}K peak context with {reads} {read_label} and {subs} {sub_label}; delegate >3-file discovery or test loops to lightweight subagents."
+        )
+
+    truncated = int(stats["truncated_steps"])
+    if truncated >= 2:
+        recs.append(
+            f"{truncated} tool outputs truncated; filter noisy CLI/log output (--quiet, --json fields, or head/tail) to keep context lean."
+        )
+
+    writes = int(key_tools["write_file"])
+    edits = int(key_tools["edit_file"])
+    if writes >= 3 and writes > edits:
+        recs.append(
+            f"{writes} write_file vs {edits} edit_file calls; prefer targeted edit_file changes over full-file rewrites on existing files."
+        )
+
+    failed = int(stats["failed_steps"])
+    if failed >= 3:
+        recs.append(
+            f"{failed} commands exited non-zero; isolate unsandboxed git/network commands and check flags upfront to avoid retry turns."
+        )
+
+    return recs[:4]
+
+
+def resolve_inputs(
+    transcript_arg: str | None,
+    conversation_id: str | None,
+    brain_dir_arg: str | None,
+) -> tuple[Path, Path | None, str | None]:
+    if conversation_id is not None:
+        conv_id = validate_conversation_id(conversation_id)
+        brain_dir = (
+            Path(brain_dir_arg)
+            if brain_dir_arg is not None
+            else (Path.home() / ".gemini" / "antigravity" / "brain")
+        )
+        transcript_path = ensure_no_symlink_chain(
+            brain_dir, (conv_id, ".system_generated", "logs", "transcript.jsonl")
+        )
+        return transcript_path, brain_dir, conv_id
+
+    assert transcript_arg is not None
+    transcript_path = Path(transcript_arg)
+    if transcript_path.is_symlink():
+        raise ValueError("Refusing symlink transcript file.")
+
+    inferred_brain: Path | None = None
+    inferred_conv_id: str | None = None
+    if brain_dir_arg is not None:
+        inferred_brain = Path(brain_dir_arg)
+        if inferred_brain.is_symlink():
+            raise ValueError("Refusing symlink brain directory.")
+
+    if (
+        transcript_path.name == "transcript.jsonl"
+        and transcript_path.parent.name == "logs"
+        and transcript_path.parent.parent.name == ".system_generated"
+    ):
+        conv_dir = transcript_path.parent.parent.parent
+        candidate_id = conv_dir.name
+        candidate_brain = conv_dir.parent
+        if ".." not in candidate_id and CONV_ID_RE.fullmatch(candidate_id) is not None:
+            ensure_no_symlink_chain(
+                candidate_brain,
+                (candidate_id, ".system_generated", "logs", "transcript.jsonl"),
+            )
+            inferred_conv_id = candidate_id
+            if inferred_brain is None:
+                inferred_brain = candidate_brain
+
+    return transcript_path, inferred_brain, inferred_conv_id
+
+
+def rollup_subagents(brain_dir: Path | None, subagent_ids: list[str]) -> dict[str, int]:
+    resolved = 0
+    turns = 0
+    fresh_in = 0
+    cache_read = 0
+    output_tok = 0
+
+    if brain_dir is not None and subagent_ids:
+        for uid in subagent_ids:
+            try:
+                validate_conversation_id(uid)
+                sub_path = ensure_no_symlink_chain(
+                    brain_dir, (uid, ".system_generated", "logs", "transcript.jsonl")
+                )
+            except ValueError:
+                continue
+            if not sub_path.exists():
+                continue
+            try:
+                sub_metrics, _ = parse_transcript_file(
+                    sub_path, parent_conv_id=uid, collect_subagents=False
+                )
+            except (ValueError, FileNotFoundError, OSError):
+                continue
+            resolved += 1
+            turns += int(sub_metrics["turns"])
+            fresh_in += int(sub_metrics["fresh_input_tokens"])
+            cache_read += int(sub_metrics["cache_read_tokens"])
+            output_tok += int(sub_metrics["output_tokens"])
+
+    return {
+        "invoked_ids_found": len(subagent_ids),
+        "resolved_count": resolved,
+        "turns": turns,
+        "fresh_input_tokens": fresh_in,
+        "cache_read_tokens": cache_read,
+        "output_tokens": output_tok,
+    }
+
+
+def collect_session_stats(
+    transcript_arg: str | None,
+    conversation_id: str | None,
+    brain_dir_arg: str | None,
+) -> dict[str, object]:
+    transcript_path, brain_dir, conv_id = resolve_inputs(
+        transcript_arg, conversation_id, brain_dir_arg
+    )
+    metrics, subagent_ids = parse_transcript_file(
+        transcript_path, parent_conv_id=conv_id, collect_subagents=True
+    )
+    subagents = rollup_subagents(brain_dir, subagent_ids)
+    recommendations = build_recommendations(metrics)
+    result = dict(metrics)
+    result["subagents"] = subagents
+    result["recommendations"] = recommendations
+    return result
+
+
+def fmt_duration(seconds: int) -> str:
+    if seconds < 60:
+        return f"{seconds}s"
+    if seconds < 3600:
+        mins, secs = divmod(seconds, 60)
+        return f"{mins}m" if secs == 0 else f"{mins}m{secs:02d}s"
+    hours, rem = divmod(seconds, 3600)
+    mins = rem // 60
+    return f"{hours}h{mins:02d}m"
+
+
+def fmt_tokens(count: int) -> str:
+    if count < 1000:
+        return str(count)
+    if count < 1_000_000:
+        if count >= 10_000:
+            return f"{round(count / 1000)}K"
+        return f"{count / 1000:.1f}K"
+    return f"{count / 1_000_000:.2f}M"
+
+
+def format_compact_text(stats: dict[str, object]) -> str:
+    models = stats["models"]
+    assert isinstance(models, list)
+    models_str = ", ".join(str(m) for m in models) if models else "none"
+    key_tools = stats["key_tools"]
+    assert isinstance(key_tools, dict)
+    sub = stats["subagents"]
+    assert isinstance(sub, dict)
+    recs = stats["recommendations"]
+    assert isinstance(recs, list)
+
+    lines = [
+        (
+            f"Run stats: {stats['turns']} turns ({fmt_duration(int(stats['wall_seconds']))}) "
+            f"| peak ctx {fmt_tokens(int(stats['peak_context_tokens']))} "
+            f"| in {fmt_tokens(int(stats['fresh_input_tokens']))} + cache {fmt_tokens(int(stats['cache_read_tokens']))} "
+            f"({stats['cache_hit_pct']}% hit) "
+            f"| out {fmt_tokens(int(stats['output_tokens']))} | models: {models_str}"
+        ),
+        (
+            f"Tools: {stats['tool_calls_total']} calls across {stats['tool_turns']} tool turns "
+            f"({float(stats['avg_tools_per_turn']):.1f}/turn) "
+            f"| read={key_tools['read_file']} edit={key_tools['edit_file']} "
+            f"write={key_tools['write_file']} cmd={key_tools['run_command']} "
+            f"subagent={key_tools['invoke_subagent']} "
+            f"| failed={stats['failed_steps']} truncated={stats['truncated_steps']}"
+        ),
+    ]
+    invoked = int(key_tools["invoke_subagent"])
+    resolved = int(sub["resolved_count"])
+    if invoked > 0 or resolved > 0:
+        lines.append(
+            f"Subagents ({resolved}/{invoked}): {sub['turns']} turns "
+            f"| in {fmt_tokens(int(sub['fresh_input_tokens']))} + cache {fmt_tokens(int(sub['cache_read_tokens']))} "
+            f"| out {fmt_tokens(int(sub['output_tokens']))}"
+        )
+    lines.append("Optimisations:")
+    if recs:
+        for rec in recs:
+            lines.append(f"- {rec}")
+    else:
+        lines.append("- None — good batching, KV cache reuse, and context discipline.")
+    return "\n".join(lines)
+
+
+def build_parser() -> argparse.ArgumentParser:
+    parser = argparse.ArgumentParser(
+        description="Summarize Antigravity transcript session stats and optimisation hints."
+    )
+    source = parser.add_mutually_exclusive_group(required=True)
+    source.add_argument(
+        "--transcript",
+        help="Path to an Antigravity transcript.jsonl file.",
+    )
+    source.add_argument(
+        "--conversation-id",
+        help="Antigravity conversation ID under --brain-dir.",
+    )
+    parser.add_argument(
+        "--brain-dir",
+        default=None,
+        help="Optional Antigravity brain directory override.",
+    )
+    parser.add_argument(
+        "--json",
+        action="store_true",
+        help="Emit compact JSON only.",
+    )
+    parser.add_argument(
+        "--quiet",
+        action="store_true",
+        help="Emit compact plain-text stats without the SCRIPT REPORT footer.",
+    )
+    return parser
+
+
+def main(argv: list[str] | None = None) -> int:
+    parser = build_parser()
+    args = parser.parse_args(argv)
+    try:
+        stats = collect_session_stats(
+            args.transcript, args.conversation_id, args.brain_dir
+        )
+        if args.json:
+            print(json.dumps(stats, separators=(",", ":"), ensure_ascii=False))
+            return 0
+        print(format_compact_text(stats))
+        if not args.quiet:
+            recs = stats["recommendations"]
+            assert isinstance(recs, list)
+            summary = (
+                f"turns={stats['turns']}, peak_ctx={stats['peak_context_tokens']}, "
+                f"cache_hit={stats['cache_hit_pct']}%, recs={len(recs)}"
+            )
+            next_steps = (
+                list(recs)
+                if recs
+                else ["Include this compact stats block in the handoff report."]
+            )
+            print_script_report("OK", 0, summary, next_steps)
+        return 0
+    except Exception as exc:  # noqa: BLE001
+        if args.json:
+            print(
+                json.dumps({"status": "FAIL", "error": str(exc)}),
+                file=sys.stderr,
+            )
+        elif not args.quiet:
+            print_script_report(
+                "FAIL",
+                1,
+                f"session_stats failed: {exc}",
+                ["Check the conversation ID or transcript path and retry."],
+            )
+        else:
+            print(f"error: {exc}", file=sys.stderr)
+        return 1
+
+
+if __name__ == "__main__":
+    sys.exit(main())

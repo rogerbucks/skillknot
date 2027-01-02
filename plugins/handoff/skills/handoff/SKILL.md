@@ -2,7 +2,7 @@
 name: handoff
 description: Use when wrapping up a session, checking if it is safe to stop, or before compacting or pausing work, to sweep chat items to disk and confirm close-out.
 license: MPL-2.0
-compatibility: Any agent that can read and write files or notes; no scripts required. Git, PR, and GitHub Project updates require git, gh CLI, and write access. Reads ~/.config/skillknot/handoff.md.
+compatibility: Any agent that can read and write files or notes; no scripts required. Git, PR, and GitHub Project updates require git, gh CLI, and write access. Optional Python 3.9+ scripts/session_stats.py summarises Antigravity session logs. Reads ~/.config/skillknot/handoff.md.
 ---
 
 # handoff: end a session with nothing left only in the chat
@@ -76,6 +76,11 @@ Lead with: **scope** (1 line); **next tasks** (1 bullet/task, full unshortened I
 it unblocks); **files written/updated** (links); **omissions, open choices, and waits** (with
 dates); and **one recommended next step** (note any skipped or blocked step).
 
+In Antigravity sessions (when the session transcript log is available), run
+`python3 "${CLAUDE_SKILL_DIR}/scripts/session_stats.py" --conversation-id <conversation-id> --quiet`
+([references/antigravity.md](references/antigravity.md) — never read raw `transcript.jsonl` into
+chat context) and include its compact **Session stats & optimisations** block in the report.
+
 ## 9. Close-out check & confirmation
 
 Inspect uncommitted/untracked in-scope edits, stashes, unpushed commits, branch/PR state, linked
@@ -95,9 +100,24 @@ ask the user to choose:
 If **Save** hits a failing check, conflict, missing auth, or guard refusal, stop and report the
 blocker — never force-push or bypass guards. **Never list "Discard" as an option.**
 
+Once close-out is complete (after **Save** finishes, after an unattended save via
+`~/.config/skillknot/handoff.md` finishes, or immediately when nothing needs saving), end the
+final response with an explicit **`Handoff done`** status line noting whether any outstanding
+actions remain for the user to check:
+
+- Clean close-out: `Handoff done — no outstanding actions.`
+- Items needing user review or action (open questions or decisions waiting on the user, skipped or
+  blocked steps, out-of-scope edits left untouched, pending PR checks or reviews, or manual tracker
+  updates): `Handoff done — outstanding actions:` followed by a concise bullet list of what the
+  user needs to check.
+
+Never output `Handoff done` prematurely while waiting on the 4-choice Step 9 confirmation prompt, or
+when **Save** halts on a blocker before completing (report `Handoff blocked — <exact blocker>`
+instead).
+
 ## Compaction order
 
 Run **`handoff` first**, then **`/compact` second**, so decisions, questions, and next steps are
 durable on disk before context compresses.
 
-Sources: [references/sources.md](references/sources.md).
+References: [references/antigravity.md](references/antigravity.md) · [references/sources.md](references/sources.md).

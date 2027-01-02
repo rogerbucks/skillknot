@@ -1,0 +1,483 @@
+"""Tests for the handoff session_stats.py helper script.
+
+Run from the repo root: python3 -m unittest discover -s scripts
+"""
+
+from __future__ import annotations
+
+import io
+import json
+import sys
+import tempfile
+import unittest
+from contextlib import redirect_stderr, redirect_stdout
+from pathlib import Path
+
+HELPER_DIR = (
+    Path(__file__).resolve().parent.parent
+    / "plugins"
+    / "handoff"
+    / "skills"
+    / "handoff"
+    / "scripts"
+)
+sys.path.insert(0, str(HELPER_DIR))
+import session_stats
+
+
+def write_jsonl(path: Path, records: list[object]) -> None:
+    path.parent.mkdir(parents=True, exist_ok=True)
+    lines = [rec if isinstance(rec, str) else json.dumps(rec) for rec in records]
+    path.write_text("\n".join(lines) + "\n", encoding="utf-8")
+
+
+def planner_step(
+    created_at: str,
+    *,
+    model: str = "model-fast-v1",
+    input_tokens: int = 1000,
+    cache_read_tokens: int = 9000,
+    output_tokens: int = 300,
+    tool_calls: list[dict[str, object]] | None = None,
+    thinking: str = "",
+) -> dict[str, object]:
+    step: dict[str, object] = {
+        "source": "MODEL",
+        "type": "PLANNER_RESPONSE",
+        "status": "DONE",
+        "created_at": created_at,
+        "model": model,
+        "input_tokens": input_tokens,
+        "cache_read_tokens": cache_read_tokens,
+        "output_tokens": output_tokens,
+    }
+    if thinking:
+        step["thinking"] = thinking
+    if tool_calls is not None:
+        step["tool_calls"] = tool_calls
+    return step
+
+
+class SessionStatsTests(unittest.TestCase):
+    def setUp(self):
+        self.tmp = tempfile.TemporaryDirectory()
+        self.root = Path(self.tmp.name)
+
+    def tearDown(self):
+        self.tmp.cleanup()
+
+    def _run_cli(self, argv: list[str]) -> tuple[int, str, str]:
+        out = io.StringIO()
+        err = io.StringIO()
+        with redirect_stdout(out), redirect_stderr(err):
+            rc = session_stats.main(argv)
+        return rc, out.getvalue(), err.getvalue()
+
+    def test_clean_session_json_quiet_and_report_modes(self):
+        transcript = self.root / "clean.jsonl"
+        write_jsonl(
+            transcript,
+            [
+                {
+                    "type": "USER_INPUT",
+                    "created_at": "2027-01-02T09:00:00Z",
+                    "content": "Review the module.",
+                },
+                planner_step(
+                    "2027-01-02T09:00:05Z",
+                    model="model-fast-v1",
+                    input_tokens=2000,
+                    cache_read_tokens=18000,
+                    output_tokens=400,
+                    tool_calls=[
+                        {"name": "read_file", "args": {"Path": "a.py"}},
+                        {"name": "read_file", "args": {"Path": "b.py"}},
+                    ],
+                ),
+                planner_step(
+                    "2027-01-02T09:00:30Z",
+                    model="model-fast-v1",
+                    input_tokens=1000,
+                    cache_read_tokens=20000,
+                    output_tokens=500,
+                    tool_calls=[
+                        {"name": "edit_file", "args": {"Path": "a.py"}},
+                        {"name": "run_command", "args": {"CommandLine": "pytest"}},
+                    ],
+                ),
+                {
+                    "type": "GENERIC",
+                    "created_at": "2027-01-02T09:01:00Z",
+                    "exit_code": 0,
+                    "content": "Tests passed.",
+                },
+            ],
+        )
+
+        rc, out, err = self._run_cli(["--transcript", str(transcript), "--json"])
+        self.assertEqual(rc, 0)
+        self.assertEqual(err, "")
+        data = json.loads(out)
+        self.assertEqual(data["turns"], 2)
+        self.assertEqual(data["user_turns"], 1)
+        self.assertEqual(data["wall_seconds"], 60)
+        self.assertEqual(data["fresh_input_tokens"], 3000)
+        self.assertEqual(data["cache_read_tokens"], 38000)
+        self.assertEqual(data["output_tokens"], 900)
+        self.assertEqual(data["peak_context_tokens"], 21000)
+        self.assertEqual(data["final_context_tokens"], 21000)
+        self.assertEqual(data["cache_hit_pct"], 92.7)
+        self.assertEqual(data["models"], ["model-fast-v1"])
+        self.assertEqual(data["tool_calls_total"], 4)
+        self.assertEqual(data["tool_turns"], 2)
+        self.assertEqual(data["avg_tools_per_turn"], 2.0)
+        self.assertEqual(data["recommendations"], [])
+
+        rc_q, out_q, _ = self._run_cli(["--transcript", str(transcript), "--quiet"])
+        self.assertEqual(rc_q, 0)
+        self.assertIn("Run stats: 2 turns (1m)", out_q)
+        self.assertIn(
+            "None — good batching, KV cache reuse, and context discipline.",
+            out_q,
+        )
+        self.assertNotIn("=== SCRIPT REPORT ===", out_q)
+
+        rc_d, out_d, _ = self._run_cli(["--transcript", str(transcript)])
+        self.assertEqual(rc_d, 0)
+        self.assertIn("=== SCRIPT REPORT ===", out_d)
+        self.assertIn("Status: OK (exit 0)", out_d)
+
+    def test_optimisation_recommendations_triggered(self):
+        # 1) High-context model switch + single-tool streak + >=150K peak + truncations + write > edit + failed cmds
+        transcript = self.root / "heavy.jsonl"
+        records: list[object] = [
+            planner_step(
+                "2027-01-02T09:00:00Z",
+                model="model-fast-v1",
+                input_tokens=10_000,
+                cache_read_tokens=50_000,
+                tool_calls=[{"name": "write_file", "args": {}}],
+            ),
+            planner_step(
+                "2027-01-02T09:01:00Z",
+                model="model-deep-v1",
+                input_tokens=55_000,
+                cache_read_tokens=5_000,
+                tool_calls=[{"name": "write_file", "args": {}}],
+            ),
+            planner_step(
+                "2027-01-02T09:02:00Z",
+                model="model-deep-v1",
+                input_tokens=2_000,
+                cache_read_tokens=150_000,
+                tool_calls=[{"name": "write_file", "args": {}}],
+            ),
+            planner_step(
+                "2027-01-02T09:03:00Z",
+                model="model-deep-v1",
+                input_tokens=1_000,
+                cache_read_tokens=140_000,
+                tool_calls=[{"name": "run_command", "args": {}}],
+            ),
+            planner_step(
+                "2027-01-02T09:04:00Z",
+                model="model-deep-v1",
+                input_tokens=1_000,
+                cache_read_tokens=140_000,
+                tool_calls=[{"name": "edit_file", "args": {}}],
+            ),
+            {
+                "type": "GENERIC",
+                "created_at": "2027-01-02T09:04:10Z",
+                "exit_code": 1,
+                "truncated_fields": ["content"],
+                "content": "Normal 100-line file output logged over 4 KB.",
+            },
+            {
+                "type": "GENERIC",
+                "created_at": "2027-01-02T09:04:15Z",
+                "exit_code": 0,
+                "content": "Partial read (lines 1-22 of 22). Showing bytes 0-46080 of 60456 in this line range, truncated at the 46080-byte limit.",
+            },
+            {
+                "type": "GENERIC",
+                "created_at": "2027-01-02T09:04:20Z",
+                "exit_code": 2,
+                "content": "Output was truncated due to being too long.",
+            },
+            {
+                "type": "GENERIC",
+                "created_at": "2027-01-02T09:04:30Z",
+                "exit_code": 1,
+                "content": "Error",
+            },
+        ]
+        write_jsonl(transcript, records)
+
+        rc, out, _ = self._run_cli(["--transcript", str(transcript), "--json"])
+        self.assertEqual(rc, 0)
+        data = json.loads(out)
+        self.assertEqual(data["model_switches"], 1)
+        self.assertEqual(data["high_ctx_model_switches"], 1)
+        self.assertEqual(data["max_single_tool_streak"], 5)
+        self.assertEqual(data["peak_context_tokens"], 152_000)
+        self.assertEqual(data["truncated_steps"], 2)
+        self.assertEqual(data["failed_steps"], 3)
+        recs = data["recommendations"]
+        self.assertEqual(len(recs), 4)
+        joined = "\n".join(recs)
+        self.assertIn("Avoid switching models mid-thread past 50K context", joined)
+        self.assertIn("Low parallel batching", joined)
+        self.assertIn("Peak context hit 152K (>=150K)", joined)
+        self.assertIn("tool outputs truncated", joined)
+
+        # 2) Cache bust without model switch + un-delegated reads + write > edit + failed commands
+        transcript2 = self.root / "bust_and_reads.jsonl"
+        records2: list[object] = [
+            planner_step(
+                "2027-01-02T09:00:00Z",
+                model="model-fast-v1",
+                input_tokens=20_000,
+                cache_read_tokens=20_000,
+                tool_calls=[
+                    {"name": "read_file", "args": {}},
+                    {"name": "read_file", "args": {}},
+                    {"name": "read_file", "args": {}},
+                    {"name": "read_file", "args": {}},
+                ],
+            ),
+            planner_step(
+                "2027-01-02T09:10:00Z",
+                model="model-fast-v1",
+                input_tokens=30_000,
+                cache_read_tokens=0,
+                tool_calls=[
+                    {"name": "read_file", "args": {}},
+                    {"name": "read_file", "args": {}},
+                    {"name": "read_file", "args": {}},
+                    {"name": "read_file", "args": {}},
+                ],
+            ),
+            planner_step(
+                "2027-01-02T09:11:00Z",
+                model="model-fast-v1",
+                input_tokens=1_000,
+                cache_read_tokens=35_000,
+                tool_calls=[
+                    {"name": "write_file", "args": {}},
+                    {"name": "write_file", "args": {}},
+                    {"name": "write_file", "args": {}},
+                ],
+            ),
+            {"type": "GENERIC", "exit_code": 1, "content": "fail 1"},
+            {"type": "GENERIC", "exit_code": 1, "content": "fail 2"},
+            {"type": "GENERIC", "exit_code": 1, "content": "fail 3"},
+        ]
+        write_jsonl(transcript2, records2)
+
+        rc2, out2, _ = self._run_cli(["--transcript", str(transcript2), "--json"])
+        self.assertEqual(rc2, 0)
+        data2 = json.loads(out2)
+        self.assertEqual(data2["idle_gaps_over_5m"], 1)
+        self.assertEqual(data2["cache_busts"], 1)
+        joined2 = "\n".join(data2["recommendations"])
+        self.assertIn("KV cache drop(s)", joined2)
+        self.assertIn("8 file reads and 0 subagents", joined2)
+        self.assertIn("3 write_file vs 0 edit_file calls", joined2)
+        self.assertIn("3 commands exited non-zero", joined2)
+
+        # 3) Singular grammar check for 1 file read and 1 subagent at >=100K peak
+        recs3 = session_stats.build_recommendations(
+            {
+                "high_ctx_model_switches": 0,
+                "cache_busts": 0,
+                "tool_turns": 1,
+                "avg_tools_per_turn": 2.0,
+                "single_tool_turns": 0,
+                "max_single_tool_streak": 0,
+                "peak_context_tokens": 105_000,
+                "key_tools": {
+                    "read_file": 1,
+                    "edit_file": 0,
+                    "write_file": 0,
+                    "run_command": 0,
+                    "invoke_subagent": 1,
+                    "run_workflow": 0,
+                },
+                "truncated_steps": 0,
+                "failed_steps": 0,
+            }
+        )
+        self.assertEqual(len(recs3), 1)
+        self.assertIn("1 file read and 1 subagent;", recs3[0])
+
+    def test_subagent_rollup_with_duplicates_and_cycle_guard(self):
+        brain = self.root / "brain"
+        parent_id = "11111111-1111-1111-1111-111111111111"
+        sub1_id = "22222222-2222-2222-2222-222222222222"
+        sub2_id = "33333333-3333-3333-3333-333333333333"
+        missing_id = "44444444-4444-4444-4444-444444444444"
+
+        parent_log = (
+            brain / parent_id / ".system_generated" / "logs" / "transcript.jsonl"
+        )
+        sub1_log = brain / sub1_id / ".system_generated" / "logs" / "transcript.jsonl"
+        sub2_log = brain / sub2_id / ".system_generated" / "logs" / "transcript.jsonl"
+
+        write_jsonl(
+            parent_log,
+            [
+                planner_step(
+                    "2027-01-02T09:00:00Z",
+                    tool_calls=[
+                        {"name": "invoke_subagent", "args": {}},
+                        {"name": "invoke_subagent", "args": {}},
+                    ],
+                ),
+                {
+                    "type": "GENERIC",
+                    "created_at": "2027-01-02T09:00:01Z",
+                    "content": f"Started {sub1_id}, {sub2_id}, duplicate {sub1_id}, parent {parent_id}, missing {missing_id}",
+                },
+                planner_step("2027-01-02T09:01:00Z"),
+            ],
+        )
+        # sub1 mentions parent_id back (cycle must not recurse or fail)
+        write_jsonl(
+            sub1_log,
+            [
+                planner_step(
+                    "2027-01-02T09:00:05Z",
+                    input_tokens=500,
+                    cache_read_tokens=1500,
+                    output_tokens=100,
+                    tool_calls=[{"name": "invoke_subagent", "args": {}}],
+                ),
+                {
+                    "type": "GENERIC",
+                    "content": f"Returning to {parent_id} and {sub2_id}",
+                },
+            ],
+        )
+        write_jsonl(
+            sub2_log,
+            [
+                planner_step(
+                    "2027-01-02T09:00:10Z",
+                    input_tokens=700,
+                    cache_read_tokens=2300,
+                    output_tokens=200,
+                ),
+                planner_step(
+                    "2027-01-02T09:00:20Z",
+                    input_tokens=300,
+                    cache_read_tokens=3000,
+                    output_tokens=150,
+                ),
+            ],
+        )
+
+        rc, out, _ = self._run_cli(
+            [
+                "--conversation-id",
+                parent_id,
+                "--brain-dir",
+                str(brain),
+                "--json",
+            ]
+        )
+        self.assertEqual(rc, 0)
+        data = json.loads(out)
+        sub = data["subagents"]
+        self.assertEqual(sub["invoked_ids_found"], 3)
+        self.assertEqual(sub["resolved_count"], 2)
+        self.assertEqual(sub["turns"], 3)
+        self.assertEqual(sub["fresh_input_tokens"], 1500)
+        self.assertEqual(sub["cache_read_tokens"], 6800)
+        self.assertEqual(sub["output_tokens"], 450)
+
+        rc_q, out_q, _ = self._run_cli(["--transcript", str(parent_log), "--quiet"])
+        self.assertEqual(rc_q, 0)
+        self.assertIn(
+            "Subagents (2/2): 3 turns | in 1.5K + cache 6.8K | out 450", out_q
+        )
+
+    def test_security_symlinks_traversal_malformed_and_no_secret_leak(self):
+        brain = self.root / "brain"
+        conv_id = "aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa"
+        real_file = self.root / "real.jsonl"
+        secret_prompt = "TOP_SECRET_PROMPT_STRING_998877"
+        secret_think = "TOP_SECRET_THINKING_665544"
+        secret_cmd = "curl https://example.com --header SECRET_TOKEN_12345"
+
+        write_jsonl(
+            real_file,
+            [
+                "not valid json {{{",
+                "12345",
+                "",
+                {
+                    "type": "USER_INPUT",
+                    "created_at": "2027-01-02T09:00:00Z",
+                    "content": secret_prompt,
+                },
+                planner_step(
+                    "2027-01-02T09:00:10Z",
+                    model="model-fast-v1;\n$",
+                    thinking=secret_think,
+                    tool_calls=[
+                        {"name": "run_command;rm", "args": {"CommandLine": secret_cmd}},
+                    ],
+                ),
+            ],
+        )
+
+        # Malformed JSON lines skipped without crash, and zero secret echo
+        rc, out, _ = self._run_cli(["--transcript", str(real_file), "--json"])
+        self.assertEqual(rc, 0)
+        for secret in (secret_prompt, secret_think, secret_cmd, ";", "$"):
+            self.assertNotIn(secret, out)
+        data = json.loads(out)
+        self.assertEqual(data["malformed_lines"], 2)
+        self.assertEqual(data["blank_lines"], 1)
+        self.assertEqual(data["turns"], 1)
+        self.assertEqual(data["models"], ["model-fast-v1"])
+
+        # Symlink transcript rejected
+        link_file = self.root / "link.jsonl"
+        link_file.symlink_to(real_file)
+        rc_sym, out_sym, _ = self._run_cli(["--transcript", str(link_file)])
+        self.assertEqual(rc_sym, 1)
+        self.assertIn("Status: FAIL (exit 1)", out_sym)
+        self.assertIn("symlink", out_sym.lower())
+
+        # Symlink intermediate component rejected under brain_dir
+        conv_dir = brain / conv_id
+        (conv_dir / ".system_generated").mkdir(parents=True)
+        real_logs = self.root / "real_logs"
+        real_logs.mkdir()
+        (real_logs / "transcript.jsonl").write_text("{}\n", encoding="utf-8")
+        (conv_dir / ".system_generated" / "logs").symlink_to(real_logs)
+        rc_mid, _, err_mid = self._run_cli(
+            [
+                "--conversation-id",
+                conv_id,
+                "--brain-dir",
+                str(brain),
+                "--quiet",
+            ]
+        )
+        self.assertEqual(rc_mid, 1)
+        self.assertIn("symlink", err_mid.lower())
+
+        # Traversal conversation-id rejected
+        for bad_id in ("../evil", "a/b", "..", ".hidden"):
+            rc_bad, _, err_bad = self._run_cli(
+                ["--conversation-id", bad_id, "--brain-dir", str(brain), "--quiet"]
+            )
+            self.assertEqual(rc_bad, 1)
+            self.assertIn("Invalid conversation ID", err_bad)
+
+
+if __name__ == "__main__":
+    unittest.main()
