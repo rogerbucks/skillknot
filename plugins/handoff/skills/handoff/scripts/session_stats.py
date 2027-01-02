@@ -57,9 +57,28 @@ def validate_conversation_id(conv_id: str) -> str:
     return conv_id
 
 
+def validate_no_traversal(raw_path: str, label: str) -> Path:
+    path = Path(raw_path)
+    if ".." in path.parts:
+        raise ValueError(f"Refusing parent traversal ('..') in {label}.")
+    return path
+
+
+def ensure_no_symlinks(path: Path, label: str) -> None:
+    skip_darwin_roots = (
+        {Path("/var"), Path("/tmp"), Path("/etc")}
+        if sys.platform == "darwin"
+        else set()
+    )
+    for candidate in (path, *path.parents):
+        if candidate in skip_darwin_roots:
+            continue
+        if candidate.is_symlink():
+            raise ValueError(f"Refusing symlink in {label}: {candidate.name}")
+
+
 def ensure_no_symlink_chain(base_dir: Path, rel_parts: tuple[str, ...]) -> Path:
-    if base_dir.is_symlink():
-        raise ValueError("Refusing symlink brain directory.")
+    ensure_no_symlinks(base_dir, "brain directory")
     cur = base_dir
     for part in rel_parts:
         cur = cur / part
@@ -391,7 +410,7 @@ def resolve_inputs(
     if conversation_id is not None:
         conv_id = validate_conversation_id(conversation_id)
         brain_dir = (
-            Path(brain_dir_arg)
+            validate_no_traversal(brain_dir_arg, "brain directory")
             if brain_dir_arg is not None
             else (Path.home() / ".gemini" / "antigravity" / "brain")
         )
@@ -401,16 +420,14 @@ def resolve_inputs(
         return transcript_path, brain_dir, conv_id
 
     assert transcript_arg is not None
-    transcript_path = Path(transcript_arg)
-    if transcript_path.is_symlink():
-        raise ValueError("Refusing symlink transcript file.")
+    transcript_path = validate_no_traversal(transcript_arg, "transcript path")
+    ensure_no_symlinks(transcript_path, "transcript path")
 
     inferred_brain: Path | None = None
     inferred_conv_id: str | None = None
     if brain_dir_arg is not None:
-        inferred_brain = Path(brain_dir_arg)
-        if inferred_brain.is_symlink():
-            raise ValueError("Refusing symlink brain directory.")
+        inferred_brain = validate_no_traversal(brain_dir_arg, "brain directory")
+        ensure_no_symlinks(inferred_brain, "brain directory")
 
     if (
         transcript_path.name == "transcript.jsonl"
@@ -541,17 +558,23 @@ def format_compact_text(stats: dict[str, object]) -> str:
         ),
     ]
     invoked = int(key_tools["invoke_subagent"])
+    found = int(sub["invoked_ids_found"])
     resolved = int(sub["resolved_count"])
-    if invoked > 0 or resolved > 0:
+    if invoked > 0 or found > 0 or resolved > 0:
+        call_label = "call" if invoked == 1 else "calls"
         lines.append(
-            f"Subagents ({resolved}/{invoked}): {sub['turns']} turns "
+            f"Subagents ({resolved}/{found} logs, {invoked} {call_label}): {sub['turns']} turns "
             f"| in {fmt_tokens(int(sub['fresh_input_tokens']))} + cache {fmt_tokens(int(sub['cache_read_tokens']))} "
             f"| out {fmt_tokens(int(sub['output_tokens']))}"
         )
+    turns = int(stats["turns"])
+    total_in = int(stats["fresh_input_tokens"]) + int(stats["cache_read_tokens"])
     lines.append("Optimisations:")
     if recs:
         for rec in recs:
             lines.append(f"- {rec}")
+    elif turns == 0 or total_in == 0:
+        lines.append("- Insufficient transcript token data to evaluate session health.")
     else:
         lines.append("- None — good batching, KV cache reuse, and context discipline.")
     return "\n".join(lines)
@@ -606,11 +629,18 @@ def main(argv: list[str] | None = None) -> int:
                 f"turns={stats['turns']}, peak_ctx={stats['peak_context_tokens']}, "
                 f"cache_hit={stats['cache_hit_pct']}%, recs={len(recs)}"
             )
-            next_steps = (
-                list(recs)
-                if recs
-                else ["Include this compact stats block in the handoff report."]
+            turns = int(stats["turns"])
+            total_in = int(stats["fresh_input_tokens"]) + int(
+                stats["cache_read_tokens"]
             )
+            if recs:
+                next_steps = list(recs)
+            elif turns == 0 or total_in == 0:
+                next_steps = [
+                    "Insufficient transcript token data to evaluate session health."
+                ]
+            else:
+                next_steps = ["Include this compact stats block in the handoff report."]
             print_script_report("OK", 0, summary, next_steps)
         return 0
     except Exception as exc:  # noqa: BLE001

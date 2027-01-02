@@ -399,16 +399,74 @@ class SessionStatsTests(unittest.TestCase):
         rc_q, out_q, _ = self._run_cli(["--transcript", str(parent_log), "--quiet"])
         self.assertEqual(rc_q, 0)
         self.assertIn(
-            "Subagents (2/2): 3 turns | in 1.5K + cache 6.8K | out 450", out_q
+            "Subagents (2/3 logs, 2 calls): 3 turns | in 1.5K + cache 6.8K | out 450",
+            out_q,
         )
 
-    def test_security_symlinks_traversal_malformed_and_no_secret_leak(self):
+        # Single invoke_subagent call logging 2 subagent UUIDs (both resolved)
+        single_call_log = (
+            brain
+            / "55555555-5555-5555-5555-555555555555"
+            / ".system_generated"
+            / "logs"
+            / "transcript.jsonl"
+        )
+        write_jsonl(
+            single_call_log,
+            [
+                planner_step(
+                    "2027-01-02T09:00:00Z",
+                    tool_calls=[{"name": "invoke_subagent", "args": {}}],
+                ),
+                {
+                    "type": "GENERIC",
+                    "created_at": "2027-01-02T09:00:01Z",
+                    "content": f"Parallel workers {sub1_id} and {sub2_id}",
+                },
+            ],
+        )
+        rc_single, out_single, _ = self._run_cli(
+            ["--transcript", str(single_call_log), "--quiet"]
+        )
+        self.assertEqual(rc_single, 0)
+        self.assertIn("Subagents (2/2 logs, 1 call): 3 turns", out_single)
+
+    def test_empty_and_zero_token_transcripts_report_insufficient_data(self):
+        empty_file = self.root / "empty.jsonl"
+        empty_file.write_text("", encoding="utf-8")
+        rc_e, out_e, _ = self._run_cli(["--transcript", str(empty_file), "--quiet"])
+        self.assertEqual(rc_e, 0)
+        self.assertIn(
+            "Insufficient transcript token data to evaluate session health.", out_e
+        )
+        self.assertNotIn("None — good batching", out_e)
+
+        zero_tok_file = self.root / "zero_tok.jsonl"
+        write_jsonl(
+            zero_tok_file,
+            [
+                planner_step(
+                    "2027-01-02T09:00:00Z",
+                    input_tokens=0,
+                    cache_read_tokens=0,
+                    output_tokens=20,
+                )
+            ],
+        )
+        rc_z, out_z, _ = self._run_cli(["--transcript", str(zero_tok_file), "--quiet"])
+        self.assertEqual(rc_z, 0)
+        self.assertIn(
+            "Insufficient transcript token data to evaluate session health.", out_z
+        )
+        self.assertNotIn("None — good batching", out_z)
+
+    def test_security_symlinks_traversal_malformed_and_no_content_leak(self):
         brain = self.root / "brain"
         conv_id = "aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa"
         real_file = self.root / "real.jsonl"
-        secret_prompt = "TOP_SECRET_PROMPT_STRING_998877"
-        secret_think = "TOP_SECRET_THINKING_665544"
-        secret_cmd = "curl https://example.com --header SECRET_TOKEN_12345"
+        canary_prompt = "CANARY_PROMPT_TEXT_9941"
+        canary_think = "CANARY_THINKING_TEXT_6652"
+        canary_cmd = "curl https://example.com --header CANARY_HEADER_1234"
 
         write_jsonl(
             real_file,
@@ -419,24 +477,24 @@ class SessionStatsTests(unittest.TestCase):
                 {
                     "type": "USER_INPUT",
                     "created_at": "2027-01-02T09:00:00Z",
-                    "content": secret_prompt,
+                    "content": canary_prompt,
                 },
                 planner_step(
                     "2027-01-02T09:00:10Z",
                     model="model-fast-v1;\n$",
-                    thinking=secret_think,
+                    thinking=canary_think,
                     tool_calls=[
-                        {"name": "run_command;rm", "args": {"CommandLine": secret_cmd}},
+                        {"name": "run_command;rm", "args": {"CommandLine": canary_cmd}},
                     ],
                 ),
             ],
         )
 
-        # Malformed JSON lines skipped without crash, and zero secret echo
+        # Malformed JSON lines skipped without crash, and zero canary echo
         rc, out, _ = self._run_cli(["--transcript", str(real_file), "--json"])
         self.assertEqual(rc, 0)
-        for secret in (secret_prompt, secret_think, secret_cmd, ";", "$"):
-            self.assertNotIn(secret, out)
+        for canary in (canary_prompt, canary_think, canary_cmd, ";", "$"):
+            self.assertNotIn(canary, out)
         data = json.loads(out)
         self.assertEqual(data["malformed_lines"], 2)
         self.assertEqual(data["blank_lines"], 1)
@@ -450,6 +508,42 @@ class SessionStatsTests(unittest.TestCase):
         self.assertEqual(rc_sym, 1)
         self.assertIn("Status: FAIL (exit 1)", out_sym)
         self.assertIn("symlink", out_sym.lower())
+
+        # Symlinked parent directory on --transcript rejected
+        real_parent = self.root / "real_parent"
+        real_parent.mkdir()
+        nested_file = real_parent / "nested.jsonl"
+        nested_file.write_text("{}\n", encoding="utf-8")
+        link_parent = self.root / "link_parent"
+        link_parent.symlink_to(real_parent)
+        rc_lp, _, err_lp = self._run_cli(
+            ["--transcript", str(link_parent / "nested.jsonl"), "--quiet"]
+        )
+        self.assertEqual(rc_lp, 1)
+        self.assertIn("symlink", err_lp.lower())
+
+        # Parent traversal ('..') on --transcript and --brain-dir rejected
+        rc_tr, _, err_tr = self._run_cli(
+            [
+                "--transcript",
+                str(self.root / ".." / self.root.name / "real.jsonl"),
+                "--quiet",
+            ]
+        )
+        self.assertEqual(rc_tr, 1)
+        self.assertIn("traversal", err_tr.lower())
+
+        rc_bd, _, err_bd = self._run_cli(
+            [
+                "--conversation-id",
+                conv_id,
+                "--brain-dir",
+                str(self.root / ".." / self.root.name),
+                "--quiet",
+            ]
+        )
+        self.assertEqual(rc_bd, 1)
+        self.assertIn("traversal", err_bd.lower())
 
         # Symlink intermediate component rejected under brain_dir
         conv_dir = brain / conv_id
