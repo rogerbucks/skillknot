@@ -25,6 +25,7 @@ if str(SCRIPT_DIR) not in sys.path:
     sys.path.insert(0, str(SCRIPT_DIR))
 
 import _common
+from _common import MISSING_DEFAULT_TERMS_MSG
 
 DEFAULT_MAX_LINES = 500
 DEFAULT_MAX_CHARS = 25_000
@@ -49,7 +50,7 @@ TIER_NEXT_NOTES = {
     "NEEDS_SENSITIVITY": "No pattern found, which proves nothing. State --sensitivity private (health/family/ID/finance/legal) or --sensitivity general.",
     "NEEDS_PROVIDER": "Ask owner if this provider may see the data; re-run with --provider NAME --owner-approved (or add `approved-providers: NAME` in ~/.config/skillknot/adversarial-review.md).",
     "BLOCKED_PUBLIC_LEAK": "Remove or redact the flagged leak categories before sending to a public repository or open provider.",
-    "BLOCKED_CONFIG": "Provide a readable blocked-terms file or fix file permissions before retrying.",
+    "BLOCKED_CONFIG": "Stop and inspect the `error` field first (e.g., a bad --terms-file path or empty list with --require-terms); report the error to the user and ask whether to fix access or allow a run outside the command sandbox.",
     "tier1_local": "Route strictly to the local loopback inference runner (omlx_review.py) and never send raw text to cloud.",
     "tier1_redactable": "Review locally via omlx_review.py or run redact.py first to promote a scrubbed copy to tier2_trusted.",
     "tier3_public": "No known leak pattern found; run the isolated reviewer thread.",
@@ -63,17 +64,24 @@ LIMIT_KEYS = (
 )
 
 
+def _load_approved_providers() -> tuple[list[str], str | None]:
+    """Read `approved-providers: a, b` from the personal overlay without silencing I/O errors."""
+    try:
+        raw = OVERLAY_FILE.read_text(encoding="utf-8")
+    except FileNotFoundError:
+        return [], None
+    except (OSError, UnicodeDecodeError) as exc:
+        msg = f"Cannot read overlay file ({OVERLAY_FILE.name}): {getattr(exc, 'strerror', None) or exc}"
+        return [], msg
+    match = PROVIDERS_RE.search(raw)
+    if not match:
+        return [], None
+    return [p.strip().lower() for p in match.group(1).split(",") if p.strip()], None
+
+
 def approved_providers() -> list[str]:
     """Read `approved-providers: a, b` from the personal overlay, if present."""
-    try:
-        match = PROVIDERS_RE.search(OVERLAY_FILE.read_text(encoding="utf-8"))
-    except (OSError, UnicodeDecodeError):
-        return []
-    return (
-        [p.strip().lower() for p in match.group(1).split(",") if p.strip()]
-        if match
-        else []
-    )
+    return _load_approved_providers()[0]
 
 
 def write_receipt(payload: dict[str, Any], provider: str | None) -> str:
@@ -300,24 +308,30 @@ def _resolve_overall(
     receipt: bool,
     provider: str | None,
     owner_approved: bool,
-) -> tuple[str, int]:
+) -> tuple[str, int, str | None]:
     tiers = {r["tier"] for r in scanned}
     if "BLOCKED_HIDDEN_CHARS" in tiers:
-        return "BLOCKED_HIDDEN_CHARS", 2
+        return "BLOCKED_HIDDEN_CHARS", 2, None
     if must_stop:
-        return "BLOCKED_UNSCANNED", 2
+        return "BLOCKED_UNSCANNED", 2, None
     if "BLOCKED_PUBLIC_LEAK" in tiers:
-        return "BLOCKED_PUBLIC_LEAK", 1
+        return "BLOCKED_PUBLIC_LEAK", 1, None
     if "tier1_local" in tiers or sensitivity == "private":
-        return "tier1_local", 0
+        return "tier1_local", 0, None
     if "tier1_redactable" in tiers:
-        return "tier1_redactable", 0
+        return "tier1_redactable", 0, None
     if public_repo:
-        return "tier3_public", 0
+        return "tier3_public", 0, None
     if sensitivity is None:
-        return "NEEDS_SENSITIVITY", 1
-    ok_prov = provider and (owner_approved or provider.lower() in approved_providers())
-    return ("NEEDS_PROVIDER", 1) if receipt and not ok_prov else ("tier2_trusted", 0)
+        return "NEEDS_SENSITIVITY", 1, None
+    if not receipt or (provider and owner_approved):
+        return "tier2_trusted", 0, None
+    providers, overlay_err = _load_approved_providers()
+    if overlay_err:
+        return "BLOCKED_CONFIG", 2, overlay_err
+    if provider and provider.lower() in providers:
+        return "tier2_trusted", 0, None
+    return "NEEDS_PROVIDER", 1, None
 
 
 def run_preflight(
@@ -335,7 +349,9 @@ def run_preflight(
 ) -> tuple[dict[str, Any], int]:
     """Run deterministic preflight across paths and return (result, exit_code)."""
     terms, terms_err = _common.load_blocked_terms(terms_file)
-    if (terms_err and require_terms) or (require_terms and not terms):
+    if (terms_err and (require_terms or terms_err != MISSING_DEFAULT_TERMS_MSG)) or (
+        require_terms and not terms
+    ):
         err = terms_err or "No blocked terms loaded and --require-terms was set."
         return {
             "overallTier": "BLOCKED_CONFIG",
@@ -361,7 +377,7 @@ def run_preflight(
         u["source"] == "argument" or (u["source"] == "folder" and not exclude_unscanned)
         for u in unscanned
     )
-    overall, exit_code = _resolve_overall(
+    overall, exit_code, config_err = _resolve_overall(
         scanned, must_stop, public_repo, sensitivity, receipt, provider, owner_approved
     )
     has_creds = any(
@@ -381,8 +397,17 @@ def run_preflight(
         "warnings": [terms_err] if terms_err else [],
         "files": results,
     }
+    if config_err:
+        payload["error"] = config_err
     if receipt and overall in CLOUD_TIERS:
-        payload["receipt"] = write_receipt(payload, provider)
+        try:
+            payload["receipt"] = write_receipt(payload, provider)
+        except OSError as exc:
+            payload["overallTier"] = "BLOCKED_CONFIG"
+            payload["error"] = (
+                f"Cannot write receipt ({RECEIPT_DIR.name}): {exc.strerror or exc}"
+            )
+            exit_code = 2
     return payload, exit_code
 
 

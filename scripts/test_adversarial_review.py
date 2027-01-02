@@ -629,10 +629,94 @@ class FailClosedTests(unittest.TestCase):
             )
             self.assertEqual(code, 0)
             self.assertIn("No blocked-terms file", res["warnings"][0])
+            l1 = gate.validate_layer1(
+                "official_rules", "ato.gov.au", "tax withholding rules"
+            )
+            self.assertEqual(l1["status"], "pass")
+            self.assertEqual(l1["warning"], _common.MISSING_DEFAULT_TERMS_MSG)
             out, out_code = redact.redact_file(
                 self.write("m.md", "TFN: " + _valid_tfn() + "\n"), self.root / "o.md"
             )
         self.assertEqual((out["code"], out_code), ("BLOCKED_TERMS_MISSING", 2))
+
+    def test_unreadable_config_and_receipt_fail_closed(self):
+        note = self.write("note.md", "Plain.\n")
+        unreadable_terms = mock.MagicMock(spec=Path)
+        unreadable_terms.name = "blocked-terms.md"
+        unreadable_terms.read_text.side_effect = PermissionError(
+            1, "Operation not permitted"
+        )
+        with mock.patch.object(_common, "DEFAULT_TERMS_FILE", unreadable_terms):
+            res, code = preflight.run_preflight(
+                [str(note)], sensitivity="general", require_terms=False
+            )
+            self.assertEqual((res["overallTier"], code), ("BLOCKED_CONFIG", 2))
+            self.assertIn("Cannot read blocked terms file", res["error"])
+            l1 = gate.validate_layer1(
+                "official_rules",
+                "ato.gov.au",
+                "tax withholding rules",
+                require_terms=False,
+            )
+            self.assertEqual(
+                (l1["status"], l1["code"]), ("blocked", "BLOCKED_TERMS_UNREADABLE")
+            )
+            self.assertIn("Cannot read blocked terms file", l1["reason"])
+
+        unreadable_overlay = mock.MagicMock(spec=Path)
+        unreadable_overlay.name = "adversarial-review.md"
+        unreadable_overlay.read_text.side_effect = PermissionError(
+            1, "Operation not permitted"
+        )
+        receipts = self.root / "receipts"
+        with (
+            mock.patch.object(preflight, "OVERLAY_FILE", unreadable_overlay),
+            mock.patch.object(preflight, "RECEIPT_DIR", receipts),
+        ):
+            res_ov, code_ov = preflight.run_preflight(
+                [str(note)],
+                sensitivity="general",
+                receipt=True,
+                provider="acme",
+                owner_approved=False,
+                terms_file=str(self.terms_file),
+            )
+            self.assertEqual((res_ov["overallTier"], code_ov), ("BLOCKED_CONFIG", 2))
+            self.assertIn("Cannot read overlay file", res_ov["error"])
+            self.assertNotIn("receipt", res_ov)
+
+            res_ok, code_ok = preflight.run_preflight(
+                [str(note)],
+                sensitivity="general",
+                receipt=True,
+                provider="acme",
+                owner_approved=True,
+                terms_file=str(self.terms_file),
+            )
+            self.assertEqual((res_ok["overallTier"], code_ok), ("tier2_trusted", 0))
+            self.assertIn("receipt", res_ok)
+
+        with (
+            mock.patch.object(preflight, "OVERLAY_FILE", self.root / "absent.md"),
+            mock.patch.object(preflight, "RECEIPT_DIR", receipts),
+            mock.patch.object(
+                _common,
+                "write_private_file",
+                side_effect=PermissionError(1, "Operation not permitted"),
+            ),
+        ):
+            res_wr, code_wr = preflight.run_preflight(
+                [str(note)],
+                sensitivity="general",
+                receipt=True,
+                provider="acme",
+                owner_approved=True,
+                terms_file=str(self.terms_file),
+            )
+            self.assertEqual((res_wr["overallTier"], code_wr), ("BLOCKED_CONFIG", 2))
+            self.assertIn("Cannot write receipt", res_wr["error"])
+            self.assertNotIn("receipt", res_wr)
+            self.assertNotIn("receiptFile", res_wr)
 
     def test_redact_clears_nothing_it_cannot_make_safe(self):
         cases = {

@@ -16,6 +16,10 @@ from typing import Any
 
 UTC = datetime.timezone(datetime.timedelta(0))
 DEFAULT_TERMS_FILE = Path.home() / ".config" / "skillknot" / "blocked-terms.md"
+MISSING_DEFAULT_TERMS_MSG = (
+    "No blocked-terms file at ~/.config/skillknot/blocked-terms.md, "
+    "so private names were not checked."
+)
 
 ANSI_ESCAPE_RE = re.compile(r"\x1b\[[0-9;?]*[ -/]*[@-~]|\x1b[@-Z\\-_]")
 EMAIL_RE = re.compile(r"[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}")
@@ -306,19 +310,16 @@ def load_blocked_terms(
 ) -> tuple[list[str], str | None]:
     """Load lowercase blocked terms from Markdown bullets without silencing errors."""
     path = Path(terms_file) if terms_file else DEFAULT_TERMS_FILE
-    if not path.exists():
-        if terms_file:
-            return [], f"Blocked terms file not found: {path}"
-        return [], (
-            "No blocked-terms file at ~/.config/skillknot/blocked-terms.md, "
-            "so private names were not checked."
-        )
     try:
         raw = path.read_text(encoding="utf-8")
-    except OSError as exc:
+    except FileNotFoundError:
+        if terms_file:
+            return [], f"Blocked terms file not found: {path}"
+        return [], MISSING_DEFAULT_TERMS_MSG
+    except (OSError, UnicodeDecodeError) as exc:
         return (
             [],
-            f"Cannot read blocked terms file ({path.name}): {exc.strerror or exc}",
+            f"Cannot read blocked terms file ({path.name}): {getattr(exc, 'strerror', None) or exc}",
         )
     body = re.sub(r"\A---\n.*?\n---\n", "", raw, flags=re.DOTALL)
     terms: list[str] = []
