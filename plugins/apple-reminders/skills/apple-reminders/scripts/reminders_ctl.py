@@ -220,6 +220,12 @@ def _has_unclosed_fence(lines: list[str]) -> bool:
     return in_fence
 
 
+def _indent_width(line: str) -> int:
+    """Measure leading indentation width with Markdown 4-space tab stops."""
+    expanded = line.expandtabs(4)
+    return len(expanded) - len(expanded.lstrip(" "))
+
+
 def _is_block_start(line: str) -> bool:
     return bool(
         not line.strip()
@@ -257,7 +263,7 @@ def _skip_indented_children(lines: list[str], start: int, item_indent: int) -> i
             j += 1
         if j >= n or MD_HEADING_RE.match(lines[j]):
             break
-        indent = len(lines[j]) - len(lines[j].lstrip(" "))
+        indent = _indent_width(lines[j])
         if indent <= item_indent:
             break
         opened = _match_fence_open(lines[j])
@@ -274,7 +280,7 @@ def _skip_indented_children(lines: list[str], start: int, item_indent: int) -> i
             if _match_fence_open(lines[i]) is not None:
                 break
             child_li = MD_LIST_ITEM_RE.match(lines[i])
-            if child_li and len(child_li.group(1)) <= item_indent:
+            if child_li and _indent_width(lines[i]) <= item_indent:
                 break
             i += 1
     return i
@@ -355,7 +361,7 @@ def filter_notes_for_cloud(notes_markdown: str, private_lists: tuple[str, ...]) 
 
         li_m = MD_LIST_ITEM_RE.match(line)
         if li_m:
-            item_indent = len(li_m.group(1))
+            item_indent = _indent_width(line)
             own_lines = [line]
             i += 1
             while i < n and lines[i].strip() and not _is_block_start(lines[i]):
@@ -412,7 +418,7 @@ def filter_notes_for_cloud(notes_markdown: str, private_lists: tuple[str, ...]) 
                         li_m = MD_LIST_ITEM_RE.match(lines[i])
                         if not li_m:
                             break
-                        item_indent = len(li_m.group(1))
+                        item_indent = _indent_width(lines[i])
                         i += 1
                         while (
                             i < n and lines[i].strip() and not _is_block_start(lines[i])
@@ -575,12 +581,10 @@ def _strip_yaml_scalar(raw: str) -> str:
                 chars.append(ch)
                 i += 1
         if not closed:
-            raise PolicyError(f"Unclosed quoted YAML scalar: {val}")
+            raise PolicyError("Unclosed quoted YAML scalar.")
         trailing = val[i:].lstrip()
         if trailing and not trailing.startswith("#"):
-            raise PolicyError(
-                f"Unexpected trailing text after quoted YAML scalar: {val}"
-            )
+            raise PolicyError("Unexpected trailing text after quoted YAML scalar.")
         return "".join(chars).strip()
     return _strip_inline_comment(val)
 
@@ -683,63 +687,74 @@ def load_policy(policy_path: Path | None = None) -> ListPolicy:
         if not stripped or stripped.startswith("#"):
             continue
         indent = len(line) - len(line.lstrip(" "))
-        if indent == 0:
-            section = None
-            key, sep, rest = stripped.partition(":")
-            if not sep:
-                raise PolicyError(f"{path}:{lineno}: malformed frontmatter line.")
-            k = key.strip()
-            val = rest.strip()
-            if k == "default_list":
-                default_list = _strip_yaml_scalar(val)
-            elif k in ("cloud_lists", "private_lists"):
-                clean_val = _strip_inline_comment(val)
-                target = cloud_lists if k == "cloud_lists" else private_lists
-                if clean_val.startswith("[") and clean_val.endswith("]"):
-                    target.extend(_parse_inline_list(clean_val))
-                elif not clean_val:
-                    section = k
-                else:
-                    raise PolicyError(f"{path}:{lineno}: '{k}' must be a YAML list.")
-            elif k == "aliases":
-                clean_val = _strip_inline_comment(val)
-                if clean_val == "{}":
-                    section = None
-                elif not clean_val:
-                    section = "aliases"
-                else:
-                    raise PolicyError(
-                        f"{path}:{lineno}: 'aliases' must be a key: List Name mapping."
-                    )
-            else:
-                raise PolicyError(
-                    f"{path}:{lineno}: unknown frontmatter key '{k}' (expected default_list, cloud_lists, private_lists, or aliases)."
-                )
-        else:
-            if section in ("cloud_lists", "private_lists"):
-                if not stripped.startswith("-"):
-                    raise PolicyError(
-                        f"{path}:{lineno}: expected '- List Name' under {section}."
-                    )
-                item = _strip_yaml_scalar(stripped[1:])
-                if item:
-                    (cloud_lists if section == "cloud_lists" else private_lists).append(
-                        item
-                    )
-            elif section == "aliases":
-                akey, sep, arest = stripped.partition(":")
+        try:
+            if indent == 0 and not (
+                section in ("cloud_lists", "private_lists") and stripped.startswith("-")
+            ):
+                section = None
+                key, sep, rest = stripped.partition(":")
                 if not sep:
+                    raise PolicyError(f"{path}:{lineno}: malformed frontmatter line.")
+                k = key.strip()
+                val = rest.strip()
+                if k == "default_list":
+                    default_list = _strip_yaml_scalar(val)
+                elif k in ("cloud_lists", "private_lists"):
+                    clean_val = _strip_inline_comment(val)
+                    target = cloud_lists if k == "cloud_lists" else private_lists
+                    if clean_val.startswith("[") and clean_val.endswith("]"):
+                        target.extend(_parse_inline_list(clean_val))
+                    elif not clean_val:
+                        section = k
+                    else:
+                        raise PolicyError(
+                            f"{path}:{lineno}: '{k}' must be a YAML list."
+                        )
+                elif k == "aliases":
+                    clean_val = _strip_inline_comment(val)
+                    if clean_val == "{}":
+                        section = None
+                    elif not clean_val:
+                        section = "aliases"
+                    else:
+                        raise PolicyError(
+                            f"{path}:{lineno}: 'aliases' must be a key: List Name mapping."
+                        )
+                else:
                     raise PolicyError(
-                        f"{path}:{lineno}: expected 'alias: List Name' under aliases."
+                        f"{path}:{lineno}: unknown frontmatter key (expected default_list, cloud_lists, private_lists, or aliases)."
                     )
-                clean_key = fold_name(_strip_yaml_scalar(akey))
-                clean_val = _strip_yaml_scalar(arest)
-                if clean_key and clean_val:
-                    aliases[clean_key] = clean_val
             else:
-                raise PolicyError(
-                    f"{path}:{lineno}: unexpected indented line outside list or aliases block."
-                )
+                if section in ("cloud_lists", "private_lists"):
+                    if not stripped.startswith("-"):
+                        raise PolicyError(
+                            f"{path}:{lineno}: expected '- List Name' under {section}."
+                        )
+                    item = _strip_yaml_scalar(stripped[1:])
+                    if item:
+                        (
+                            cloud_lists if section == "cloud_lists" else private_lists
+                        ).append(item)
+                elif section == "aliases":
+                    akey, sep, arest = stripped.partition(":")
+                    if not sep:
+                        raise PolicyError(
+                            f"{path}:{lineno}: expected 'alias: List Name' under aliases."
+                        )
+                    clean_key = fold_name(_strip_yaml_scalar(akey))
+                    clean_val = _strip_yaml_scalar(arest)
+                    if clean_key and clean_val:
+                        aliases[clean_key] = clean_val
+                else:
+                    raise PolicyError(
+                        f"{path}:{lineno}: unexpected indented line outside list or aliases block."
+                    )
+        except PolicyError as exc:
+            msg = str(exc)
+            prefix = f"{path}:{lineno}:"
+            if msg.startswith(prefix):
+                raise
+            raise PolicyError(f"{prefix} {msg}") from exc
 
     return ListPolicy(
         path=path,

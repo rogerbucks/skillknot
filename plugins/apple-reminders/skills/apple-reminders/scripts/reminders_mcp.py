@@ -228,6 +228,18 @@ def _text_result(text: str, *, is_error: bool = False) -> dict[str, Any]:
     return res
 
 
+def _require_list_arg(
+    value: Any, field: str, *, required: bool = False
+) -> list[Any] | None:
+    if value is None:
+        if required:
+            raise ValueError(f"'{field}' must be a JSON array.")
+        return None
+    if not isinstance(value, list):
+        raise ValueError(f"'{field}' must be a JSON array.")  # noqa: TRY004
+    return value
+
+
 def dispatch_tool_call(
     name: str,
     arguments: dict[str, Any] | None,
@@ -237,6 +249,10 @@ def dispatch_tool_call(
         [dict[str, Any]], dict[str, Any]
     ] = reminders_ctl.invoke_eventkit_backend,
 ) -> dict[str, Any]:
+    if arguments is not None and not isinstance(arguments, dict):
+        return _text_result(
+            "ERROR: tool arguments must be a JSON object.", is_error=True
+        )
     args = arguments or {}
     try:
         policy = reminders_ctl.load_policy(policy_path)
@@ -270,8 +286,9 @@ def dispatch_tool_call(
             return _text_result("\n".join(lines) if lines else "(no visible lists)")
 
         if name == "reminders_query":
+            lists = _require_list_arg(args.get("lists"), "lists")
             res = svc.query(
-                lists=args.get("lists"),
+                lists=lists,
                 state=str(args.get("state") or "open"),
                 due=str(args.get("due") or "any"),
                 search=str(args.get("search") or ""),
@@ -293,12 +310,19 @@ def dispatch_tool_call(
             return _text_result("\n".join(lines))
 
         if name == "reminders_get":
-            items = svc.get_by_ids(list(args.get("ids") or []), lists=args.get("lists"))
+            ids = _require_list_arg(args.get("ids"), "ids", required=True)
+            lists = _require_list_arg(args.get("lists"), "lists")
+            assert ids is not None
+            items = svc.get_by_ids(ids, lists=lists)
             return _text_result(json.dumps({"items": items}, indent=2))
 
         if name == "reminders_add":
+            raw_items = _require_list_arg(args.get("items"), "items", required=True)
+            assert raw_items is not None
+            if not all(isinstance(it, dict) for it in raw_items):
+                raise ValueError("Each item in 'items' must be a JSON object.")
             res = svc.add_items(
-                list(args.get("items") or []),
+                raw_items,
                 create_list=bool(args.get("create_list")),
                 dry_run=bool(args.get("dry_run")),
             )
@@ -311,6 +335,8 @@ def dispatch_tool_call(
             return _text_result("\n".join(lines))
 
         if name == "reminders_update":
+            ids = _require_list_arg(args.get("ids"), "ids", required=True)
+            assert ids is not None
             patch = {
                 k: args[k]
                 for k in (
@@ -329,7 +355,7 @@ def dispatch_tool_call(
                 if k in args
             }
             res = svc.update_items(
-                list(args.get("ids") or []),
+                ids,
                 patch,
                 create_list=bool(args.get("create_list")),
                 dry_run=bool(args.get("dry_run")),
@@ -341,8 +367,10 @@ def dispatch_tool_call(
             )
 
         if name == "reminders_complete":
+            ids = _require_list_arg(args.get("ids"), "ids", required=True)
+            assert ids is not None
             res = svc.update_items(
-                list(args.get("ids") or []),
+                ids,
                 {"completed": not bool(args.get("undo"))},
                 dry_run=bool(args.get("dry_run")),
             )
@@ -353,8 +381,10 @@ def dispatch_tool_call(
             )
 
         if name == "reminders_delete":
+            ids = _require_list_arg(args.get("ids"), "ids", required=True)
+            assert ids is not None
             res = svc.delete_items(
-                list(args.get("ids") or []),
+                ids,
                 dry_run=bool(args.get("dry_run")),
             )
             prefix = "[dry-run delete] " if res["dry_run"] else "[deleted] "
@@ -377,6 +407,8 @@ def dispatch_tool_call(
         reminders_ctl.BackendError,
         ValueError,
         TypeError,
+        AttributeError,
+        OSError,
     ) as exc:
         return _text_result(f"ERROR: {exc}", is_error=True)
 
@@ -391,10 +423,18 @@ def handle_rpc_message(
 ) -> dict[str, Any] | None:
     method = msg.get("method")
     msg_id = msg.get("id")
-    params = msg.get("params") or {}
+    raw_params = msg.get("params")
 
     if msg_id is None:
         return None
+
+    if raw_params is not None and not isinstance(raw_params, dict):
+        return {
+            "jsonrpc": "2.0",
+            "id": msg_id,
+            "error": {"code": -32602, "message": "Invalid params: expected object"},
+        }
+    params: dict[str, Any] = raw_params or {}
 
     if method == "initialize":
         client_ver = str(params.get("protocolVersion") or DEFAULT_PROTOCOL_VERSION)
@@ -415,7 +455,7 @@ def handle_rpc_message(
         return {"jsonrpc": "2.0", "id": msg_id, "result": {"tools": TOOLS}}
 
     if method == "tools/call":
-        if not isinstance(params, dict) or not params.get("name"):
+        if not params.get("name"):
             return {
                 "jsonrpc": "2.0",
                 "id": msg_id,
@@ -423,9 +463,7 @@ def handle_rpc_message(
             }
         tool_res = dispatch_tool_call(
             str(params["name"]),
-            params.get("arguments")
-            if isinstance(params.get("arguments"), dict)
-            else {},
+            params.get("arguments"),
             policy_path=policy_path,
             backend=backend,
         )
@@ -452,11 +490,17 @@ def serve_stdio() -> int:
 
         use_headers = first_line.lower().startswith(b"content-length:")
         if use_headers:
-            length = int(first_line.split(b":", 1)[1].strip())
+            raw_len = first_line.split(b":", 1)[1].strip()
             while True:
                 hdr = stdin.readline()
                 if not hdr or hdr in (b"\r\n", b"\n"):
                     break
+            try:
+                length = int(raw_len)
+            except ValueError:
+                continue
+            if length <= 0:
+                continue
             body = stdin.read(length)
         else:
             body = stripped
@@ -468,7 +512,17 @@ def serve_stdio() -> int:
         if not isinstance(payload, dict):
             continue
 
-        reply = handle_rpc_message(payload)
+        try:
+            reply = handle_rpc_message(payload)
+        except Exception as exc:  # noqa: BLE001
+            msg_id = payload.get("id")
+            if msg_id is None:
+                continue
+            reply = {
+                "jsonrpc": "2.0",
+                "id": msg_id,
+                "error": {"code": -32603, "message": f"Internal error: {exc}"},
+            }
         if reply is None:
             continue
         encoded = json.dumps(reply, separators=(",", ":")).encode("utf-8")
