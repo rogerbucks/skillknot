@@ -376,6 +376,44 @@ class HandoffCheckTests(unittest.TestCase):
         self.assertEqual(data["repos"][0]["stash_count"], 1)
         self.assertTrue(data["needs_save"])
 
+        # 7. Branch tracking a local branch that is ahead of remote -> ahead=1, needs_save=True
+        local_track_repo = self.root / "local-track-repo"
+        _init_repo(local_track_repo, with_remote=True)
+        (local_track_repo / "unpushed.txt").write_text("local\n", encoding="utf-8")
+        _git(local_track_repo, "add", "unpushed.txt")
+        _git(local_track_repo, "commit", "-m", "local main ahead")
+        _git(local_track_repo, "checkout", "--track", "main", "-b", "topic")
+        rc, out, _ = self._run_cli(["--repo", str(local_track_repo), "--json"])
+        self.assertEqual(rc, 0)
+        data = json.loads(out)
+        self.assertEqual(data["repos"][0]["ahead"], 1)
+        self.assertEqual(data["repos"][0]["behind"], "unknown")
+        self.assertTrue(data["needs_save"])
+
+    def test_truncated_file_lists_keep_full_counts_and_require_repo_or_worktree(self):
+        rc_empty, _, err_empty = self._run_cli(["--quiet"])
+        self.assertEqual(rc_empty, 1)
+        self.assertIn("--repo", err_empty)
+
+        repo = self.root / "many-files-repo"
+        _init_repo(repo, with_remote=True)
+        for idx in range(30):
+            (repo / f"note_{idx:02d}.md").write_text("x\n", encoding="utf-8")
+
+        rc, out, _ = self._run_cli(["--repo", str(repo), "--json"])
+        self.assertEqual(rc, 0)
+        data = json.loads(out)
+        r0 = data["repos"][0]
+        self.assertEqual(r0["dirty_count"], 30)
+        self.assertEqual(r0["modified_count"], 0)
+        self.assertEqual(r0["untracked_count"], 30)
+        self.assertTrue(r0["files_truncated"])
+        self.assertEqual(len(r0["untracked_files"]), 25)
+
+        rc_q, out_q, _ = self._run_cli(["--repo", str(repo), "--quiet"])
+        self.assertEqual(rc_q, 0)
+        self.assertIn("dirty=30 (mod=0, untracked=30) [list truncated]", out_q)
+
     def test_sanitized_errors_for_oserror_and_timeout(self):
         repo = self.root / "err-repo"
         _init_repo(repo, with_remote=True)

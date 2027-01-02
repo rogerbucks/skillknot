@@ -21,9 +21,10 @@ python3 "${CLAUDE_SKILL_DIR}/scripts/handoff_check.py" --repo <repo> [--worktree
 ```
 
 Use `--json` for structured output. `handoff_check.py` covers working-tree dirty state, stashes,
-unpushed commits (via upstream tracking or `HEAD --not --remotes`, reporting `ahead=unknown` when
-no remote-tracking refs exist), untracked test/temp files, scratch files, and optional session
-stats; Step 9 still checks PR and GitHub Project state. Determinism replaces manual local
+unpushed commits on the checked-out `HEAD` (via remote upstream tracking or `HEAD --not --remotes`,
+reporting `ahead=unknown` when no remote-tracking refs exist; other local branches are not
+scanned), untracked test/temp files, scratch files, and optional session stats; Step 9 still
+checks PR and GitHub Project state. Determinism replaces manual local
 inspection, **never** the sweep or close-out steps: record uncaptured decisions, findings, tasks,
 and local note/doc updates in Steps 1–6, verify in Step 7, and leave commits, pushes, and any
 other outward or irreversible actions to Step 9 under its confirmation rule.
@@ -165,9 +166,11 @@ actions remain for the user to check:
   tracker updates): `Handoff done — outstanding actions:` followed by a concise bullet list of what
   the user needs to check.
 
-Never output `Handoff done` prematurely while waiting on the 4-choice Step 9 confirmation prompt,
-while an unclosed item awaits user guidance or remains unsaved, or when **Save** halts on a
-blocker before completing (report `Handoff blocked — <exact blocker>` instead).
+Never output `Handoff done` prematurely while waiting on the 4-choice Step 9 confirmation prompt
+(or a blocking Step 9 question that has not yet been answered), or when **Save** halts on a
+blocker before completing (report `Handoff blocked — <exact blocker>` instead). Declined,
+deferred, or optional follow-up items (including unapplied protected-path fix offers) belong under
+`Handoff done — outstanding actions:`.
 
 ## Compaction order
 

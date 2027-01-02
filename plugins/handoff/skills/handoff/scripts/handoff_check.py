@@ -3,11 +3,12 @@
 
 Checks git repository/worktree dirty state (using ``--no-optional-locks``,
 ``-c core.fsmonitor=false``, ``--untracked-files=all``, and NUL-delimited
-``-z`` paths), stashes, unpushed ahead/behind counts (via
-upstream tracking or ``for-each-ref`` / ``rev-list --not --remotes``),
-untracked test/temp files (with tracked-file reference checks), scratch files,
-and optional in-process session_stats metrics, with error messages sanitized to
-omit home and full repository paths.
+``-z`` paths), stashes, unpushed ahead/behind counts on the checked-out ``HEAD``
+(via remote upstream tracking verified with ``rev-parse --symbolic-full-name @{u}``
+or ``for-each-ref`` / ``rev-list --not --remotes``), untracked test/temp files
+(with tracked-file reference checks), scratch files, and optional in-process
+session_stats metrics, with error messages sanitized to omit home and full
+repository paths.
 
 Standard library only. Zero network calls. Strictly read-only (writes no files).
 """
@@ -202,6 +203,9 @@ def inspect_git_dir(
                 "exists": False,
                 "branch": None,
                 "dirty_count": 0,
+                "modified_count": 0,
+                "untracked_count": 0,
+                "files_truncated": False,
                 "modified_files": [],
                 "untracked_files": [],
                 "stash_count": 0,
@@ -227,9 +231,17 @@ def inspect_git_dir(
         untracked_all,
     ) = _parse_porcelain_v2(status_proc.stdout)
 
+    remote_tracking_ab = False
+    if has_ab:
+        up_proc = _run_git(repo_dir, ("rev-parse", "--symbolic-full-name", "@{u}"))
+        remote_tracking_ab = (
+            up_proc.returncode == 0
+            and up_proc.stdout.strip().startswith("refs/remotes/")
+        )
+
     ahead: int | str
     behind: int | str
-    if has_ab:
+    if remote_tracking_ab:
         ahead = parsed_ahead
         behind = parsed_behind
     elif branch_oid == "(initial)":
@@ -275,6 +287,12 @@ def inspect_git_dir(
         "exists": True,
         "branch": branch,
         "dirty_count": dirty_count,
+        "modified_count": len(modified_sorted),
+        "untracked_count": len(untracked_sorted),
+        "files_truncated": (
+            len(modified_sorted) > MAX_FILES_LIST
+            or len(untracked_sorted) > MAX_FILES_LIST
+        ),
         "modified_files": modified_sorted[:MAX_FILES_LIST],
         "untracked_files": untracked_sorted[:MAX_FILES_LIST],
         "stash_count": stash_count,
@@ -338,6 +356,9 @@ def collect_handoff_receipt(
     brain_dir: str | None,
     transcript: str | None,
 ) -> dict[str, object]:
+    if not repos and worktree is None:
+        raise ValueError("At least one --repo or --worktree is required.")
+
     repo_summaries: list[dict[str, object]] = []
     throwaway_candidates: list[dict[str, object]] = []
 
@@ -403,10 +424,20 @@ def collect_handoff_receipt(
 def _format_git_line(prefix: str, item: dict[str, object]) -> str:
     if not item["exists"]:
         return f"{prefix}: {item['name']} (not present)"
+    mod_files = item["modified_files"]
+    untracked_files = item["untracked_files"]
+    mod_count = item.get(
+        "modified_count", len(mod_files) if isinstance(mod_files, list) else 0
+    )
+    untracked_count = item.get(
+        "untracked_count",
+        len(untracked_files) if isinstance(untracked_files, list) else 0,
+    )
+    trunc = " [list truncated]" if item.get("files_truncated") else ""
     return (
         f"{prefix}: {item['name']} [{item['branch'] or 'unknown'}] "
-        f"| dirty={item['dirty_count']} (mod={len(item['modified_files'])}, "
-        f"untracked={len(item['untracked_files'])}) "
+        f"| dirty={item['dirty_count']} (mod={mod_count}, "
+        f"untracked={untracked_count}){trunc} "
         f"| ahead={item['ahead']} behind={item['behind']} stash={item['stash_count']}"
     )
 
