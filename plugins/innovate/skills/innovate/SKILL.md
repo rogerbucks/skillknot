@@ -1,38 +1,36 @@
 ---
 name: innovate
-description: Use when the user asks how to design, simplify, rethink, or solve an open-ended architecture, workflow, or stuck problem where conventional options feel heavy, expensive, or repetitive. Do not activate for simple lookups, confirmations, or small mechanical fixes.
+description: Use when asked to design, simplify, rethink, or solve an open-ended architecture, workflow, or stuck problem; skip for simple lookups or small fixes.
 license: MPL-2.0
-compatibility: Works in any agent harness. Needs no scripts or external tools. Reads an optional personal overlay from ~/.config/skillknot/innovate.md.
+compatibility: Works in any agent harness. Needs no scripts or external tools. Reads ~/.config/skillknot/innovate.md if present.
 ---
 
 # innovate: kill-a-step, reframe, and filter by real constraints
 
 Use this four-step loop to avoid textbook defaults while keeping proposals grounded and durable.
-Read `~/.config/skillknot/innovate.md` first if it exists for personal constraints or defaults.
+Read `~/.config/skillknot/innovate.md` first if present for personal constraints or defaults.
 
 ## Steps
 
 1. **Kill-a-step and reuse-first audit**
-   - Before proposing anything new, inspect existing repositories, goals, tools, and open files.
-   - Ask explicitly: *Can we delete this step entirely, swap one thin seam, or reuse an asset that already exists?*
+   - Inspect existing repos, goals, tools, and open files before proposing anything new.
+   - Ask: *Can we delete this step, swap one thin seam, or reuse an existing asset?*
 
 2. **Diverge across three lenses**
-   - **Challenge a hidden assumption:** Which constraint is treated as fixed when it is actually negotiable?
+   - **Challenge a hidden assumption:** Which constraint treated as fixed is negotiable?
    - **Borrow across domains:** How would aviation checklists, Unix pipes, games, or lean manufacturing solve this?
-   - **Invert failure:** What guarantees failure (lock-in, sprawl, manual upkeep, hallucinations), and how do we design the opposite?
+   - **Invert failure:** What guarantees failure (lock-in, sprawl, manual upkeep, hallucinations), and what is its opposite?
 
 3. **Filter against real constraints**
-   - Respect privacy boundaries (local-only private tier vs. cloud-safe tier).
+   - Enforce privacy boundaries (local-only private tier vs. cloud-safe tier).
    - Prefer the cheapest effective layer: deterministic script, then local model, then fast model, then strongest model.
-   - Keep data in open formats with low ongoing upkeep and zero vendor lock-in.
-   - Cut anything clever that is fragile.
+   - Keep open formats with low upkeep and zero lock-in; cut fragile cleverness.
 
 4. **Present as a visual decision packet**
-   - Lead with a compact diagram or tradeoff table in plain language, with exact technical details tucked cleanly alongside.
-   - Include: problem, one recommendation, distinct options (at least one reframe or asymmetric option), key context, and what happens if not done.
-   - Name human vs. agent actions explicitly.
+   - Lead with a compact diagram or tradeoff table in plain language, with technical details alongside.
+   - Include: problem, one recommendation, distinct options (at least one reframe), context, risk if skipped, and explicit human vs. agent actions.
 
 ## Validation
 
-- Confirm the recommendation names at least one deleted step or reused asset, or states plainly why none exists.
-- Confirm the option set is not limited to minor variations of one textbook answer.
+- Confirm the recommendation names at least one deleted step or reused asset (or states why none exists).
+- Confirm the options include a genuine reframe, not variations of one textbook answer.
