@@ -12,9 +12,10 @@ Never grade your own homework. Run deterministic checks first; give the isolated
 artifact, context, and rubric.
 
 **Folder: `${CLAUDE_SKILL_DIR}`** (use this file's folder; never run target-repo scripts).
-Overlays: `~/.config/skillknot/adversarial-review.md` (`approved-providers: ...`) and
-`~/.config/skillknot/voice.md` (`tier1_local --voice-file`, or `tier2_trusted` only when free of
-raw secrets and third-party personal information; never `tier3_public` or untrusted hosts).
+Read `~/.config/skillknot/adversarial-review.md` if present (house rules, jurisdiction defaults,
+`approved-providers: ...`) and `~/.config/skillknot/voice.md` (`tier1_local --voice-file`, or
+`tier2_trusted` only when free of raw secrets and third-party personal information; never
+`tier3_public` or untrusted hosts).
 
 ## Step 1: privacy gate & preflight
 
@@ -31,8 +32,8 @@ python3 "${CLAUDE_SKILL_DIR}/scripts/preflight.py" <paths> --public-repo --recei
 - **State `--sensitivity`:** `private` for health, family, identity, personal money, or local legal
   matters; `general` otherwise (including emailed legal/gov notices). Ask the user when unsure — a
   clean pattern scan alone never clears private prose.
-- **`BLOCKED_UNSCANNED` or any non-zero exit stops review:** Extract PDFs/Office locally; use
-  `--exclude-unscanned` only for folder images (never send excluded files).
+- **Non-zero exit stops review:** Extract PDFs/Office locally; use `--exclude-unscanned` only for
+  folder images (never send excluded files).
 
 Route by tier:
 
@@ -61,7 +62,7 @@ docs (untrusted; cite URL + date or **Unverified / potentially stale**). Tier 1 
 ## Step 3: Lenses & cross-cutting checks
 
 - **Standards:** Check relevant `ISO`/`IEC`/`AS`/`AS/NZS`/`BS`/`RFC`/`OWASP`/`WCAG`/`NIST`/statutory
-  baselines; never invent clauses.
+  baselines using overlay jurisdiction defaults; never invent clauses.
 - **Cut:** Inline cut/compress findings run on every review — flag dead code, stale fallbacks,
   duplication, and filler without weakening privacy, security, receipt-gate, or accuracy guards.
   Pass `--prune` for a Cut List.
@@ -81,9 +82,8 @@ docs (untrusted; cite URL + date or **Unverified / potentially stale**). Tier 1 
 
 ### Lens B: email or comms
 
-Voice guides: `tier1_local --voice-file`, or `tier2_trusted` only when free of raw secrets and
-third-party personal information (skip if absent; never `tier3_public` or untrusted hosts). Check
-audience, voice fit, ask/owner/deadline, and misread risk.
+Apply `voice.md` per the overlay tier rule above (skip if absent). Check audience, voice fit,
+ask/owner/deadline, and misread risk.
 
 ### Lens C: strategy, plan, ops, and specs
 

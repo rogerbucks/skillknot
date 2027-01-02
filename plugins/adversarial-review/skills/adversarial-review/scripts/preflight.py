@@ -224,7 +224,7 @@ def _ai_advisories(
                     span = int(node.end_lineno) - node.lineno + 1
                     if span > limits["max_func_lines"]:
                         adv.append(
-                            f"ai_long_function:{node.name}:{span}>{limits['max_func_lines']}"
+                            f"ai_long_function:L{node.lineno}:{span}>{limits['max_func_lines']}"
                         )
     return adv
 

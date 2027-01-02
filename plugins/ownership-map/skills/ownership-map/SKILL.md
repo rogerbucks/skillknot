@@ -10,9 +10,13 @@ compatibility: Needs web search. Works with any agent. Drawing the map needs a d
 Registered owners rarely show who has power. Trace the **ultimate controller**, their **sister
 assets**, and the **gap between stated purpose and where capital actually goes**.
 
-Execution: for **public or Tier 2 (non-private)** sources only, delegate parallel filing lookups
+Privacy & execution: classify inputs by path and topic **before** any cloud model reads them.
+**Private** inputs (credentials/keys, personal IDs, health/family/financial/local-legal files, or
+`private`/`secret`/`confidential`/`restricted` paths) must never enter a cloud thread or cloud
+subagent — use a host-configured local loopback route only, or stop and report **BLOCKED** if no
+local route exists. For **public or non-private** sources only, delegate parallel filing lookups
 and corporate-tree searches to fast isolated research subagents so raw filings stay out of the
-main conversation (never route Tier 1 private files to a cloud-backed subagent).
+main conversation.
 
 Read project rules first, then `~/.config/skillknot/ownership-map.md` if present.
 

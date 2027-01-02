@@ -51,19 +51,23 @@ Read `~/.config/skillknot/document-synthesis.md` if present. In Antigravity, als
 2. **Preflight (zero tokens):** Run any workspace inbox intake once, then:
 
    ```sh
-   python3 scripts/doc_synth.py preflight --input <dir> --out-dir <run_dir> --lens digest
+   python3 scripts/doc_synth.py preflight --input <dir> --out-dir <run_dir> --zone research|local-private --lens digest
    ```
 
    Stop on `blocked_privacy > 0` or `blocked_hidden_chars > 0` (never bypass). Note `pending_ocr`
    files (local OCR or list as gaps).
-3. **Map waves:** Never dump raw files into the coordinator context. Pull packets via
-   `doc_synth.py wave --out-dir <run_dir> --json`. For Tier 2 (`research`), pass packets only to
-   isolated worker subagents per [references/lenses.md](references/lenses.md). For Tier 1
-   (`local-private`), write wave output with `(umask 077; python3 scripts/doc_synth.py wave --out-dir <run_dir> --json > <local_wave_file>)`
-   so the file is created `0o600` and read only by a local loopback script (never print it to
-   stdout or a cloud coordinator context; if no local-script route exists, stop and report
-   **BLOCKED**). Commit with
-   `doc_synth.py record --out-dir <run_dir> --input <wave_out.json>`, escalating only
+3. **Map waves:** Never dump raw files or `wave --json` stdout into the coordinator context.
+   Redirect wave packets to a file the coordinator **never reads**:
+   - **Tier 2 (`research`):** Write
+     `python3 scripts/doc_synth.py wave --out-dir <run_dir> --json > <wave_file>`, and have each
+     isolated worker subagent read **only** its assigned document from `<wave_file>` per
+     [references/lenses.md](references/lenses.md).
+   - **Tier 1 (`local-private`):** Write
+     `(umask 077; python3 scripts/doc_synth.py wave --out-dir <run_dir> --json > <local_wave_file>)`
+     (`0o600`), read only by a local loopback script (never print to stdout or a cloud context; if
+     no local-script route exists, stop and report **BLOCKED**).
+
+   Commit with `doc_synth.py record --out-dir <run_dir> --input <wave_out.json>`, escalating only
    `needs_escalation: true`.
 4. **Reduce:** Pass **only** `checkpoint.jsonl` records (plus manifest metadata and `pending_ocr`)
    to one synthesis pass citing `(source_id, span_id)` pairs; above ~80 docs use a two-level cluster

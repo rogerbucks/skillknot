@@ -367,9 +367,7 @@ class PreflightAndRedactTests(unittest.TestCase):
         by_name = {Path(item["path"]).name: item for item in res["files"]}
         self.assertIn("ai_prompt_bloat:201>100", by_name["SKILL.md"]["advisories"])
         self.assertIn("ai_source_size:14>8", by_name["module.py"]["advisories"])
-        self.assertIn(
-            "ai_long_function:big_fn:14>8", by_name["module.py"]["advisories"]
-        )
+        self.assertIn("ai_long_function:L1:14>8", by_name["module.py"]["advisories"])
         self.assertEqual(by_name["test_module.py"]["advisories"], [])
         self.assertIn("ai_source_size:13>8", by_name["broken.py"]["advisories"])
         self.assertEqual(

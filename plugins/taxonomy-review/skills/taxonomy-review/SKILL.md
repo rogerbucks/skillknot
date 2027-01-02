@@ -7,9 +7,13 @@ compatibility: Works with any agent that can list and read the files or records 
 
 # taxonomy-review: recommend merges and splits, never move a file unasked
 
-Execution: for **Tier 2 (non-private) or public** trees only, delegate folder counting and
+Privacy & execution: classify paths and topics **before** any cloud model reads a file or
+listing. **Private** trees (credentials/keys, personal IDs, health/family/financial/local-legal
+files, or `private`/`secret`/`confidential`/`restricted` paths) must never enter a cloud thread or
+cloud subagent — use a host-configured local loopback route only, or stop and report **BLOCKED**
+if no local route exists. For **non-private or public** trees only, delegate folder counting and
 tag-inventory scans to fast isolated research subagents so large listings stay out of the main
-conversation (never send Tier 1 private files to a cloud-backed subagent).
+conversation.
 
 Read project rules first, then `~/.config/skillknot/taxonomy-review.md` if present. A **group**
 (e.g. a folder) is the single home an item lives in; a **tag** is a label, and an item may hold

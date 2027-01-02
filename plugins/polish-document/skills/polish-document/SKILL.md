@@ -10,13 +10,16 @@ compatibility: Works with any agent that can read and write Markdown files. Diag
 **Formatting alone is the lowest-value pass.** Fix structure before prose, prose before Markdown,
 and Markdown before diagrams.
 
-Execution: for **Tier 2 (non-private) or public** files only, delegate multi-file consistency
-checks or large formatting sweeps to isolated worker subagents after reading the full source
-(never send Tier 1 private files to a cloud-backed subagent; use a local loopback endpoint
-instead).
+Privacy & execution: classify files by path and topic **before** any cloud model reads them.
+**Private** files (credentials/keys, personal IDs, health/family/financial/local-legal records, or
+`private`/`secret`/`confidential`/`restricted` paths) must never enter a cloud thread or cloud
+subagent — process them only via a host-configured local loopback endpoint/script, or stop and
+report **BLOCKED** if no local route exists. For **non-private or public** files only, read the
+whole cleared source before proposing anything (never polish from an excerpt) and delegate
+multi-file consistency checks or large formatting sweeps to isolated worker subagents.
 
-Read project rules first, then `~/.config/skillknot/polish-document.md` if present. **Read the
-whole file before proposing anything** — never polish from an excerpt.
+Read project rules first, then `~/.config/skillknot/polish-document.md` if present. Never polish
+from an excerpt — read the whole cleared file first.
 
 | Pass | Question | Output |
 | --- | --- | --- |
