@@ -339,6 +339,63 @@ class PreflightAndRedactTests(unittest.TestCase):
         self.assertEqual(code_req, 2)
         self.assertEqual(res_req["overallTier"], "BLOCKED_CONFIG")
 
+    def test_preflight_ai_sizing_advisories_and_tokens(self):
+        skill = self.root / "SKILL.md"
+        skill.write_text("x" * 200 + "\n", encoding="utf-8")
+        src = self.root / "module.py"
+        src.write_text(
+            "def big_fn():\n" + "    x = 1\n" * 12 + "    return x\n",
+            encoding="utf-8",
+        )
+        test_file = self.root / "test_module.py"
+        test_file.write_text(
+            "def test_big():\n" + "    y = 1\n" * 12 + "    assert y == 1\n",
+            encoding="utf-8",
+        )
+        broken_py = self.root / "broken.py"
+        broken_py.write_text("def oops(:\n" + "x = 1\n" * 12, encoding="utf-8")
+
+        res, code = preflight.run_preflight(
+            [str(skill), str(src), str(test_file), str(broken_py)],
+            sensitivity="general",
+            terms_file=str(self.terms_file),
+            max_prompt_chars=100,
+            max_source_lines=8,
+            max_func_lines=8,
+        )
+        self.assertEqual(code, 0)
+        by_name = {Path(item["path"]).name: item for item in res["files"]}
+        self.assertIn("ai_prompt_bloat:201>100", by_name["SKILL.md"]["advisories"])
+        self.assertIn("ai_source_size:14>8", by_name["module.py"]["advisories"])
+        self.assertIn(
+            "ai_long_function:big_fn:14>8", by_name["module.py"]["advisories"]
+        )
+        self.assertEqual(by_name["test_module.py"]["advisories"], [])
+        self.assertIn("ai_source_size:13>8", by_name["broken.py"]["advisories"])
+        self.assertEqual(
+            res["totalEstimatedTokens"],
+            sum(item["estimatedTokens"] for item in res["files"]),
+        )
+        self.assertGreater(by_name["SKILL.md"]["charCount"], 200)
+        self.assertGreater(by_name["module.py"]["lineCount"], 10)
+
+        rc, out = _capture_main(
+            preflight.main,
+            [
+                str(src),
+                "--sensitivity",
+                "general",
+                "--max-source-lines",
+                "8",
+                "--max-func-lines",
+                "8",
+                "--terms-file",
+                str(self.terms_file),
+            ],
+        )
+        self.assertEqual(rc, 0)
+        self.assertIn("middle-of-file comprehension", out)
+
     def test_redact_swaps_consistently_and_protects_map(self):
         src = self.root / "statement.md"
         out_file = self.root / "statement.scrubbed.md"

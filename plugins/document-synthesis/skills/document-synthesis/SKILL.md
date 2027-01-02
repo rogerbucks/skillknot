@@ -56,20 +56,21 @@ Read `~/.config/skillknot/document-synthesis.md` if present. In Antigravity, als
 
    Stop on `blocked_privacy > 0` or `blocked_hidden_chars > 0` (never bypass). Note `pending_ocr`
    files (local OCR or list as gaps).
-3. **Map waves:** Pull packets via `doc_synth.py wave --out-dir <run_dir> --json` — never dump raw
-   files or document text into the coordinator context. For Tier 2 (`research`), pass packets only to
+3. **Map waves:** Never dump raw files into the coordinator context. Pull packets via
+   `doc_synth.py wave --out-dir <run_dir> --json`. For Tier 2 (`research`), pass packets only to
    isolated worker subagents per [references/lenses.md](references/lenses.md). For Tier 1
-   (`local-private`), redirect `doc_synth.py wave --out-dir <run_dir> --json > <wave_in.json>` to a
-   local file that only a local script reads to call the loopback endpoint (never print it to stdout
-   or a cloud thread; if no local-script route exists, stop and report **BLOCKED**). Commit with
+   (`local-private`), redirect `doc_synth.py wave --out-dir <run_dir> --json` output straight to a
+   local `0o600` file read only by a local loopback script (never print it to stdout or a cloud
+   coordinator context; if no local-script route exists, stop and report **BLOCKED**). Commit with
    `doc_synth.py record --out-dir <run_dir> --input <wave_out.json>`, escalating only
    `needs_escalation: true`.
 4. **Reduce:** Pass **only** `checkpoint.jsonl` records (plus manifest metadata and `pending_ocr`)
    to one synthesis pass citing `(source_id, span_id)` pairs; above ~80 docs use a two-level cluster
    reduce ([references/cli-and-stages.md](references/cli-and-stages.md)).
 5. **Verify & render:** Run `doc_synth.py verify --out-dir <run_dir> --synthesis <run_dir>/synthesis.json`
-   then `doc_synth.py render --out-dir <run_dir> --topic workspace-main`. Unverified claims move
-   to **Ungrounded / Needs Check**.
+   then `doc_synth.py render --out-dir <run_dir> --topic workspace-main`. Items with no valid
+   citation move to `ungrounded` (**Ungrounded / Needs Check**); items with at least one valid span
+   stay published with bad spans dropped and counted under `ungrounded_citations` — inspect both.
 6. **Land (`apply=false` default):** Save `synthesis-preview.md` as a low-trust source
    (`trust_status: "not checked"`). Import `proposal-bundle.json` (`apply=true`) only if explicitly
    asked.

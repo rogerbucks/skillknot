@@ -320,6 +320,45 @@ class OmlxReviewTests(unittest.TestCase):
         self.assertEqual(code_h, 2)
         self.assertEqual(res_h["code"], "BLOCKED_HIDDEN_CHARS")
 
+    def test_ai_lens_and_output_discipline(self):
+        self.assertIn("ai", omlx_review.LENS_PROMPTS)
+        for lens, prompt in omlx_review.LENS_PROMPTS.items():
+            self.assertIn(omlx_review.REVIEWER_OUTPUT_DISCIPLINE, prompt, lens)
+
+        inp = self.root / "SKILL.md"
+        inp.write_text("# demo\n\nPlain skill.\n", encoding="utf-8")
+        out_report = self.root / "ai_review.md"
+
+        server = http.server.ThreadingHTTPServer(("127.0.0.1", 0), _LoopbackHandler)
+        port = server.server_address[1]
+        thread = threading.Thread(target=server.serve_forever, daemon=True)
+        thread.start()
+        try:
+            url = f"http://127.0.0.1:{port}/v1/chat/completions"
+            _LoopbackHandler.mode = "ok_review"
+            rc, _ = _capture_main(
+                omlx_review.main,
+                [
+                    "--input",
+                    str(inp),
+                    "--out",
+                    str(out_report),
+                    "--lens",
+                    "ai",
+                    "--endpoint",
+                    url,
+                ],
+            )
+            self.assertEqual(rc, 0)
+            sent_sys = json.loads(_LoopbackHandler.last_body)["messages"][0]["content"]
+            self.assertIn("<=6 KB", sent_sys)
+            self.assertIn(
+                "script -> local loopback -> fast model -> frontier model", sent_sys
+            )
+        finally:
+            server.shutdown()
+            server.server_close()
+
 
 if __name__ == "__main__":
     unittest.main()

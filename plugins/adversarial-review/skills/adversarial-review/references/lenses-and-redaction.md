@@ -14,7 +14,7 @@ disabled, writes the critique to a `0o600` file, and prints only a safe JSON sta
 ```bash
 python3 "<skill_dir>/scripts/omlx_review.py" \
   --input <path> \
-  --lens code|comms|strategy \
+  --lens code|comms|strategy|ai \
   [--voice-file <path>] \
   [--context-facts <scrubbed_facts_file>] \
   [--out <local_report_path>] \
@@ -72,7 +72,7 @@ python3 "<skill_dir>/scripts/redact.py" \
   or unread in full, cite only the standard ID plus the principle or failure mode and tag exact
   clauses `Verify in full text (paywalled/unverified)`.
 
-## 4. Extended rubric for Lens B & Lens C
+## 4. Extended rubric for Lens B, Lens C & Lens D
 
 ### Lens B: email or comms
 
@@ -95,3 +95,17 @@ python3 "<skill_dir>/scripts/redact.py" \
   honor systems that should be enforced by deterministic scripts, checks, or hooks.
 - **Invariants:** Vendor lock-in, hidden recurring costs, unchallenged assumptions, excessive manual
   upkeep, safety/compliance gaps, and simpler reuse-first or standards-based alternatives.
+
+### Lens D: AI skills, prompts, MCP tools, and agent CLIs
+
+- **Hot-path prompt budget:** Keep always-loaded instructions (`SKILL.md`, `AGENTS.md`,
+  `CLAUDE.md`, `GEMINI.md`, agent definitions) `<=6 KB` with detailed schemas, examples, and
+  walkthroughs offloaded to lazy `references/`.
+- **Tool & CLI projection:** Flag unbounded list/dump tool outputs, unfiltered full-file dumps, and
+  chatty logs that waste context; require pagination, field projection, or summary output shapes.
+- **Compute tiering:** Check that work uses the cheapest effective layer (`script -> local
+  loopback -> fast model -> frontier model`) and does not burn frontier tokens on deterministic
+  checks or mechanical edits.
+- **Compression fidelity & output signal:** Verify that slimming never weakens privacy tiers,
+  security checks, receipt gates, or accuracy invariants, and require direct verdict-first review
+  output with zero preamble, closing recap, or pasted input excerpts.

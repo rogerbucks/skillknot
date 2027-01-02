@@ -38,9 +38,15 @@ def reviewer_prompts(raw: str) -> list[str]:
             calls = [event["tool_input"]]
             keys = ("subagent_type", "prompt")
         else:
-            calls = event["toolCall"]["args"]["Subagents"]
-            if isinstance(calls, str):
-                calls = json.loads(calls)
+            args = event["toolCall"]["args"]
+            if "Subagents" in args:
+                calls = args["Subagents"]
+                if isinstance(calls, str):
+                    calls = json.loads(calls)
+            elif "TypeName" in args:
+                calls = [args]
+            else:
+                raise KeyError("Subagents")
             keys = ("TypeName", "Prompt")
         return [
             str(call[keys[1]])
