@@ -232,7 +232,11 @@ def parse_transcript_file(
     models: list[str] = []
     models_seen: set[str] = set()
     prev_model: str | None = None
+    plan_model: str | None = None
+    prev_turn_exited_plan = False
+    had_user_input_since_prev_turn = False
     model_switches = 0
+    orchestrator_switches = 0
     high_ctx_model_switches = 0
     prev_ctx: int | None = None
     cache_busts = 0
@@ -289,6 +293,7 @@ def parse_transcript_file(
             step_type = obj.get("type")
             if step_type == "USER_INPUT":
                 user_turns += 1
+                had_user_input_since_prev_turn = True
                 if step_gap_over_5m:
                     user_idle_resumed = True
             elif step_type == "PLANNER_RESPONSE":
@@ -306,18 +311,27 @@ def parse_transcript_file(
                 context_history.append(ctx_tok)
 
                 cur_model = sanitize_token(obj.get("model"), MODEL_DISALLOWED_RE)
+                is_plan_exec_handoff = False
                 if cur_model is not None:
                     if cur_model not in models_seen:
                         models_seen.add(cur_model)
                         models.append(cur_model)
                     if prev_model is not None and cur_model != prev_model:
+                        is_plan_exec_handoff = prev_turn_exited_plan or (
+                            plan_model is not None
+                            and had_user_input_since_prev_turn
+                            and cur_model == plan_model
+                        )
                         model_switches += 1
-                        if prev_ctx is not None and prev_ctx >= 50_000:
+                        if is_plan_exec_handoff:
+                            orchestrator_switches += 1
+                        elif prev_ctx is not None and prev_ctx >= 50_000:
                             high_ctx_model_switches += 1
                     prev_model = cur_model
 
                 if (
                     not user_idle_resumed
+                    and not is_plan_exec_handoff
                     and prev_ctx is not None
                     and prev_ctx >= 10_000
                     and (
@@ -327,6 +341,8 @@ def parse_transcript_file(
                 ):
                     cache_busts += 1
                 user_idle_resumed = False
+                had_user_input_since_prev_turn = False
+                prev_turn_exited_plan = False
                 prev_ctx = ctx_tok
 
                 raw_calls = obj.get("tool_calls")
@@ -346,6 +362,10 @@ def parse_transcript_file(
                         key_tools[tname] += 1
                     if tname == "invoke_subagent":
                         called_invoke_subagent = True
+                    if tname == "exit_plan_mode":
+                        prev_turn_exited_plan = True
+                        if cur_model is not None:
+                            plan_model = cur_model
                     raw_args = tc.get("args")
                     args = raw_args if isinstance(raw_args, dict) else {}
                     if tname == "write_file":
@@ -497,6 +517,7 @@ def parse_transcript_file(
         "cache_hit_pct": cache_hit_pct,
         "models": models,
         "model_switches": model_switches,
+        "orchestrator_switches": orchestrator_switches,
         "high_ctx_model_switches": high_ctx_model_switches,
         "cache_busts": cache_busts,
         "tool_calls_total": tool_calls_total,
