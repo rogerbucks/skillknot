@@ -170,14 +170,23 @@ def _find_throwaway_candidates(
         if not _is_throwaway_name(rel_path):
             continue
         basename = PurePosixPath(rel_path).name
-        referenced = False
+        referenced: bool | str = False
         if has_tracked and basename:
-            grep_proc = _run_git(
-                repo_dir,
-                ("grep", "-F", "-l", "--", basename),
-                timeout=3,
-            )
-            referenced = grep_proc.returncode == 0 and bool(grep_proc.stdout.strip())
+            try:
+                grep_proc = _run_git(
+                    repo_dir,
+                    ("grep", "-F", "-l", "--", basename),
+                    timeout=3,
+                )
+            except subprocess.TimeoutExpired:
+                referenced = "unknown"
+            else:
+                if grep_proc.returncode == 0:
+                    referenced = bool(grep_proc.stdout.strip())
+                elif grep_proc.returncode == 1:
+                    referenced = False
+                else:
+                    referenced = "unknown"
         candidates.append(
             {
                 "repo": repo_name,
@@ -265,12 +274,18 @@ def inspect_git_dir(
             ahead = "unknown"
             behind = "unknown"
 
-    stash_proc = _run_git(repo_dir, ("stash", "list"))
-    stash_count = (
-        sum(1 for line in stash_proc.stdout.splitlines() if line.strip())
-        if stash_proc.returncode == 0
-        else 0
-    )
+    stash_count: int | str
+    try:
+        stash_proc = _run_git(repo_dir, ("stash", "list"))
+    except subprocess.TimeoutExpired:
+        stash_count = "unknown"
+    else:
+        if stash_proc.returncode == 0:
+            stash_count = sum(
+                1 for line in stash_proc.stdout.splitlines() if line.strip()
+            )
+        else:
+            stash_count = "unknown"
 
     ls_proc = _run_git(repo_dir, ("ls-files", "-z"))
     has_tracked = ls_proc.returncode == 0 and bool(ls_proc.stdout)
@@ -342,6 +357,7 @@ def _item_needs_save(item: dict[str, object]) -> bool:
     ahead = item.get("ahead", 0)
     return (
         (isinstance(dirty_count, int) and dirty_count > 0)
+        or stash_count == "unknown"
         or (isinstance(stash_count, int) and stash_count > 0)
         or ahead == "unknown"
         or (isinstance(ahead, int) and ahead > 0)
@@ -462,9 +478,13 @@ def format_compact_text(receipt: dict[str, object]) -> str:
         )
         for cand in candidates[:10]:
             assert isinstance(cand, dict)
-            ref_label = (
-                "referenced" if cand["referenced_by_tracked"] else "unreferenced"
-            )
+            ref_status = cand["referenced_by_tracked"]
+            if ref_status == "unknown":
+                ref_label = "reference status unknown"
+            elif ref_status is True:
+                ref_label = "referenced"
+            else:
+                ref_label = "unreferenced"
             lines.append(
                 f"- {cand['repo']}/{cand['path']} ({cand['scope']}, {ref_label})"
             )

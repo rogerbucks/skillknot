@@ -573,6 +573,90 @@ class HandoffCheckTests(unittest.TestCase):
         self.assertIsNone(data_b["session_stats"])
         self.assertIn("exceeds size limit", data_b["stats_error"])
 
+    def test_git_stash_and_grep_failures_report_unknown(self):
+        repo = self.root / "git-fail-repo"
+        _init_repo(repo, with_remote=True)
+        real_run_git = handoff_check._run_git
+
+        # 1. Failed git stash list -> stash_count="unknown", needs_save=True
+        def stash_fail(repo_dir, args, timeout=5):
+            if args[:2] == ("stash", "list"):
+                return subprocess.CompletedProcess(
+                    args=["git", *args], returncode=128, stdout="", stderr="stash error"
+                )
+            return real_run_git(repo_dir, args, timeout=timeout)
+
+        with mock.patch.object(handoff_check, "_run_git", side_effect=stash_fail):
+            rc_sf, out_sf, err_sf = self._run_cli(["--repo", str(repo), "--json"])
+            rc_sf_txt, out_sf_txt, _ = self._run_cli(["--repo", str(repo), "--quiet"])
+        self.assertEqual(rc_sf, 0)
+        self.assertEqual(err_sf, "")
+        data_sf = json.loads(out_sf)
+        self.assertEqual(data_sf["repos"][0]["stash_count"], "unknown")
+        self.assertTrue(data_sf["needs_save"])
+        self.assertEqual(rc_sf_txt, 0)
+        self.assertIn("stash=unknown", out_sf_txt)
+        self.assertIn("Needs save: yes", out_sf_txt)
+
+        # 2. Timed-out git stash list -> stash_count="unknown", needs_save=True
+        def stash_timeout(repo_dir, args, timeout=5):
+            if args[:2] == ("stash", "list"):
+                raise subprocess.TimeoutExpired(
+                    cmd=["git", "-C", str(repo), "stash", "list"], timeout=timeout
+                )
+            return real_run_git(repo_dir, args, timeout=timeout)
+
+        with mock.patch.object(handoff_check, "_run_git", side_effect=stash_timeout):
+            rc_st, out_st, err_st = self._run_cli(["--repo", str(repo), "--json"])
+        self.assertEqual(rc_st, 0)
+        self.assertEqual(err_st, "")
+        data_st = json.loads(out_st)
+        self.assertEqual(data_st["repos"][0]["stash_count"], "unknown")
+        self.assertTrue(data_st["needs_save"])
+
+        # Add an untracked throwaway file for git grep failure tests
+        (repo / "test_check.tmp").write_text("temp\n", encoding="utf-8")
+
+        # 3. Timed-out git grep -> referenced_by_tracked="unknown"
+        def grep_timeout(repo_dir, args, timeout=5):
+            if args and args[0] == "grep":
+                raise subprocess.TimeoutExpired(
+                    cmd=["git", "-C", str(repo), "grep"], timeout=timeout
+                )
+            return real_run_git(repo_dir, args, timeout=timeout)
+
+        with mock.patch.object(handoff_check, "_run_git", side_effect=grep_timeout):
+            rc_gt, out_gt, err_gt = self._run_cli(["--repo", str(repo), "--json"])
+            rc_gt_txt, out_gt_txt, _ = self._run_cli(["--repo", str(repo), "--quiet"])
+        self.assertEqual(rc_gt, 0)
+        self.assertEqual(err_gt, "")
+        data_gt = json.loads(out_gt)
+        self.assertEqual(
+            data_gt["throwaway_candidates"][0]["referenced_by_tracked"], "unknown"
+        )
+        self.assertEqual(rc_gt_txt, 0)
+        self.assertIn("reference status unknown", out_gt_txt)
+
+        # 4. Failed git grep (exit 2) -> referenced_by_tracked="unknown"
+        def grep_fail(repo_dir, args, timeout=5):
+            if args and args[0] == "grep":
+                return subprocess.CompletedProcess(
+                    args=["git", *args], returncode=2, stdout="", stderr="grep failed"
+                )
+            return real_run_git(repo_dir, args, timeout=timeout)
+
+        with mock.patch.object(handoff_check, "_run_git", side_effect=grep_fail):
+            rc_gf, out_gf, err_gf = self._run_cli(["--repo", str(repo), "--json"])
+            rc_gf_txt, out_gf_txt, _ = self._run_cli(["--repo", str(repo), "--quiet"])
+        self.assertEqual(rc_gf, 0)
+        self.assertEqual(err_gf, "")
+        data_gf = json.loads(out_gf)
+        self.assertEqual(
+            data_gf["throwaway_candidates"][0]["referenced_by_tracked"], "unknown"
+        )
+        self.assertEqual(rc_gf_txt, 0)
+        self.assertIn("reference status unknown", out_gf_txt)
+
 
 if __name__ == "__main__":
     unittest.main()

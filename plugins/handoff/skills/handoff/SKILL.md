@@ -13,8 +13,8 @@ compatibility: Any agent that can read and write files or notes; no scripts requ
 where decisions, tasks, notes, and checks live). If neither exists, ask once where tasks and
 decisions go (default: `decisions/` and `tasks/`).
 
-When Python 3.9+ is available, run the deterministic preflight check upfront in one `<1s` pass
-instead of multi-turn status commands:
+When Python 3.9+ is available, run the deterministic preflight check upfront as a **starting
+snapshot** in one `<1s` pass instead of manual multi-turn status commands:
 
 ```sh
 python3 "${CLAUDE_SKILL_DIR}/scripts/handoff_check.py" --repo <repo> [--worktree <worktree>] [--conversation-id <id>] --quiet
@@ -24,10 +24,11 @@ Use `--json` for structured output. `handoff_check.py` covers working-tree dirty
 unpushed commits on the checked-out `HEAD` (via remote upstream tracking or `HEAD --not --remotes`,
 reporting `ahead=unknown` when no remote-tracking refs exist; other local branches are not
 scanned), untracked test/temp files, scratch files, and optional session stats; Step 9 still
-checks PR and GitHub Project state. Determinism replaces manual local
-inspection, **never** the sweep or close-out steps: record uncaptured decisions, findings, tasks,
-and local note/doc updates in Steps 1–6, verify in Step 7, and leave commits, pushes, and any
-other outward or irreversible actions to Step 9 under its confirmation rule.
+checks PR and GitHub Project state. Determinism replaces manual local inspection **only for that
+opening snapshot**, **never** the sweep, later checks, or close-out steps: record uncaptured
+decisions, findings, tasks, and local note/doc updates in Steps 1–6, verify in Step 7, leave
+commits, pushes, and any other outward or irreversible actions to Step 9 under its confirmation
+rule, and re-run `handoff_check.py` in Step 9 after Steps 1–7 writes and again after **Save**.
 
 ```text
 0 Scope -> 1 Sweep -> 2 Filter -> 3 Mark -> 4 Release -> 5 Clean up -> 6 Sync docs -> 7 Verify -> 8 Report -> 9 Confirm & close out
@@ -74,8 +75,11 @@ state progress. Never release someone else's claim.
 ## 5. Clean up test files
 
 List throwaway test files created during verification before moving them to trash/archive (never
-delete outright unless asked). Check that nothing links to or depends on a file before removing or
-moving it, and keep any file cited as evidence (if unsure, keep and report it).
+delete outright unless asked). `handoff_check.py`'s `unreferenced` label only checks tracked files
+under `--repo` via `git grep` at the time of the opening snapshot (before Steps 1–4 write new
+notes or records). Never trust `unreferenced` alone: re-check references across newly written or
+untracked notes, decision/task records, scratch files, and other paths before moving anything, and
+keep any file cited as evidence (if unsure, keep and report it).
 
 ## 6. Sync docs
 
@@ -127,9 +131,12 @@ skill, runbook, helper script, or command pattern.
 
 ## 9. Close-out check & confirmation
 
-Inspect uncommitted/untracked in-scope edits, stashes, unpushed commits, branch/PR state, linked
-GitHub Project items, and active sub-threads/drafts (confirm no secrets, scratch, or out-of-scope
-edits).
+After all Steps 1–7 writes complete, run a **fresh** `handoff_check.py` pass (or run `git status`,
+`git stash list`, and unpushed-commit checks when Python 3.9+ is unavailable) to inspect current
+uncommitted/untracked in-scope edits, stashes, and unpushed commits—never rely on `Needs save: no`
+from the pre-Step-0 starting snapshot, because Steps 1–7 may have written or updated files. Also
+inspect branch/PR state, linked GitHub Project items, and active sub-threads/drafts (confirm no
+secrets, scratch, or out-of-scope edits).
 
 Whenever any unclosed item from the conversation needs user guidance, a choice, or protected-path
 approval (including durable skill or config fixes surfaced by `agent_diagnostics`), **prompt the user
@@ -154,10 +161,11 @@ ask the user to choose:
 If **Save** hits a failing check, conflict, missing auth, or guard refusal, stop and report the
 blocker — never force-push or bypass guards. **Never list "Discard" as an option.**
 
-Once close-out is complete (after **Save** finishes, after an unattended save via
-`~/.config/skillknot/handoff.md` finishes, or immediately when nothing needs saving), end the
-final response with an explicit **`Handoff done`** status line noting whether any outstanding
-actions remain for the user to check:
+Once **Save** finishes (including an unattended save via `~/.config/skillknot/handoff.md`), or after
+Steps 1–7 when nothing appeared to need saving, run a **fresh `handoff_check.py` pass again after
+Save** (or `git status`, `git stash list`, and unpushed-commit checks when Python is unavailable) to
+verify the final state before outputting `Handoff done`. End the final response with an explicit
+**`Handoff done`** status line noting whether any outstanding actions remain for the user to check:
 
 - Clean close-out: `Handoff done — no outstanding actions.`
 - Items needing user review or action (uncommitted edits, stashes, or unpushed commits—for

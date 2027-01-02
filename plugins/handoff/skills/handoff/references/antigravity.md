@@ -1,13 +1,17 @@
 # Antigravity handoff check & session stats
 
-Before Step 0, run the deterministic `handoff_check.py` helper to inspect repositories, the
-session's sibling worktree, untracked throwaway reference links, scratch files, and in-process
-`session_stats` in a single `<1s` pass. During **Step 8 (Report honestly)**, run `session_stats.py`
-with `--html` to render the visual card for the user.
+Before Step 0, run the deterministic `handoff_check.py` helper as a **starting snapshot** to
+inspect repositories, the session's sibling worktree, untracked throwaway reference links,
+scratch files, and in-process `session_stats` in a single `<1s` pass. During **Step 8 (Report
+honestly)**, run `session_stats.py` with `--html` to render the visual card for the user. During
+**Step 9 (Close-out check & confirmation)**, re-run `handoff_check.py` after all Steps 1–7 writes
+(never relying on `Needs save: no` from the opening snapshot) and **again after Save** before
+outputting `Handoff done`.
 
 ## Commands
 
-Deterministic preflight receipt (`--quiet` emits compact text; `--json` emits structured JSON):
+Deterministic check (`--quiet` emits compact text; `--json` emits structured JSON — run before
+Step 0 as the starting snapshot, and re-run in Step 9 after Steps 1–7 writes and again after Save):
 
 ```sh
 python3 "${CLAUDE_SKILL_DIR}/scripts/handoff_check.py" --repo <repo> [--worktree <worktree>] [--conversation-id <id>] --quiet
