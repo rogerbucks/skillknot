@@ -9,12 +9,13 @@ from __future__ import annotations
 
 import argparse
 import datetime
+import hashlib
 import html
 import json
 import re
 import stat
 import sys
-from pathlib import Path
+from pathlib import Path, PurePosixPath
 
 MAX_TRANSCRIPT_BYTES = 100 * 1024 * 1024
 MAX_SUBAGENTS = 50
@@ -24,6 +25,35 @@ CONV_ID_RE = re.compile(r"^[A-Za-z0-9][A-Za-z0-9._-]{0,127}$")
 UUID_RE = re.compile(r"[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}")
 MODEL_DISALLOWED_RE = re.compile(r"[^A-Za-z0-9._:/-]")
 TOOL_DISALLOWED_RE = re.compile(r"[^A-Za-z0-9_.-]")
+ENV_ASSIGN_RE = re.compile(r"^[A-Za-z_][A-Za-z0-9_]*=.*$")
+
+KNOWN_CLIS = frozenset(
+    {
+        "git",
+        "gh",
+        "python",
+        "python3",
+        "node",
+        "npm",
+        "pnpm",
+        "yarn",
+        "pytest",
+        "ruff",
+        "uv",
+        "uvx",
+        "cargo",
+        "go",
+        "ps",
+        "grep",
+        "rg",
+        "find",
+        "cat",
+        "diff",
+        "curl",
+        "jq",
+        "ls",
+    }
+)
 
 KEY_TOOLS = (
     "read_file",
@@ -135,6 +165,48 @@ def sanitize_token(value: object, disallowed_re: re.Pattern[str]) -> str | None:
     return cleaned or None
 
 
+def unwrap_arg(val: object) -> object:
+    """Decode stringified JSON scalars (or strip outer quotes) without crashing."""
+    if not isinstance(val, str):
+        return val
+    cur: object = val
+    for _ in range(2):
+        if not isinstance(cur, str):
+            break
+        s = cur.strip()
+        if len(s) >= 2 and s[0] == '"' and s[-1] == '"':
+            try:
+                cur = json.loads(s)
+                continue
+            except (json.JSONDecodeError, ValueError):
+                if s.count('"') == 2:
+                    return s[1:-1]
+                return cur
+        break
+    return cur
+
+
+def _classify_command_bucket(raw_cmd: object) -> str:
+    cmd = unwrap_arg(raw_cmd)
+    if not isinstance(cmd, str):
+        return "cmd:other"
+    tok = ""
+    for candidate in cmd.strip().split():
+        stripped = candidate.strip("\"'")
+        if not stripped or ENV_ASSIGN_RE.match(stripped):
+            continue
+        tok = stripped
+        break
+    if not tok:
+        return "cmd:other"
+    name = PurePosixPath(tok.replace("\\", "/")).name.lower()
+    if name == "python":
+        name = "python3"
+    if name in KNOWN_CLIS:
+        return f"cmd:{name}"
+    return "cmd:other"
+
+
 def parse_transcript_file(
     path: Path,
     parent_conv_id: str | None = None,
@@ -148,6 +220,7 @@ def parse_transcript_file(
     last_ts: datetime.datetime | None = None
     prev_ts: datetime.datetime | None = None
     idle_gaps_over_5m = 0
+    user_idle_resumed = False
 
     fresh_input_tokens = 0
     cache_read_tokens = 0
@@ -170,6 +243,12 @@ def parse_transcript_file(
     current_single_streak = 0
     max_single_tool_streak = 0
     key_tools = {name: 0 for name in KEY_TOOLS}
+    scratch_artifact_writes = 0
+    repo_write_rewrites = 0
+    seen_write_hashes: set[str] = set()
+    pending_tool_buckets: list[str] = []
+    generic_idx = 0
+    truncated_sources: dict[str, int] = {}
 
     failed_steps = 0
     truncated_steps = 0
@@ -196,32 +275,22 @@ def parse_transcript_file(
                 continue
 
             ts = parse_iso_timestamp(obj.get("created_at"))
+            step_gap_over_5m = False
             if ts is not None:
                 if first_ts is None:
                     first_ts = ts
                 last_ts = ts
                 if prev_ts is not None and (ts - prev_ts).total_seconds() > 300:
                     idle_gaps_over_5m += 1
+                    step_gap_over_5m = True
                 prev_ts = ts
 
-            exit_code = obj.get("exit_code")
-            if (
-                isinstance(exit_code, int)
-                and not isinstance(exit_code, bool)
-                and exit_code != 0
-            ):
-                failed_steps += 1
-
             content = obj.get("content")
-            if isinstance(content, str) and (
-                "truncated due to being too long" in content
-                or ("Partial read (" in content and "-byte limit" in content)
-            ):
-                truncated_steps += 1
-
             step_type = obj.get("type")
             if step_type == "USER_INPUT":
                 user_turns += 1
+                if step_gap_over_5m:
+                    user_idle_resumed = True
             elif step_type == "PLANNER_RESPONSE":
                 turns += 1
                 in_tok = safe_int(obj.get("input_tokens"))
@@ -248,7 +317,8 @@ def parse_transcript_file(
                     prev_model = cur_model
 
                 if (
-                    prev_ctx is not None
+                    not user_idle_resumed
+                    and prev_ctx is not None
                     and prev_ctx >= 10_000
                     and (
                         (cache_tok == 0 and in_tok >= 10_000)
@@ -256,6 +326,7 @@ def parse_transcript_file(
                     )
                 ):
                     cache_busts += 1
+                user_idle_resumed = False
                 prev_ctx = ctx_tok
 
                 raw_calls = obj.get("tool_calls")
@@ -267,12 +338,66 @@ def parse_transcript_file(
                 n_calls = len(calls)
                 tool_calls_total += n_calls
                 called_invoke_subagent = False
+                pending_tool_buckets = []
+                generic_idx = 0
                 for tc in calls:
                     tname = sanitize_token(tc.get("name"), TOOL_DISALLOWED_RE)
                     if tname in key_tools:
                         key_tools[tname] += 1
                     if tname == "invoke_subagent":
                         called_invoke_subagent = True
+                    raw_args = tc.get("args")
+                    args = raw_args if isinstance(raw_args, dict) else {}
+                    if tname == "write_file":
+                        raw_path = unwrap_arg(args.get("Path"))
+                        norm_path = (
+                            raw_path.replace("\\", "/").strip()
+                            if isinstance(raw_path, str)
+                            else ""
+                        )
+                        art_meta = (
+                            unwrap_arg(args.get("ArtifactMetadata"))
+                            if "ArtifactMetadata" in args
+                            else None
+                        )
+                        is_artifact = "ArtifactMetadata" in args and art_meta not in (
+                            None,
+                            "null",
+                        )
+                        is_brain = (
+                            "/.gemini/antigravity/brain/" in norm_path
+                            or "/.gemini/antigravity-cli/brain/" in norm_path
+                        )
+                        if is_artifact or is_brain:
+                            scratch_artifact_writes += 1
+                        else:
+                            overwrite_val = unwrap_arg(args.get("Overwrite"))
+                            is_overwrite = overwrite_val is True or (
+                                isinstance(overwrite_val, str)
+                                and overwrite_val.strip().lower() == "true"
+                            )
+                            path_hash = (
+                                hashlib.sha256(norm_path.encode("utf-8")).hexdigest()
+                                if norm_path
+                                else None
+                            )
+                            is_repeat = (
+                                path_hash is not None and path_hash in seen_write_hashes
+                            )
+                            if is_repeat or is_overwrite:
+                                repo_write_rewrites += 1
+                            if path_hash is not None:
+                                seen_write_hashes.add(path_hash)
+                    if tname == "read_file":
+                        pending_tool_buckets.append("read_file")
+                    elif tname == "run_command":
+                        pending_tool_buckets.append(
+                            _classify_command_bucket(args.get("CommandLine"))
+                        )
+                    elif tname in KEY_TOOLS:
+                        pending_tool_buckets.append(tname)
+                    else:
+                        pending_tool_buckets.append("tool:other")
 
                 if n_calls >= 1:
                     tool_turns += 1
@@ -289,6 +414,41 @@ def parse_transcript_file(
 
                 expecting_subagent_result = called_invoke_subagent
             else:
+                if step_type == "GENERIC":
+                    if generic_idx < len(pending_tool_buckets):
+                        bucket = pending_tool_buckets[generic_idx]
+                    else:
+                        bucket = "tool:other"
+                    generic_idx += 1
+
+                    exit_code = obj.get("exit_code")
+                    if (
+                        isinstance(exit_code, int)
+                        and not isinstance(exit_code, bool)
+                        and exit_code != 0
+                    ):
+                        is_sandbox_probe = (
+                            isinstance(content, str)
+                            and "There were sandbox errors that may or may not be related to the failure"
+                            in content
+                        )
+                        is_gh_pending = bucket == "cmd:gh" and exit_code == 8
+                        is_search_diff_miss = (
+                            bucket in ("cmd:diff", "cmd:grep", "cmd:rg")
+                            and exit_code == 1
+                        )
+                        if not (
+                            is_sandbox_probe or is_gh_pending or is_search_diff_miss
+                        ):
+                            failed_steps += 1
+
+                    if (
+                        isinstance(content, str)
+                        and "The tool's output was truncated due to being too long"
+                        in content
+                    ):
+                        truncated_steps += 1
+                        truncated_sources[bucket] = truncated_sources.get(bucket, 0) + 1
                 if (
                     collect_subagents
                     and expecting_subagent_result
@@ -319,6 +479,10 @@ def parse_transcript_file(
         round(tool_calls_total / tool_turns, 2) if tool_turns > 0 else 0.0
     )
 
+    sorted_truncated_sources = dict(
+        sorted(truncated_sources.items(), key=lambda item: (-item[1], item[0]))
+    )
+
     metrics: dict[str, object] = {
         "turns": turns,
         "user_turns": user_turns,
@@ -341,8 +505,11 @@ def parse_transcript_file(
         "single_tool_turns": single_tool_turns,
         "max_single_tool_streak": max_single_tool_streak,
         "key_tools": key_tools,
+        "scratch_artifact_writes": scratch_artifact_writes,
+        "repo_write_rewrites": repo_write_rewrites,
         "failed_steps": failed_steps,
         "truncated_steps": truncated_steps,
+        "truncated_sources": sorted_truncated_sources,
         "blank_lines": blank_lines,
         "malformed_lines": malformed_lines,
     }
@@ -389,20 +556,36 @@ def build_recommendations(stats: dict[str, object]) -> list[str]:
         )
 
     truncated = int(stats["truncated_steps"])
-    if truncated >= 2:
-        recs.append(
-            f"{truncated} tool outputs truncated; filter noisy CLI/log output (--quiet, --json fields, or head/tail) to keep context lean."
-        )
+    tool_calls_total = int(stats.get("tool_calls_total", 0))
+    if truncated >= 5 or (
+        truncated >= 3 and truncated / max(1, tool_calls_total) >= 0.10
+    ):
+        raw_sources = stats.get("truncated_sources")
+        src_dict = raw_sources if isinstance(raw_sources, dict) else {}
+        top_items = sorted(
+            ((str(k), int(v)) for k, v in src_dict.items() if int(v) > 0),
+            key=lambda item: (-item[1], item[0]),
+        )[:3]
+        if top_items:
+            top_src = ", ".join(f"{k}={v}" for k, v in top_items)
+            recs.append(
+                f"{truncated} outputs truncated ({top_src}); cap noisy calls (e.g. gh --jq, git diff --stat, ps/grep | cut -c 1-200, or line-ranged read_file)."
+            )
+        else:
+            recs.append(
+                f"{truncated} outputs truncated; cap noisy calls (e.g. gh --jq, git diff --stat, ps/grep | cut -c 1-200, or line-ranged read_file)."
+            )
 
-    writes = int(key_tools["write_file"])
+    repo_rewrites = int(stats.get("repo_write_rewrites", 0))
     edits = int(key_tools["edit_file"])
-    if writes >= 3 and writes > edits:
+    if repo_rewrites >= 3 and repo_rewrites > edits * 2:
         recs.append(
-            f"{writes} write_file vs {edits} edit_file calls; prefer targeted edit_file changes over full-file rewrites on existing files."
+            f"{repo_rewrites} non-scratch write_file rewrites vs {edits} edit_file calls; prefer targeted edit_file changes on existing files."
         )
 
     failed = int(stats["failed_steps"])
-    if failed >= 3:
+    run_cmds = int(key_tools.get("run_command", 0))
+    if failed >= 3 and failed / max(1, run_cmds) >= 0.15:
         recs.append(
             f"{failed} commands exited non-zero; isolate unsandboxed git/network commands and check flags upfront to avoid retry turns."
         )
@@ -636,6 +819,7 @@ def render_html_widget(report: dict[str, object]) -> str:
 
     hit = float(report["cache_hit_pct"])
     cache_busts = int(report["cache_busts"])
+    drop_label = "drop" if cache_busts == 1 else "drops"
     hit_var = (
         "--success"
         if (hit >= 80 and cache_busts == 0)
@@ -716,8 +900,19 @@ def render_html_widget(report: dict[str, object]) -> str:
     elif turns == 0 or total_in == 0:
         items = ["Insufficient transcript token data to evaluate session health."]
     else:
-        items = ["No issues flagged."]
-    rec_items = "".join(f"<li>{esc(item)}</li>" for item in items)
+        items = []
+
+    sparkline_class = ' class="sec"' if items else ""
+    opt_block = (
+        [
+            "    <div>",
+            '      <div class="muted" style="font-weight:600">Optimisations</div>',
+            f"      <ul>{''.join(f'<li>{esc(item)}</li>' for item in items)}</ul>",
+            "    </div>",
+        ]
+        if items
+        else []
+    )
 
     return "\n".join(
         [
@@ -750,7 +945,7 @@ def render_html_widget(report: dict[str, object]) -> str:
             "      </div>",
             '      <div class="card">',
             '        <div class="muted">KV Cache Hit</div>',
-            f'        <div class="val">{esc(hit)}% ({cache_busts} drops)</div>',
+            f'        <div class="val">{esc(hit)}% ({cache_busts} {drop_label})</div>',
             f'        <div class="bar"><div style="width:{hit_pct}%;background:var({hit_var})"></div></div>',
             f'        <div class="muted trunc" title="{models_esc}">models: {models_esc}</div>',
             "      </div>",
@@ -766,7 +961,7 @@ def render_html_widget(report: dict[str, object]) -> str:
             f'        <div class="muted">{failed} failed · {truncated} truncated</div>',
             "      </div>",
             "    </div>",
-            '    <div class="sec">',
+            f"    <div{sparkline_class}>",
             '      <div class="hdr"><span style="font-weight:600">Context trajectory</span><span class="muted">75K nudge · 150K ceiling</span></div>',
             '      <svg viewBox="0 0 360 64" role="img" aria-label="Context tokens across turns">',
             f'        <line x1="0" y1="{y_150}" x2="360" y2="{y_150}" stroke="var(--error)" stroke-width="1" stroke-dasharray="3 3" opacity="0.65" /><text x="358" y="{max(10.0, round(y_150 - 2.0, 1))}" text-anchor="end" font-size="12" fill="var(--muted-foreground)">150K</text>',
@@ -774,10 +969,7 @@ def render_html_widget(report: dict[str, object]) -> str:
             f"        {series_svg}",
             "      </svg>",
             "    </div>",
-            "    <div>",
-            '      <div class="muted" style="font-weight:600">Optimisations</div>',
-            f"      <ul>{rec_items}</ul>",
-            "    </div>",
+            *opt_block,
             "  </div>",
             "</body>",
             "</html>",

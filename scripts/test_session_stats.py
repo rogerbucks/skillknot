@@ -195,13 +195,31 @@ class SessionStatsTests(unittest.TestCase):
                 "type": "GENERIC",
                 "created_at": "2027-01-02T09:04:15Z",
                 "exit_code": 0,
-                "content": "Partial read (lines 1-22 of 22). Showing bytes 0-46080 of 60456 in this line range, truncated at the 46080-byte limit.",
+                "content": "The tool's output was truncated due to being too long.",
             },
             {
                 "type": "GENERIC",
                 "created_at": "2027-01-02T09:04:20Z",
                 "exit_code": 2,
-                "content": "Output was truncated due to being too long.",
+                "content": "The tool's output was truncated due to being too long.",
+            },
+            {
+                "type": "GENERIC",
+                "created_at": "2027-01-02T09:04:25Z",
+                "exit_code": 0,
+                "content": "The tool's output was truncated due to being too long.",
+            },
+            {
+                "type": "GENERIC",
+                "created_at": "2027-01-02T09:04:26Z",
+                "exit_code": 0,
+                "content": "The tool's output was truncated due to being too long.",
+            },
+            {
+                "type": "GENERIC",
+                "created_at": "2027-01-02T09:04:27Z",
+                "exit_code": 0,
+                "content": "The tool's output was truncated due to being too long.",
             },
             {
                 "type": "GENERIC",
@@ -219,7 +237,7 @@ class SessionStatsTests(unittest.TestCase):
         self.assertEqual(data["high_ctx_model_switches"], 1)
         self.assertEqual(data["max_single_tool_streak"], 5)
         self.assertEqual(data["peak_context_tokens"], 152_000)
-        self.assertEqual(data["truncated_steps"], 2)
+        self.assertEqual(data["truncated_steps"], 5)
         self.assertEqual(data["failed_steps"], 3)
         recs = data["recommendations"]
         self.assertEqual(len(recs), 4)
@@ -227,7 +245,7 @@ class SessionStatsTests(unittest.TestCase):
         self.assertIn("Avoid switching models mid-thread past 50K context", joined)
         self.assertIn("Low parallel batching", joined)
         self.assertIn("Peak context hit 152K (>=150K)", joined)
-        self.assertIn("tool outputs truncated", joined)
+        self.assertIn("outputs truncated", joined)
 
         # 2) Cache bust without model switch + un-delegated reads + write > edit + failed commands
         transcript2 = self.root / "bust_and_reads.jsonl"
@@ -262,9 +280,18 @@ class SessionStatsTests(unittest.TestCase):
                 input_tokens=1_000,
                 cache_read_tokens=35_000,
                 tool_calls=[
-                    {"name": "write_file", "args": {}},
-                    {"name": "write_file", "args": {}},
-                    {"name": "write_file", "args": {}},
+                    {
+                        "name": "write_file",
+                        "args": {"Path": "src/a.py", "Overwrite": True},
+                    },
+                    {
+                        "name": "write_file",
+                        "args": {"Path": "src/b.py", "Overwrite": True},
+                    },
+                    {
+                        "name": "write_file",
+                        "args": {"Path": "src/c.py", "Overwrite": True},
+                    },
                 ],
             ),
             {"type": "GENERIC", "exit_code": 1, "content": "fail 1"},
@@ -281,7 +308,7 @@ class SessionStatsTests(unittest.TestCase):
         joined2 = "\n".join(data2["recommendations"])
         self.assertIn("KV cache drop(s)", joined2)
         self.assertIn("8 file reads and 0 subagents", joined2)
-        self.assertIn("3 write_file vs 0 edit_file calls", joined2)
+        self.assertIn("3 non-scratch write_file rewrites vs 0 edit_file calls", joined2)
         self.assertIn("3 commands exited non-zero", joined2)
 
         # 3) Singular grammar check for 1 file read and 1 subagent at >=100K peak
@@ -603,7 +630,7 @@ class SessionStatsTests(unittest.TestCase):
             "Insufficient transcript token data to evaluate session health.", out0
         )
 
-        # 1-turn transcript -> flat line + No issues flagged
+        # 1-turn transcript -> flat line and clean widget omits Optimisations block
         one_file = self.root / "one_html.jsonl"
         write_jsonl(
             one_file,
@@ -622,7 +649,8 @@ class SessionStatsTests(unittest.TestCase):
         self.assertIn('points="0,', out1)
         self.assertIn("360,", out1)
         self.assertIn("<circle ", out1)
-        self.assertIn("No issues flagged.", out1)
+        self.assertNotIn("No issues flagged.", out1)
+        self.assertNotIn("Optimisations", out1)
         self.assertNotIn("=== SCRIPT REPORT ===", out1)
 
         # 60-turn transcript -> --json keeps bounded context_samples (<=24), no context_history
@@ -820,6 +848,417 @@ class SessionStatsTests(unittest.TestCase):
         data = json.loads(out)
         self.assertEqual(data["turns"], 1)
         self.assertEqual(data["peak_context_tokens"], 10000)
+
+    def test_scratch_and_artifact_writes_exempt_and_rewrites_privacy_safe(self):
+        scratch_log = self.root / "scratch_exempt.jsonl"
+        write_jsonl(
+            scratch_log,
+            [
+                planner_step(
+                    "2027-01-02T09:00:00Z",
+                    input_tokens=5000,
+                    cache_read_tokens=15000,
+                    tool_calls=[
+                        {
+                            "name": "write_file",
+                            "args": {
+                                "Path": "/workspace/.gemini/antigravity/brain/abc/scratch/pr.md",
+                                "Overwrite": True,
+                            },
+                        },
+                        {
+                            "name": "write_file",
+                            "args": {
+                                "Path": '"/workspace/.gemini/antigravity/brain/abc/scratch/issue.md"',
+                                "Overwrite": '"true"',
+                            },
+                        },
+                        {
+                            "name": "write_file",
+                            "args": {
+                                "Path": "/workspace/.gemini/antigravity-cli/brain/def/scratch/note.md",
+                                "Overwrite": True,
+                            },
+                        },
+                        {
+                            "name": "write_file",
+                            "args": {
+                                "Path": r"C:\work\.gemini\antigravity-cli\brain\def\scratch\win.md",
+                                "Overwrite": True,
+                            },
+                        },
+                        {
+                            "name": "write_file",
+                            "args": {
+                                "Path": "/workspace/artifacts/report.md",
+                                "ArtifactMetadata": {"UserFacing": True},
+                                "Overwrite": True,
+                            },
+                        },
+                        {
+                            "name": "write_file",
+                            "args": {
+                                "Path": '"/workspace/artifacts/plan.md"',
+                                "ArtifactMetadata": '{"UserFacing": true}',
+                                "Overwrite": '"true"',
+                            },
+                        },
+                        {
+                            "name": "write_file",
+                            "args": {
+                                "Path": "/workspace/.gemini/antigravity/brain/abc/scratch/pr.md",
+                                "Overwrite": True,
+                            },
+                        },
+                        {
+                            "name": "write_file",
+                            "args": {
+                                "Path": "/workspace/artifacts/summary.md",
+                                "ArtifactMetadata": {},
+                            },
+                        },
+                        {
+                            "name": "write_file",
+                            "args": {
+                                "Path": "src/canary_new_one.py",
+                                "Overwrite": False,
+                            },
+                        },
+                        {
+                            "name": "write_file",
+                            "args": {
+                                "Path": '"src/canary_new_two.py"',
+                                "Overwrite": '"false"',
+                            },
+                        },
+                    ],
+                )
+            ],
+        )
+
+        rc, out, _ = self._run_cli(["--transcript", str(scratch_log), "--json"])
+        self.assertEqual(rc, 0)
+        data = json.loads(out)
+        self.assertEqual(data["key_tools"]["write_file"], 10)
+        self.assertEqual(data["scratch_artifact_writes"], 8)
+        self.assertEqual(data["repo_write_rewrites"], 0)
+        self.assertFalse(any("write_file" in rec for rec in data["recommendations"]))
+
+        # 3+ non-scratch rewrites (repeated path + stringified/bool Overwrite) trigger rec with zero path leak
+        rewrite_log = self.root / "repo_rewrites.jsonl"
+        write_jsonl(
+            rewrite_log,
+            [
+                planner_step(
+                    "2027-01-02T09:00:00Z",
+                    input_tokens=5000,
+                    cache_read_tokens=15000,
+                    tool_calls=[
+                        {
+                            "name": "write_file",
+                            "args": {
+                                "Path": '"src/canary_module_alpha.py"',
+                                "Overwrite": False,
+                            },
+                        },
+                        {
+                            "name": "write_file",
+                            "args": {
+                                "Path": "src/canary_module_alpha.py",
+                                "Overwrite": False,
+                            },
+                        },
+                        {
+                            "name": "write_file",
+                            "args": {
+                                "Path": '"src/canary_module_beta.py"',
+                                "Overwrite": '"true"',
+                            },
+                        },
+                        {
+                            "name": "write_file",
+                            "args": {
+                                "Path": "src/canary_module_gamma.py",
+                                "Overwrite": True,
+                            },
+                        },
+                    ],
+                )
+            ],
+        )
+
+        for flag in ("--json", "--quiet", "--html"):
+            rc_r, out_r, _ = self._run_cli(["--transcript", str(rewrite_log), flag])
+            self.assertEqual(rc_r, 0)
+            self.assertNotIn("canary_module_alpha", out_r)
+            self.assertNotIn("canary_module_beta", out_r)
+            self.assertNotIn("canary_module_gamma", out_r)
+            self.assertIn(
+                "3 non-scratch write_file rewrites vs 0 edit_file calls", out_r
+            )
+
+        data_r = json.loads(
+            self._run_cli(["--transcript", str(rewrite_log), "--json"])[1]
+        )
+        self.assertEqual(data_r["repo_write_rewrites"], 3)
+
+    def test_truncation_source_attribution_and_drop_plurality(self):
+        trunc_log = self.root / "trunc_sources.jsonl"
+        write_jsonl(
+            trunc_log,
+            [
+                planner_step(
+                    "2027-01-02T09:00:00Z",
+                    input_tokens=5000,
+                    cache_read_tokens=15000,
+                    tool_calls=[
+                        {
+                            "name": "run_command",
+                            "args": {"CommandLine": "gh pr view 42 --json body"},
+                        },
+                        {
+                            "name": "run_command",
+                            "args": {"CommandLine": '"gh issue list"'},
+                        },
+                        {
+                            "name": "run_command",
+                            "args": {"CommandLine": '"/usr/bin/git" diff main'},
+                        },
+                        {
+                            "name": "run_command",
+                            "args": {"CommandLine": "FOO=1 ps aux"},
+                        },
+                        {
+                            "name": "read_file",
+                            "args": {"Path": "src/canary_big_file.py"},
+                        },
+                        {
+                            "name": "run_command",
+                            "args": {"CommandLine": '"/opt/custom_corp_tool" --dump'},
+                        },
+                    ],
+                ),
+                {
+                    "type": "GENERIC",
+                    "content": "The tool's output was truncated due to being too long.",
+                },
+                {
+                    "type": "GENERIC",
+                    "content": "The tool's output was truncated due to being too long.",
+                },
+                {
+                    "type": "GENERIC",
+                    "content": "The tool's output was truncated due to being too long.",
+                },
+                {
+                    "type": "GENERIC",
+                    "content": "The tool's output was truncated due to being too long.",
+                },
+                {
+                    "type": "GENERIC",
+                    "content": "Partial read (lines 1-10 of 500). Showing bytes 0-46080 of 90000, truncated at the 46080-byte limit.",
+                },
+                {
+                    "type": "GENERIC",
+                    "content": "The tool's output was truncated due to being too long.",
+                },
+            ],
+        )
+
+        rc_j, out_j, _ = self._run_cli(["--transcript", str(trunc_log), "--json"])
+        self.assertEqual(rc_j, 0)
+        data = json.loads(out_j)
+        self.assertEqual(data["truncated_steps"], 5)
+        self.assertEqual(
+            data["truncated_sources"],
+            {
+                "cmd:gh": 2,
+                "cmd:git": 1,
+                "cmd:other": 1,
+                "cmd:ps": 1,
+            },
+        )
+        self.assertEqual(
+            list(data["truncated_sources"].items()),
+            [
+                ("cmd:gh", 2),
+                ("cmd:git", 1),
+                ("cmd:other", 1),
+                ("cmd:ps", 1),
+            ],
+        )
+
+        for flag in ("--json", "--quiet", "--html"):
+            rc_f, out_f, _ = self._run_cli(["--transcript", str(trunc_log), flag])
+            self.assertEqual(rc_f, 0)
+            self.assertNotIn("custom_corp_tool", out_f)
+            self.assertNotIn("canary_big_file", out_f)
+            self.assertIn(
+                "5 outputs truncated (cmd:gh=2, cmd:git=1, cmd:other=1)", out_f
+            )
+
+        # Singular 1 drop vs 2 drops in HTML widget
+        base_report: dict[str, object] = {
+            "turns": 2,
+            "user_turns": 1,
+            "wall_seconds": 30,
+            "fresh_input_tokens": 1000,
+            "cache_read_tokens": 9000,
+            "output_tokens": 250,
+            "peak_context_tokens": 10000,
+            "context_samples": [10000, 10000],
+            "cache_hit_pct": 90.0,
+            "cache_busts": 1,
+            "models": ["model-fast-v1"],
+            "tool_calls_total": 4,
+            "tool_turns": 2,
+            "avg_tools_per_turn": 2.0,
+            "key_tools": {"invoke_subagent": 0},
+            "failed_steps": 0,
+            "truncated_steps": 0,
+            "subagents": {
+                "invoked_ids_found": 0,
+                "resolved_count": 0,
+                "unreadable_count": 0,
+                "fresh_input_tokens": 0,
+            },
+            "recommendations": [],
+        }
+        html_one = session_stats.render_html_widget(base_report)
+        self.assertIn("(1 drop)", html_one)
+        self.assertNotIn("(1 drops)", html_one)
+
+        base_report["cache_busts"] = 2
+        html_two = session_stats.render_html_widget(base_report)
+        self.assertIn("(2 drops)", html_two)
+
+    def test_false_positive_filters_idle_breaks_non_errors_and_rates(self):
+        # 1) >300s USER_INPUT break does not count as cache_bust; mid-turn >300s tool gap does
+        idle_log = self.root / "idle_breaks.jsonl"
+        write_jsonl(
+            idle_log,
+            [
+                {
+                    "type": "USER_INPUT",
+                    "created_at": "2027-01-02T09:00:00Z",
+                    "content": "Start task",
+                },
+                planner_step(
+                    "2027-01-02T09:00:05Z",
+                    input_tokens=15_000,
+                    cache_read_tokens=20_000,
+                    tool_calls=[{"name": "read_file", "args": {}}],
+                ),
+                {
+                    "type": "USER_INPUT",
+                    "created_at": "2027-01-02T09:10:00Z",
+                    "content": "Back after break",
+                },
+                planner_step(
+                    "2027-01-02T09:10:05Z",
+                    input_tokens=30_000,
+                    cache_read_tokens=0,
+                    tool_calls=[{"name": "read_file", "args": {}}],
+                ),
+                {
+                    "type": "GENERIC",
+                    "created_at": "2027-01-02T09:10:06Z",
+                    "exit_code": 0,
+                    "content": "ok",
+                },
+                planner_step(
+                    "2027-01-02T09:16:30Z",
+                    input_tokens=28_000,
+                    cache_read_tokens=0,
+                ),
+            ],
+        )
+        rc_idle, out_idle, _ = self._run_cli(["--transcript", str(idle_log), "--json"])
+        self.assertEqual(rc_idle, 0)
+        data_idle = json.loads(out_idle)
+        self.assertEqual(data_idle["cache_busts"], 1)
+
+        # 2) Non-error exits (sandbox probe, gh exit 8, diff/grep/rg exit 1) & rate-gated failures
+        cmds = [
+            {"name": "run_command", "args": {"CommandLine": "git status"}},
+            {"name": "run_command", "args": {"CommandLine": "gh pr checks 10"}},
+            {"name": "run_command", "args": {"CommandLine": "diff a.py b.py"}},
+            {"name": "run_command", "args": {"CommandLine": "grep foo bar.py"}},
+            {"name": "run_command", "args": {"CommandLine": "rg baz src/"}},
+        ] + [{"name": "run_command", "args": {"CommandLine": "pytest"}}] * 25
+        generics = [
+            {
+                "type": "GENERIC",
+                "exit_code": 1,
+                "content": "There were sandbox errors that may or may not be related to the failure.",
+            },
+            {"type": "GENERIC", "exit_code": 8, "content": "Checks pending"},
+            {"type": "GENERIC", "exit_code": 1, "content": "diff found changes"},
+            {"type": "GENERIC", "exit_code": 1, "content": "no grep matches"},
+            {"type": "GENERIC", "exit_code": 1, "content": "no rg matches"},
+            {"type": "GENERIC", "exit_code": 1, "content": "real failure 1"},
+            {"type": "GENERIC", "exit_code": 1, "content": "real failure 2"},
+            {"type": "GENERIC", "exit_code": 1, "content": "real failure 3"},
+        ]
+        # 3) SYSTEM_MESSAGE quoting truncation + Partial read do not increment truncated_steps
+        rate_log = self.root / "rate_and_filters.jsonl"
+        write_jsonl(
+            rate_log,
+            [
+                {
+                    "type": "SYSTEM_MESSAGE",
+                    "content": "The tool's output was truncated due to being too long.",
+                },
+                {
+                    "type": "USER_INPUT",
+                    "created_at": "2027-01-02T09:00:00Z",
+                    "content": "The tool's output was truncated due to being too long.",
+                },
+                planner_step(
+                    "2027-01-02T09:00:05Z",
+                    input_tokens=5_000,
+                    cache_read_tokens=15_000,
+                    tool_calls=cmds,
+                ),
+                *generics,
+                {
+                    "type": "GENERIC",
+                    "exit_code": 0,
+                    "content": "Partial read (lines 1-50 of 200). Showing bytes 0-46080 of 90000, truncated at the 46080-byte limit.",
+                },
+            ],
+        )
+        rc_rate, out_rate, _ = self._run_cli(["--transcript", str(rate_log), "--json"])
+        self.assertEqual(rc_rate, 0)
+        data_rate = json.loads(out_rate)
+        self.assertEqual(data_rate["failed_steps"], 3)
+        self.assertEqual(data_rate["truncated_steps"], 0)
+        self.assertEqual(data_rate["recommendations"], [])
+
+        # Rewrite ratio > 2x edit_file check (3 rewrites vs 2 edits -> 3 <= 4, no warning)
+        recs_ratio = session_stats.build_recommendations(
+            {
+                "high_ctx_model_switches": 0,
+                "cache_busts": 0,
+                "tool_turns": 2,
+                "avg_tools_per_turn": 2.5,
+                "single_tool_turns": 0,
+                "max_single_tool_streak": 0,
+                "peak_context_tokens": 20_000,
+                "key_tools": {
+                    "read_file": 2,
+                    "edit_file": 2,
+                    "write_file": 3,
+                    "run_command": 1,
+                    "invoke_subagent": 0,
+                    "run_workflow": 0,
+                },
+                "repo_write_rewrites": 3,
+                "truncated_steps": 0,
+                "failed_steps": 0,
+            }
+        )
+        self.assertEqual(recs_ratio, [])
 
 
 if __name__ == "__main__":
