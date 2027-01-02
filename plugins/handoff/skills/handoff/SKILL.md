@@ -24,9 +24,9 @@ Use `--json` for structured output. `handoff_check.py` covers working-tree dirty
 unpushed commits (via upstream tracking or `HEAD --not --remotes`, reporting `ahead=unknown` when
 no remote-tracking refs exist), untracked test/temp files, scratch files, and optional session
 stats; Step 9 still checks PR and GitHub Project state. Determinism replaces manual local
-inspection, **never** action completion: sweep the conversation against the receipt and complete
-and save every decided in-scope action, task, doc update, or commit/push that has not yet been
-closed out.
+inspection, **never** the sweep or close-out steps: record uncaptured decisions, findings, tasks,
+and local note/doc updates in Steps 1–6, verify in Step 7, and leave commits, pushes, and any
+other outward or irreversible actions to Step 9 under its confirmation rule.
 
 ```text
 0 Scope -> 1 Sweep -> 2 Filter -> 3 Mark -> 4 Release -> 5 Clean up -> 6 Sync docs -> 7 Verify -> 8 Report -> 9 Confirm & close out
@@ -51,8 +51,8 @@ Widen only if asked. Scope filters **reporting**, never what you **write** in st
 | **Dropped item** | Named in the report so silence is not read as forgotten |
 
 Record reversals as reversals (keep old reasoning). Edit **source files**, never generated roll-ups.
-Complete every decided in-scope action before reporting; do not hold the chat open on in-thread
-timers waiting for remote CI once background PR automation is registered.
+Queue any still-open commits, pushes, or other outward or irreversible actions for Step 9
+confirmation rather than executing them during the sweep.
 
 ## 2. Filter hard
 

@@ -452,6 +452,89 @@ class HandoffCheckTests(unittest.TestCase):
         self.assertIn("Untracked test/temp files (1", out_txt)
         self.assertIn("naïve.tmp", out_txt)
 
+    def test_nested_untracked_temp_files_and_show_untracked_no(self):
+        repo = self.root / "untracked-cfg-repo"
+        _init_repo(repo, with_remote=True)
+        _git(repo, "config", "status.showUntrackedFiles", "no")
+
+        nested_dir = repo / "new_dir" / "sub"
+        nested_dir.mkdir(parents=True)
+        (nested_dir / "test_scratch.tmp").write_text("temp\n", encoding="utf-8")
+        (nested_dir / "notes.md").write_text("keep\n", encoding="utf-8")
+
+        rc, out, err = self._run_cli(["--repo", str(repo), "--json"])
+        self.assertEqual(rc, 0)
+        self.assertEqual(err, "")
+        data = json.loads(out)
+        self.assertTrue(data["needs_save"])
+        r0 = data["repos"][0]
+        self.assertEqual(r0["dirty_count"], 2)
+        self.assertEqual(
+            r0["untracked_files"],
+            ["new_dir/sub/notes.md", "new_dir/sub/test_scratch.tmp"],
+        )
+        self.assertEqual(
+            [c["path"] for c in data["throwaway_candidates"]],
+            ["new_dir/sub/test_scratch.tmp"],
+        )
+
+    def test_oversized_and_non_regular_transcript_preserve_git_receipt(self):
+        repo = self.root / "transcript-valerr-repo"
+        _init_repo(repo, with_remote=True)
+        brain = self.root / "brain"
+
+        # 1. Non-regular transcript (directory at transcript.jsonl)
+        conv_dir = "33333333-3333-3333-3333-333333333333"
+        bad_transcript = (
+            brain / conv_dir / ".system_generated" / "logs" / "transcript.jsonl"
+        )
+        bad_transcript.mkdir(parents=True, exist_ok=True)
+        rc_d, out_d, err_d = self._run_cli(
+            [
+                "--repo",
+                str(repo),
+                "--conversation-id",
+                conv_dir,
+                "--brain-dir",
+                str(brain),
+                "--json",
+            ]
+        )
+        self.assertEqual(rc_d, 0)
+        self.assertEqual(err_d, "")
+        data_d = json.loads(out_d)
+        self.assertEqual(len(data_d["repos"]), 1)
+        self.assertIsNone(data_d["session_stats"])
+        self.assertIn("not a regular file", data_d["stats_error"])
+
+        # 2. Oversized transcript (> MAX_TRANSCRIPT_BYTES)
+        conv_big = "44444444-4444-4444-4444-444444444444"
+        big_transcript = (
+            brain / conv_big / ".system_generated" / "logs" / "transcript.jsonl"
+        )
+        _write_jsonl(
+            big_transcript,
+            [{"type": "USER_INPUT", "created_at": "2027-01-02T09:00:00Z"}],
+        )
+        with mock.patch.object(handoff_check.session_stats, "MAX_TRANSCRIPT_BYTES", 10):
+            rc_b, out_b, err_b = self._run_cli(
+                [
+                    "--repo",
+                    str(repo),
+                    "--conversation-id",
+                    conv_big,
+                    "--brain-dir",
+                    str(brain),
+                    "--json",
+                ]
+            )
+        self.assertEqual(rc_b, 0)
+        self.assertEqual(err_b, "")
+        data_b = json.loads(out_b)
+        self.assertEqual(len(data_b["repos"]), 1)
+        self.assertIsNone(data_b["session_stats"])
+        self.assertIn("exceeds size limit", data_b["stats_error"])
+
 
 if __name__ == "__main__":
     unittest.main()

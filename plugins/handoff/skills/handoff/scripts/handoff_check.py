@@ -1,8 +1,9 @@
 #!/usr/bin/env python3
 """Deterministic, strictly read-only handoff preflight receipt.
 
-Checks git repository/worktree dirty state (using ``--no-optional-locks`` and
-NUL-delimited ``-z`` paths), stashes, unpushed ahead/behind counts (via
+Checks git repository/worktree dirty state (using ``--no-optional-locks``,
+``-c core.fsmonitor=false``, ``--untracked-files=all``, and NUL-delimited
+``-z`` paths), stashes, unpushed ahead/behind counts (via
 upstream tracking or ``for-each-ref`` / ``rev-list --not --remotes``),
 untracked test/temp files (with tracked-file reference checks), scratch files,
 and optional in-process session_stats metrics, with error messages sanitized to
@@ -44,7 +45,15 @@ def _run_git(
     repo_dir: Path, args: tuple[str, ...], timeout: int = 5
 ) -> subprocess.CompletedProcess[str]:
     return subprocess.run(
-        ["git", "--no-optional-locks", "-C", str(repo_dir), *args],
+        [
+            "git",
+            "--no-optional-locks",
+            "-c",
+            "core.fsmonitor=false",
+            "-C",
+            str(repo_dir),
+            *args,
+        ],
         shell=False,
         capture_output=True,
         text=True,
@@ -58,14 +67,10 @@ def _run_git(
 def _safe_error_message(exc: BaseException) -> str:
     if isinstance(exc, subprocess.TimeoutExpired):
         cmd = exc.cmd
-        if (
-            isinstance(cmd, (list, tuple))
-            and len(cmd) >= 5
-            and cmd[0] == "git"
-            and cmd[1] == "--no-optional-locks"
-            and cmd[2] == "-C"
-        ):
-            return f"git {cmd[4]} timed out after {exc.timeout}s"
+        if isinstance(cmd, (list, tuple)) and cmd and cmd[0] == "git" and "-C" in cmd:
+            c_idx = cmd.index("-C")
+            if c_idx + 2 < len(cmd):
+                return f"git {cmd[c_idx + 2]} timed out after {exc.timeout}s"
         return f"command timed out after {exc.timeout}s"
     if isinstance(exc, OSError):
         label = exc.strerror or type(exc).__name__
@@ -206,7 +211,10 @@ def inspect_git_dir(
             [],
         )
 
-    status_proc = _run_git(repo_dir, ("status", "--porcelain=v2", "--branch", "-z"))
+    status_proc = _run_git(
+        repo_dir,
+        ("status", "--porcelain=v2", "--branch", "--untracked-files=all", "-z"),
+    )
     if status_proc.returncode != 0:
         raise RuntimeError(f"git status failed for {repo_name}.")
     (
@@ -244,14 +252,6 @@ def inspect_git_dir(
         else:
             ahead = "unknown"
             behind = "unknown"
-
-    diff_proc = _run_git(repo_dir, ("diff", "-z", "--name-only", "HEAD"))
-    if diff_proc.returncode != 0:
-        diff_proc = _run_git(repo_dir, ("diff", "-z", "--cached", "--name-only"))
-    if diff_proc.returncode == 0:
-        for entry in diff_proc.stdout.split("\0"):
-            if entry:
-                modified_set.add(entry)
 
     stash_proc = _run_git(repo_dir, ("stash", "list"))
     stash_count = (
@@ -382,7 +382,7 @@ def collect_handoff_receipt(
             )
             stats_result = dict(raw_stats)
             stats_result["main"] = _build_main_summary(raw_stats)
-        except (FileNotFoundError, PermissionError, OSError) as exc:
+        except (FileNotFoundError, PermissionError, OSError, ValueError) as exc:
             stats_error = _safe_error_message(exc)
 
     needs_save = any(_item_needs_save(r) for r in repo_summaries) or (
