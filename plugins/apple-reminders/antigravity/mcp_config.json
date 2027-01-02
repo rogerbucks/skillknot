@@ -1,0 +1,10 @@
+{
+  "mcpServers": {
+    "apple-reminders": {
+      "command": "/usr/bin/python3",
+      "args": [
+        "${ANTIGRAVITY_PLUGIN_DIR}/skills/apple-reminders/scripts/reminders_mcp.py"
+      ]
+    }
+  }
+}

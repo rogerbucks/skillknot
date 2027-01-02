@@ -5,12 +5,15 @@ See [README.md](../README.md) for the overview and [INSTALL.md](INSTALL.md) for 
 
 ## What is live on `main`
 
-**7 plugins, one skill each**, listed in [.claude-plugin/marketplace.json](../.claude-plugin/marketplace.json)
+**8 plugins, one skill each**, listed in [.claude-plugin/marketplace.json](../.claude-plugin/marketplace.json)
 and [README.md](../README.md):
 
 - `adversarial-review` — three-tier privacy-gated red-team reviewer with the Clean-Room Query Protocol
   ([references/clean-room-query.md](../plugins/adversarial-review/skills/adversarial-review/references/clean-room-query.md))
   and trusted-source freshness checks
+- `apple-reminders` — fail-closed macOS Apple Reminders `EventKit` CLI (`reminders_ctl.py` +
+  `eventkit_helper.swift`), compact stdio MCP server (`reminders_mcp.py`), and local list-policy
+  overlay (`~/.config/skillknot/apple-reminders.md`)
 - `document-synthesis` — privacy-gated, resumable multi-document synthesis with a deterministic
   helper script (`doc_synth.py`), citation checks, low-trust source landing, and an Antigravity
   `run_workflow` adapter
@@ -28,10 +31,12 @@ the `v1-claude-archive` Git tag.
 
 ## Scripts and workflows
 
-- **Installer:** `scripts/install-antigravity.sh` copies each skill's `SKILL.md`, `references/`, and
-  `scripts/` into `~/.gemini/config/skills/<name>/`, and `plugins/*/antigravity/agents/` into
-  `~/.gemini/config/agents/`. It replaces each skill whole, keeps a copy that differed under
-  `~/.local/state/skillknot/backups/`, and never modifies `~/.config/skillknot/`.
+- **Installer:** `scripts/install-antigravity.sh` copies standalone skills' `SKILL.md`,
+  `references/`, and `scripts/` into `~/.gemini/config/skills/<name>/`,
+  `plugins/*/antigravity/agents/` into `~/.gemini/config/agents/`, and full plugin bundles declaring
+  `antigravity/plugin.json` into `~/.gemini/config/plugins/<name>/`. It replaces each folder whole,
+  keeps a copy that differed under `~/.local/state/skillknot/backups/`, and never modifies
+  `~/.config/skillknot/`.
 - **Optional review gate:** `scripts/install_review_gate.py` adds a hook to Claude Code and
   Antigravity that stops the `adversarial-reviewer` without a preflight receipt. A person runs it;
   no plugin ships a hook.

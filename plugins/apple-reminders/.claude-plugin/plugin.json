@@ -1,0 +1,9 @@
+{
+  "name": "apple-reminders",
+  "description": "Fail-closed macOS Apple Reminders EventKit CLI, compact stdio MCP server, and skill backed by a local list-policy overlay.",
+  "version": "0.1.0",
+  "author": {
+    "name": "rogerbucks"
+  },
+  "license": "MPL-2.0"
+}

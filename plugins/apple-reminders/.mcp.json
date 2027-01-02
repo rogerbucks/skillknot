@@ -1,0 +1,10 @@
+{
+  "mcpServers": {
+    "apple-reminders": {
+      "command": "python3",
+      "args": [
+        "${CLAUDE_PLUGIN_ROOT}/skills/apple-reminders/scripts/reminders_mcp.py"
+      ]
+    }
+  }
+}

@@ -1,0 +1,93 @@
+---
+name: apple-reminders
+description: Use when the user asks to view, capture, schedule, complete, move, reorganize, or delete Apple Reminders on macOS. Uses a native EventKit CLI and compact stdio MCP server with 6-character ID prefixes, strict all-day vs. timed local dates, single-commit batch actions, and a fail-closed list policy enforced in code from ~/.config/skillknot/apple-reminders.md.
+license: MPL-2.0
+compatibility: Live EventKit access requires macOS with Xcode Command Line Tools (swiftc) and Python 3.9+. Policy parsing and MCP protocol layers run anywhere on Python 3.9+. Reads ~/.config/skillknot/apple-reminders.md.
+---
+
+# apple-reminders: token-lean, fail-closed EventKit workflow
+
+**The failures this prevents:** guessing inline `osascript` / AppleScript snippets that burn hundreds
+of tokens, pop open the `Reminders.app` window, shift all-day due dates across timezones, delete the
+wrong item by fuzzy title match, or dump personal lists into a cloud conversation.
+
+## 1. Read the local overlay first
+
+Read `~/.config/skillknot/apple-reminders.md` if it exists before routing items:
+
+- **Code enforces the YAML frontmatter (`0o600`):** both `reminders_ctl.py` and the `apple-reminders`
+  MCP server parse `cloud_lists`, `private_lists`, `aliases`, and `default_list` on every call
+  **before** returning items. Any list not in `cloud_lists` (including newly created iPhone lists)
+  fails closed in cloud mode, and `private_lists` titles stay redacted.
+- **You follow the Markdown notes below frontmatter:** use the owner's routing notes and list
+  conventions so items land in the intended list without asking twice.
+
+If `~/.config/skillknot/apple-reminders.md` does not exist yet, create it at mode `0o600` after
+confirming with the user which Apple Reminders lists belong in `cloud_lists` vs. `private_lists`:
+
+```yaml
+---
+default_list: Inbox
+cloud_lists:
+  - Inbox
+private_lists:
+  - Personal
+aliases:
+  in: Inbox
+---
+
+# Routing notes
+
+- Quick captures default to `Inbox` unless a project list is named.
+```
+
+## 2. Prefer MCP tools or one batched CLI call (never raw `osascript`)
+
+Never call `osascript` or `Application('Reminders')`. Use either the `apple-reminders` MCP tools
+(`reminders_lists`, `reminders_query`, `reminders_get`, `reminders_add`, `reminders_update`,
+`reminders_complete`, `reminders_delete`) or `${CLAUDE_SKILL_DIR}/scripts/reminders_ctl.py`:
+
+| Task | MCP tool | CLI equivalent (`python3 "${CLAUDE_SKILL_DIR}/scripts/reminders_ctl.py" ...`) |
+| --- | --- | --- |
+| Check allowed lists & counts | `reminders_lists` | `lists` |
+| Filter open items compactly | `reminders_query` | `query [--list <name>] [--due due-or-overdue\|today\|7d] [--search <q>]` |
+| Inspect full notes / URL | `reminders_get` | `get <id1> [<id2> ...]` |
+| Add one or a batch | `reminders_add` | `add --title "..." [--list ...] [--due ...] [--priority high] [--recur weekly]` or `add --batch-json -` |
+| Edit or move across lists | `reminders_update` | `update <id1> [<id2> ...] [--due ...] [--to-list ...] [--priority ...]` |
+| Complete / reopen batch | `reminders_complete` | `complete <id1> [<id2> ...] [--undo]` |
+| Delete by exact ID | `reminders_delete` | `delete <id1> [<id2> ...] [--dry-run]` |
+
+## 3. Keep token usage minimal
+
+1. **Filter at the edge, not in context:** pass `lists`, `due` (`overdue`, `today`,
+   `due-or-overdue`, `tomorrow`, `7d`, `none`), `search`, and `limit` instead of dumping every open
+   reminder.
+2. **Keep notes collapsed during scans:** compact rows print `(+note)` when notes exist
+   (`4f8a9c | [ ] | 2027-01-05 | !1 | Inbox | Call electrician (+note)`). Fetch full notes with
+   `reminders_get` / `get <id>` only for the items you need to read.
+3. **Batch mutations into one commit:** pass multiple IDs to `complete`, `update`, or `delete`, and
+   pass an `items` array (or `--batch-json`) when adding several reminders at once.
+
+## 4. Accuracy & safety rules
+
+- **All-day vs. timed dates:**
+  - `YYYY-MM-DD` (or `today` / `tomorrow`) creates a true **all-day** reminder with date-only
+    components (no midnight timezone drift).
+  - `YYYY-MM-DDTHH:MM` creates a **timed** reminder in the machine's local timezone and attaches a
+    matching `EventKit` notification alarm so iPhone and Mac alert on time.
+- **Mutate by 6-char ID prefix only:** never guess or fuzzy-match titles on edits, completions, or
+  deletes. Query first, then pass the exact 6-char ID prefix (`4f8a9c`). Ambiguous prefixes fail
+  closed.
+- **Partial updates preserve existing fields:** `update` touches only the flags you pass; use
+  `clear_due`, `clear_notes`, `clear_url`, or `recur="none"` when explicitly clearing a field.
+- **Preview destructive or bulk deletes:** run `dry_run=true` / `--dry-run` and confirm with the
+  user before permanent deletes or large batch rewrites.
+- **Respect hidden-Unicode and privacy blocks:** if an item reports `[BLOCKED hidden Unicode ...]`
+  or a list is rejected as private/unclassified, stop and report it plainly—never work around the
+  gate via `osascript` or `--local-private` in a cloud session.
+
+## Validation
+
+- Confirm `osascript` was never invoked.
+- Confirm all-day reminders used `YYYY-MM-DD` and timed alerts used `YYYY-MM-DDTHH:MM`.
+- Confirm mutations targeted verified 6-character ID prefixes from `cloud_lists`.

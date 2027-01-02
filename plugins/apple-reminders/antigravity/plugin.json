@@ -1,0 +1,12 @@
+{
+  "name": "apple-reminders",
+  "displayName": "Apple Reminders",
+  "description": "Token-efficient, fail-closed Apple Reminders management via macOS EventKit CLI and compact stdio MCP tools.",
+  "version": "0.1.0",
+  "author": "rogerbucks",
+  "suggestedPrompts": [
+    "Show my due and overdue Apple Reminders across allowed lists",
+    "Add an all-day reminder for tomorrow in my default list",
+    "Complete or reschedule finished reminders in one batch"
+  ]
+}

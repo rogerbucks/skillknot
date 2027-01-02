@@ -1,13 +1,15 @@
 #!/usr/bin/env python3
-"""Copies this checkout's skills and reviewer agents into Antigravity's own folders.
+# no-report
+"""Copies this checkout's skills, reviewer agents, and plugin bundles into Antigravity's folders.
 
 Usage: ./scripts/install-antigravity.sh
-Writes: ~/.gemini/config/skills/<skill>/ and ~/.gemini/config/agents/<agent>.md. A copy that
-differs, for example from an earlier version or a local edit, is first moved to
-~/.local/state/skillknot/backups/<time>/. Nothing is deleted, and nothing else is touched
+Writes: ~/.gemini/config/skills/<skill>/, ~/.gemini/config/agents/<agent>.md, and (for plugins
+shipping antigravity/plugin.json) ~/.gemini/config/plugins/<plugin>/. Any copy that differs is
+first moved to ~/.local/state/skillknot/backups/<time>/. Nothing is deleted, and nothing else is
+touched.
 
-Each skill folder is replaced whole, so an update never mixes old and new files. SKILL.md names its
-own folder with a variable that only Claude Code fills in, so the installed copy gets the real path.
+Each folder is replaced whole, so an update never mixes old and new files. Placeholders for the
+skill folder and plugin folder are filled in with the installed paths.
 """
 
 import argparse
@@ -19,6 +21,7 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
 SKILL_DIR_VARIABLE = "${CLAUDE_SKILL_DIR}"
+PLUGIN_DIR_VARIABLE = "${ANTIGRAVITY_PLUGIN_DIR}"
 PARTS = ("SKILL.md", "references", "scripts")
 
 
@@ -42,6 +45,30 @@ def skill_files(source, dest):
     return files
 
 
+def plugin_bundle_files(plugin, dest):
+    """Returns {relative path: bytes} for a full Antigravity plugin bundle installed at dest."""
+    files = {}
+    ag_dir = plugin / "antigravity"
+    for path in sorted(ag_dir.rglob("*")):
+        relative = path.relative_to(ag_dir)
+        if (
+            not path.is_file()
+            or path.suffix == ".pyc"
+            or "__pycache__" in relative.parts
+        ):
+            continue
+        data = path.read_bytes()
+        if path.suffix in (".json", ".md"):
+            data = data.replace(PLUGIN_DIR_VARIABLE.encode(), str(dest).encode())
+        files[relative.as_posix()] = data
+
+    for skill in sorted((plugin / "skills").glob("*/SKILL.md")):
+        skill_dest = dest / "skills" / skill.parent.name
+        for rel, data in skill_files(skill.parent, skill_dest).items():
+            files[f"skills/{skill.parent.name}/{rel}"] = data
+    return files
+
+
 def installed_files(dest):
     if dest.is_file():
         return {"": dest.read_bytes()}
@@ -60,7 +87,7 @@ def install(files, dest, backup):
     if exists and installed_files(dest) == files:
         return "unchanged"
     dest.parent.mkdir(parents=True, exist_ok=True)
-    # Build outside the live folder, so the tool never sees a half-written skill.
+    # Build outside the live folder, so the tool never sees a half-written skill or plugin.
     backup.parent.mkdir(parents=True, exist_ok=True)
     with tempfile.TemporaryDirectory(dir=backup.parent) as staging:
         built = Path(staging) / "new"
@@ -99,12 +126,20 @@ def main(argv=None, root=ROOT, home=None):
         backup = state / f"{backup.name.split('_')[0]}_{number}"
 
     work = []
-    for skill in sorted((root / "plugins").glob("*/skills/*/SKILL.md")):
-        dest = config / "skills" / skill.parent.name
-        work.append((skill_files(skill.parent, dest), dest, backup / "skills"))
-    for agent in sorted((root / "plugins").glob("*/antigravity/agents/*.md")):
-        dest = config / "agents" / agent.name
-        work.append(({"": agent.read_bytes()}, dest, backup / "agents"))
+    plugins_dir = root / "plugins"
+    for plugin in sorted(plugins_dir.glob("*")) if plugins_dir.is_dir() else []:
+        if not plugin.is_dir():
+            continue
+        if (plugin / "antigravity" / "plugin.json").is_file():
+            dest = config / "plugins" / plugin.name
+            work.append((plugin_bundle_files(plugin, dest), dest, backup / "plugins"))
+            continue
+        for skill in sorted((plugin / "skills").glob("*/SKILL.md")):
+            dest = config / "skills" / skill.parent.name
+            work.append((skill_files(skill.parent, dest), dest, backup / "skills"))
+        for agent in sorted((plugin / "antigravity" / "agents").glob("*.md")):
+            dest = config / "agents" / agent.name
+            work.append(({"": agent.read_bytes()}, dest, backup / "agents"))
 
     results = []
     for files, dest, kept in work:
