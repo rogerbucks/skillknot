@@ -1,6 +1,6 @@
 # Install notes
 
-SkillKnot v2 ships 7 vendor-neutral skills, each packaged as its own plugin. See the
+SkillKnot v2 ships 8 vendor-neutral skills, each packaged as its own plugin. See the
 [README](../README.md) for the list and [AGENTS.md](../AGENTS.md) for repository rules. Earlier v1
 skills, apps, and hook plugins are preserved on the `v1-claude-archive` Git tag.
 
@@ -12,11 +12,12 @@ From a clone of this repo, run:
 ./scripts/install-antigravity.sh
 ```
 
-The script copies each skill under `plugins/*/skills/*` (`SKILL.md`, `references/`, and `scripts/`)
-into `~/.gemini/config/skills/<name>/`, and the `adversarial-reviewer` agent into
-`~/.gemini/config/agents/`. Run it again after a pull to update. Each skill is replaced whole, and a
-copy that differed is kept under `~/.local/state/skillknot/backups/`. Nothing under
-`~/.config/skillknot/` is modified.
+The script copies standalone skills under `plugins/*/skills/*` (`SKILL.md`, `references/`, and
+`scripts/`) into `~/.gemini/config/skills/<name>/`, the `adversarial-reviewer` agent into
+`~/.gemini/config/agents/`, and plugins declaring `antigravity/plugin.json` (such as
+`apple-reminders`) into `~/.gemini/config/plugins/<name>/`. Run it again after a pull to update.
+Each folder is replaced whole, and a copy that differed is kept under
+`~/.local/state/skillknot/backups/`. Nothing under `~/.config/skillknot/` is modified.
 
 ## 2. Install into Claude Code
 
@@ -30,6 +31,7 @@ Install only the plugins you want:
 
 ```bash
 claude plugin install adversarial-review@skillknot
+claude plugin install apple-reminders@skillknot
 claude plugin install document-synthesis@skillknot
 claude plugin install handoff@skillknot
 claude plugin install innovate@skillknot
@@ -50,6 +52,7 @@ samples, and house rules there, outside this public repo.
 | Skill | Useful things to put in its overlay |
 | --- | --- |
 | `adversarial-review` | An `approved-providers: name, name` line for who may see non-public material, house standards, risk appetite, or extra lenses (also reads `~/.config/skillknot/voice.md` for comms voice samples and banned phrases) |
+| `apple-reminders` | YAML frontmatter (`default_list`, `cloud_lists`, `private_lists`, `aliases`) enforced in code by the CLI and MCP server, plus Markdown routing notes below |
 | `document-synthesis` | Default vault paths, intake commands, and target locations |
 | `handoff` | Where decisions, tasks, and notes live, and any repo or project conventions |
 | `innovate` | Personal constraints or defaults |

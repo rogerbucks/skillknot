@@ -85,6 +85,37 @@ class InstallTests(unittest.TestCase):
         self.assertTrue(self.dest.is_symlink())
         self.assertIn("${CLAUDE_SKILL_DIR}", (self.skill / "SKILL.md").read_text())
 
+    def test_plugin_bundle_installs_into_plugins_dir_with_paths_filled_in(self):
+        bundle = self.root / "plugins/bundled"
+        self.write(
+            bundle / "antigravity/plugin.json",
+            '{"name": "bundled", "description": "demo"}\n',
+        )
+        self.write(
+            bundle / "antigravity/mcp_config.json",
+            '{"mcpServers": {"bundled": {"command": "python3", "args": ["${ANTIGRAVITY_PLUGIN_DIR}/skills/bundled/scripts/srv.py"]}}}\n',
+        )
+        self.write(
+            bundle / "skills/bundled/SKILL.md",
+            'cli "${CLAUDE_SKILL_DIR}/scripts/ctl.py"\n',
+        )
+        self.write(bundle / "skills/bundled/scripts/srv.py", "mcp\n")
+        self.write(bundle / "skills/bundled/scripts/ctl.py", "ctl\n")
+
+        code, _ = self.go()
+        self.assertEqual(code, 0)
+        pdest = self.home / ".gemini/config/plugins/bundled"
+        self.assertFalse((self.home / ".gemini/config/skills/bundled").exists())
+        self.assertTrue((pdest / "plugin.json").is_file())
+        self.assertIn(
+            f"{pdest}/skills/bundled/scripts/srv.py",
+            (pdest / "mcp_config.json").read_text(),
+        )
+        self.assertEqual(
+            (pdest / "skills/bundled/SKILL.md").read_text(),
+            f'cli "{pdest}/skills/bundled/scripts/ctl.py"\n',
+        )
+
 
 if __name__ == "__main__":
     unittest.main()

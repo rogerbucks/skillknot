@@ -1,6 +1,6 @@
 # SkillKnot (v2)
 
-SkillKnot is a lean, vendor-neutral collection of **7 reusable skills** in the
+SkillKnot is a lean, vendor-neutral collection of **8 reusable skills** in the
 [Agent Skills format](https://agentskills.io/specification). Earlier v1 skills and apps are preserved
 on the `v1-claude-archive` Git tag.
 
@@ -12,6 +12,9 @@ on the `v1-claude-archive` Git tag.
   a local OpenAI-compatible model and cloud-safe Tier 2 items to an isolated strong subagent. Covers
   code/PR/architecture, email/comms (using an optional `~/.config/skillknot/voice.md` overlay), and
   strategic plans.
+- `apple-reminders` — Token-lean, fail-closed macOS Apple Reminders `EventKit` CLI and compact stdio
+  MCP server driven by a local `~/.config/skillknot/apple-reminders.md` allowlist and routing
+  overlay.
 - `handoff` — Sweeps decisions, findings, open questions, and next steps from chat to disk, syncs
   docs for consistency, verifies, reports (with optional low-token Antigravity session stats),
   checks close-out state, confirms before committing, pushing, or updating any linked GitHub
@@ -28,8 +31,9 @@ on the `v1-claude-archive` Git tag.
 
 ## Personal overlays (never committed)
 
-Keep personal voice samples, house standards, and default folder paths outside this public repo at
-`~/.config/skillknot/<skill>.md` (and `~/.config/skillknot/voice.md` for `adversarial-review`).
+Keep personal voice samples, house standards, list allowlists, and default folder paths outside this
+public repo at `~/.config/skillknot/<skill>.md` (and `~/.config/skillknot/voice.md` for
+`adversarial-review`).
 
 ## Install into Antigravity
 
@@ -37,10 +41,12 @@ Keep personal voice samples, house standards, and default folder paths outside t
 ./scripts/install-antigravity.sh
 ```
 
-Copies each skill under `plugins/*/skills/*` (`SKILL.md`, `references/`, and `scripts/`) into
-`~/.gemini/config/skills/<name>/`, and the reviewer agent into `~/.gemini/config/agents/`. Run it
-again to update: each skill is replaced whole, and a copy that differed is kept under
-`~/.local/state/skillknot/backups/`. Nothing under `~/.config/skillknot/` is modified.
+Copies standalone skills under `plugins/*/skills/*` (`SKILL.md`, `references/`, and `scripts/`) into
+`~/.gemini/config/skills/<name>/`, the reviewer agent into `~/.gemini/config/agents/`, and plugins
+declaring `antigravity/plugin.json` (such as `apple-reminders` with its stdio MCP server) into
+`~/.gemini/config/plugins/<name>/`. Run it again to update: each folder is replaced whole, and a
+copy that differed is kept under `~/.local/state/skillknot/backups/`. Nothing under
+`~/.config/skillknot/` is modified.
 
 ## Checks
 
