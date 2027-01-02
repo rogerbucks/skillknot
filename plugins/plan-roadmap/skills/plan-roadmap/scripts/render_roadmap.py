@@ -572,6 +572,13 @@ __FONT_CSS__
       color: var(--foreground);
       line-height: 1.375;
     }
+    .item-status-col {
+      display: flex;
+      flex-direction: column;
+      align-items: flex-end;
+      gap: 0.25rem;
+      flex-shrink: 0;
+    }
     .item-status {
       display: inline-flex;
       align-items: center;
@@ -581,6 +588,19 @@ __FONT_CSS__
       white-space: nowrap;
       flex-shrink: 0;
       color: var(--muted-foreground);
+    }
+    .decision-badge {
+      display: inline-flex;
+      align-items: center;
+      gap: 0.25rem;
+      font-size: 0.75rem;
+      font-weight: 600;
+      padding: 0.125rem 0.5rem;
+      border-radius: 9999px;
+      border: 1px solid var(--warning);
+      background: color-mix(in srgb, var(--warning) 12%, transparent);
+      color: var(--warning);
+      white-space: nowrap;
     }
     .item-summary {
       margin: 0;
@@ -625,6 +645,13 @@ __FONT_CSS__
     .ref-link:hover {
       border-color: var(--primary);
       text-decoration: underline;
+    }
+    .ref-link-warning {
+      border-color: var(--warning);
+    }
+    .ref-decision-label {
+      color: var(--warning);
+      font-weight: 600;
     }
     .board-grid {
       display: flex;
@@ -997,6 +1024,12 @@ __FONT_CSS__
       flex-direction: column;
       gap: 0.25rem;
     }
+    .modal-decision-box {
+      padding: 0.75rem;
+      border-radius: 0.75rem;
+      border: 1px solid var(--warning);
+      background: color-mix(in srgb, var(--warning) 8%, transparent);
+    }
     .stage-code-inline { font-weight: 600; }
     @media (min-width: 640px) {
       body { padding: 1.5rem; }
@@ -1331,6 +1364,14 @@ __FONT_CSS__
       return Boolean(state.expanded[stageId]);
     }
 
+    function hasNeedsDecision(item) {
+      return Boolean(
+        item && item.status !== 'done' && (
+          item.needs_decision || (item.refs || []).some(r => r && r.needs_decision)
+        )
+      );
+    }
+
     function renderRefLinks(repo, refs) {
       if (!refs || !refs.length) return '';
       return refs.map(r => {
@@ -1338,9 +1379,21 @@ __FONT_CSS__
         if (safeN === null) return '';
         const url = issueUrl(repo, safeN, Boolean(r && r.pr));
         const prefix = r && r.pr ? 'PR #' : '#';
-        const stateTitle = r && r.closed ? ' title="Completed / Merged on GitHub"' : '';
-        const closedDot = r && r.closed ? `<span class="badge-dot" style="background: var(--success)"></span>` : '';
-        return `<a href="${escapeHtml(url)}" target="_blank" rel="noopener noreferrer" onclick="event.stopPropagation()"${stateTitle} class="font-mono ref-link">${closedDot}${prefix}${escapeHtml(safeN)} ↗</a>`;
+        let stateTitle = '';
+        let stateDot = '';
+        let decisionNote = '';
+        let warningCls = '';
+        if (r && r.closed) {
+          stateTitle = ' title="Completed / Merged on GitHub"';
+          stateDot = `<span class="badge-dot" style="background: var(--success)"></span>`;
+        } else if (r && r.needs_decision) {
+          const reason = r.decision_reason ? `Needs decision: ${r.decision_reason}` : 'Needs decision';
+          stateTitle = ` title="${escapeHtml(reason)}"`;
+          stateDot = `<span class="badge-dot" style="background: var(--warning)"></span>`;
+          decisionNote = ` <span class="ref-decision-label">needs decision</span>`;
+          warningCls = ' ref-link-warning';
+        }
+        return `<a href="${escapeHtml(url)}" target="_blank" rel="noopener noreferrer" onclick="event.stopPropagation()"${stateTitle} class="font-mono ref-link${warningCls}">${stateDot}${prefix}${escapeHtml(safeN)}${decisionNote} ↗</a>`;
       }).join('');
     }
 
@@ -1414,6 +1467,7 @@ __FONT_CSS__
 
     function renderCard(item, stage) {
       const meta = statusMeta(item.status);
+      const needsDecision = hasNeedsDecision(item);
       const ownersHtml = (item.owners || []).map(o =>
         `<span class="owner-pill">${escapeHtml(o)}</span>`
       ).join('');
@@ -1437,10 +1491,13 @@ __FONT_CSS__
               </span>
               <div class="item-title">${escapeHtml(item.title)}</div>
             </div>
-            <span class="item-status">
-              <span class="badge-dot" style="background: ${escapeHtml(safeColor(meta.color))}"></span>
-              ${escapeHtml(meta.label)}
-            </span>
+            <div class="item-status-col">
+              <span class="item-status">
+                <span class="badge-dot" style="background: ${escapeHtml(safeColor(meta.color))}"></span>
+                ${escapeHtml(meta.label)}
+              </span>
+              ${needsDecision ? `<span class="decision-badge"><span class="badge-dot" style="background: var(--warning)"></span>Needs decision</span>` : ''}
+            </div>
           </div>
           <p class="item-summary">${escapeHtml(item.summary)}</p>
           <div class="item-footer">
@@ -1559,6 +1616,7 @@ __FONT_CSS__
       }
       const rows = flat.map(({ stage, item }) => {
         const meta = statusMeta(item.status);
+        const needsDecision = hasNeedsDecision(item);
         const accent = escapeHtml(safeColor(stage.accent));
         const rColor = escapeHtml(safeColor(repoColor(item.repo)));
         return `
@@ -1578,6 +1636,7 @@ __FONT_CSS__
                 <span class="badge-dot" style="background: ${escapeHtml(safeColor(meta.color))}"></span>
                 ${escapeHtml(meta.label)}
               </span>
+              ${needsDecision ? `<div style="margin-top: 0.25rem;"><span class="decision-badge"><span class="badge-dot" style="background: var(--warning)"></span>Needs decision</span></div>` : ''}
             </td>
             <td class="table-owners">${escapeHtml((item.owners || []).join(', '))}</td>
             <td class="cell-links">
@@ -1614,6 +1673,10 @@ __FONT_CSS__
       const item = (stage.items || []).find(i => i.id === itemId);
       if (!item) return;
       const meta = statusMeta(item.status);
+      const needsDecision = hasNeedsDecision(item);
+      const decisionRefs = needsDecision
+        ? (item.refs || []).filter(r => r && r.needs_decision)
+        : [];
       const accent = escapeHtml(safeColor(stage.accent));
       const rColor = escapeHtml(safeColor(repoColor(item.repo)));
 
@@ -1624,14 +1687,34 @@ __FONT_CSS__
       const refsHtml = renderRefLinks(item.repo, item.refs)
         || `<span class="stage-subtitle">Release gate — applies to all merged items in ${escapeHtml(stage.code)}.</span>`;
 
+      const decisionSection = decisionRefs.length
+        ? `
+          <div class="modal-section modal-decision-box">
+            <h3 class="modal-section-heading" style="color: var(--warning)">Needs Decision</h3>
+            <ul class="modal-list">
+              ${decisionRefs.map(r => {
+                const safeN = safePositiveInt(r && r.n);
+                const prefix = r && r.pr ? 'PR #' : '#';
+                const label = safeN !== null ? `${prefix}${safeN}` : 'Ref';
+                const reason = r.decision_reason || 'closed without completion';
+                return `<li><span class="font-mono">${escapeHtml(label)}</span>: ${escapeHtml(reason)}</li>`;
+              }).join('')}
+            </ul>
+          </div>
+        `
+        : '';
+
       document.getElementById('modal-body').innerHTML = `
         <div class="modal-badges">
           <span class="modal-badge">
             <span class="badge-dot" style="background: ${escapeHtml(safeColor(meta.color))}"></span>
             ${escapeHtml(meta.label)}
           </span>
+          ${needsDecision ? `<span class="decision-badge"><span class="badge-dot" style="background: var(--warning)"></span>Needs decision</span>` : ''}
           ${(item.owners || []).map(o => `<span class="modal-badge">Owner: ${escapeHtml(o)}</span>`).join('')}
         </div>
+
+        ${decisionSection}
 
         <p class="modal-summary">${escapeHtml(item.summary)}</p>
 
@@ -1856,12 +1939,49 @@ def _validate_repo_ref(repo: Any, context: str, *, require_slash: bool = False) 
             raise ValueError(f"Unsafe repository segment in {context}: {repo!r}")
 
 
+def _validate_str_list(val: Any, context: str) -> None:
+    """Ensure an optional list-of-strings field is a list of strings when present."""
+    if val is None:
+        return
+    if not isinstance(val, list):
+        raise TypeError(f"{context} must be a list.")
+    for idx, entry in enumerate(val):
+        if not isinstance(entry, str):
+            raise TypeError(f"{context}[{idx}] must be a string.")
+
+
 def validate_roadmap(data: dict[str, Any]) -> None:
     """Validate structural and security invariants of a roadmap-v1 payload."""
+    if not isinstance(data, dict):
+        raise TypeError("Roadmap payload must be an object.")
     if data.get("schema") != "roadmap-v1":
         raise ValueError("Payload schema must be 'roadmap-v1'.")
     if "owner_repo" in data and data["owner_repo"] is not None:
         _validate_repo_ref(data["owner_repo"], "owner_repo", require_slash=True)
+    if "repos" in data and data["repos"] is not None:
+        repos = data["repos"]
+        if not isinstance(repos, list):
+            raise TypeError("Payload 'repos' must be a list.")
+        for idx, repo_name in enumerate(repos):
+            _validate_repo_ref(repo_name, f"repos[{idx}]")
+    if "header" in data and data["header"] is not None:
+        header = data["header"]
+        if not isinstance(header, dict):
+            raise TypeError("Payload 'header' must be an object.")
+        if "badges" in header and header["badges"] is not None:
+            badges = header["badges"]
+            if not isinstance(badges, list):
+                raise TypeError("header.badges must be a list.")
+            for b_idx, badge in enumerate(badges):
+                if not isinstance(badge, dict):
+                    raise TypeError(f"header.badges[{b_idx}] must be an object.")
+    if "milestones" in data and data["milestones"] is not None:
+        milestones = data["milestones"]
+        if not isinstance(milestones, list):
+            raise TypeError("Payload 'milestones' must be a list.")
+        for m_idx, milestone in enumerate(milestones):
+            if not isinstance(milestone, dict):
+                raise TypeError(f"milestones[{m_idx}] must be an object.")
     stages = data.get("stages")
     if not isinstance(stages, list) or not stages:
         raise ValueError("Payload 'stages' must be a non-empty list.")
@@ -1874,16 +1994,27 @@ def validate_roadmap(data: dict[str, Any]) -> None:
                 raise ValueError(
                     f"Invalid stage accent color at stages[{s_idx}]: {accent!r}"
                 )
-        items = stage.get("items") or []
-        if not isinstance(items, list):
+        if "covers" in stage:
+            _validate_str_list(stage["covers"], f"stages[{s_idx}].covers")
+        items = stage.get("items")
+        if items is None:
+            items = []
+        elif not isinstance(items, list):
             raise TypeError(f"stages[{s_idx}].items must be a list.")
         for i_idx, item in enumerate(items):
             if not isinstance(item, dict):
                 raise TypeError(f"stages[{s_idx}].items[{i_idx}] must be an object.")
             if "repo" in item and item["repo"] is not None:
                 _validate_repo_ref(item["repo"], f"stages[{s_idx}].items[{i_idx}].repo")
-            refs = item.get("refs") or []
-            if not isinstance(refs, list):
+            for list_field in ("owners", "prereqs", "acceptance"):
+                if list_field in item:
+                    _validate_str_list(
+                        item[list_field], f"stages[{s_idx}].items[{i_idx}].{list_field}"
+                    )
+            refs = item.get("refs")
+            if refs is None:
+                refs = []
+            elif not isinstance(refs, list):
                 raise TypeError(f"stages[{s_idx}].items[{i_idx}].refs must be a list.")
             for r_idx, ref in enumerate(refs):
                 if not isinstance(ref, dict):
@@ -1893,12 +2024,24 @@ def validate_roadmap(data: dict[str, Any]) -> None:
                 _require_positive_int(
                     ref.get("n"), f"stages[{s_idx}].items[{i_idx}].refs[{r_idx}].n"
                 )
+    if (
+        "parked" in data
+        and data["parked"] is not None
+        and not isinstance(data["parked"], list)
+    ):
+        raise TypeError("Payload 'parked' must be a list.")
     for p_idx, parked in enumerate(data.get("parked") or []):
         if not isinstance(parked, dict):
             raise TypeError(f"parked[{p_idx}] must be an object.")
         if "repo" in parked and parked["repo"] is not None:
             _validate_repo_ref(parked["repo"], f"parked[{p_idx}].repo")
         _require_positive_int(parked.get("n"), f"parked[{p_idx}].n")
+    if (
+        "not_agreed" in data
+        and data["not_agreed"] is not None
+        and not isinstance(data["not_agreed"], list)
+    ):
+        raise TypeError("Payload 'not_agreed' must be a list.")
     for n_idx, not_agreed in enumerate(data.get("not_agreed") or []):
         if not isinstance(not_agreed, dict):
             raise TypeError(f"not_agreed[{n_idx}] must be an object.")
@@ -2168,10 +2311,28 @@ def apply_live_statuses(
                     ref["closed"] = bool(info.get("closed"))
                     if not ref["closed"]:
                         all_closed = False
+                        if info.get("state") == "CLOSED":
+                            ref["needs_decision"] = True
+                            is_pr = info.get("typename") == "PullRequest" or (
+                                not info.get("typename") and bool(ref.get("pr"))
+                            )
+                            if is_pr:
+                                ref["decision_reason"] = "closed without merge"
+                            else:
+                                reason = str(info.get("stateReason") or "").strip()
+                                ref["decision_reason"] = (
+                                    f"closed as {reason}"
+                                    if reason
+                                    else "closed without completion"
+                                )
             if item.get("status") != "done" and all_resolved and all_closed:
                 item["status"] = "done"
                 item["auto_done"] = True
                 auto_done_count += 1
+            if item.get("status") != "done" and any(
+                ref.get("needs_decision") for ref in refs
+            ):
+                item["needs_decision"] = True
 
     stage_done = {
         s.get("id"): all(i.get("status") == "done" for i in s.get("items", []))
@@ -2220,6 +2381,8 @@ def find_next_stage(
                         "n": n,
                         "pr": is_pr,
                         "closed": bool(ref.get("closed", False)),
+                        "needs_decision": bool(ref.get("needs_decision", False)),
+                        "decision_reason": ref.get("decision_reason"),
                         "url": ref_url(full_repo, n, is_pr)
                         if isinstance(n, int)
                         else "",
@@ -2232,6 +2395,10 @@ def find_next_stage(
                     "full_repo": full_repo,
                     "kind": item.get("kind"),
                     "status": item.get("status"),
+                    "needs_decision": bool(
+                        item.get("needs_decision")
+                        or any(r.get("needs_decision") for r in enriched_refs)
+                    ),
                     "owners": item.get("owners", []),
                     "title": item.get("title"),
                     "summary": item.get("summary"),
@@ -2289,6 +2456,7 @@ def render_html(
     font_mono_path: str | None = None,
 ) -> str:
     """Embed roadmap-v1 JSON and optional inline WOFF2 fonts into HTML template."""
+    validate_roadmap(payload)
     data = dict(payload)
     if not data.get("generated_at") or not data.get("updated_label"):
         generated_at, updated_label = current_timestamps()
@@ -2364,6 +2532,17 @@ def format_next_block(
         urls = [r["url"] for r in item.get("refs", []) if r.get("url")]
         if urls:
             lines.append(f"     Links: {', '.join(urls)}")
+        flagged_refs = [r for r in item.get("refs", []) if r.get("needs_decision")]
+        if flagged_refs:
+            reasons = []
+            for r in flagged_refs:
+                prefix = "PR #" if r.get("pr") else "#"
+                ref_label = (
+                    f"{prefix}{r['n']}" if isinstance(r.get("n"), int) else "ref"
+                )
+                reason = r.get("decision_reason") or "closed without completion"
+                reasons.append(f"{ref_label} ({reason})")
+            lines.append(f"     Needs decision: {'; '.join(reasons)}")
         prereqs = item.get("prereqs") or []
         if prereqs:
             lines.append(f"     Prereqs: {'; '.join(prereqs)}")

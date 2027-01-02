@@ -603,6 +603,12 @@ class RenderRoadmapTests(unittest.TestCase):
         self.assertEqual(result["stages_remaining"], 2)
         self.assertEqual(result["next_stage"]["id"], "step0")
         self.assertFalse(result["next_items"][0]["refs"][0]["closed"])
+        self.assertTrue(result["next_items"][0]["needs_decision"])
+        self.assertTrue(result["next_items"][0]["refs"][0]["needs_decision"])
+        self.assertEqual(
+            result["next_items"][0]["refs"][0]["decision_reason"],
+            "closed without merge",
+        )
         self.assertEqual(result["issue_provenance"]["author"], "roadmap-owner")
         self.assertEqual(
             result["issue_provenance"]["updatedAt"], "2027-01-02T12:00:00Z"
@@ -611,6 +617,186 @@ class RenderRoadmapTests(unittest.TestCase):
             result["issue_provenance"]["url"],
             "https://github.com/example-org/core-app/issues/42",
         )
+
+        # Verify NOT_PLANNED / DUPLICATE / closed-unmerged HTML & --next surfacing
+        html_text = out_file.read_text(encoding="utf-8")
+        self.assertIn("needs decision", html_text)
+        self.assertIn("Needs decision", html_text)
+        self.assertIn("closed without merge", html_text)
+        self.assertIn("closed as DUPLICATE", html_text)
+        self.assertIn("var(--warning)", html_text)
+        # Item 1 in step0 had status="done" originally and a NOT_PLANNED ref:
+        # item["needs_decision"] must NOT be set on already-done items.
+        embedded = json.loads(
+            re.search(
+                r'<script id="roadmap-data" type="application/json">(.*?)</script>',
+                html_text,
+                re.DOTALL,
+            ).group(1)
+        )
+        done_item = embedded["stages"][0]["items"][1]
+        self.assertEqual(done_item["status"], "done")
+        self.assertNotIn("needs_decision", done_item)
+        self.assertTrue(done_item["refs"][0]["needs_decision"])
+        self.assertEqual(
+            done_item["refs"][0]["decision_reason"], "closed as NOT_PLANNED"
+        )
+
+        next_text = render_roadmap.format_next_block(
+            result["next_stage"],
+            result["next_items"],
+            provenance=result.get("issue_provenance"),
+        )
+        self.assertIn("Needs decision: PR #10 (closed without merge)", next_text)
+
+    def test_needs_decision_surfaces_not_planned_and_duplicate_in_next_and_js_checks(
+        self,
+    ):
+        payload = sample_payload()
+        # Make item[1] in step0 non-done so NOT_PLANNED also surfaces on item & --next
+        payload["stages"][0]["items"][1]["status"] = "active"
+        statuses = {
+            ("example-org/core-app", 10): {
+                "closed": False,
+                "state": "CLOSED",
+                "stateReason": "",
+                "merged": False,
+                "typename": "PullRequest",
+            },
+            ("example-org/core-app", 11): {
+                "closed": False,
+                "state": "CLOSED",
+                "stateReason": "NOT_PLANNED",
+                "merged": False,
+                "typename": "Issue",
+            },
+            ("example-org/core-app", 20): {
+                "closed": False,
+                "state": "CLOSED",
+                "stateReason": "DUPLICATE",
+                "merged": False,
+                "typename": "Issue",
+            },
+        }
+        updated, auto_done = render_roadmap.apply_live_statuses(payload, statuses)
+        self.assertEqual(auto_done, 0)
+        step0_items = updated["stages"][0]["items"]
+        self.assertTrue(step0_items[0]["needs_decision"])
+        self.assertTrue(step0_items[1]["needs_decision"])
+        self.assertEqual(
+            step0_items[1]["refs"][0]["decision_reason"], "closed as NOT_PLANNED"
+        )
+        self.assertTrue(updated["stages"][1]["items"][0]["needs_decision"])
+        self.assertEqual(
+            updated["stages"][1]["items"][0]["refs"][0]["decision_reason"],
+            "closed as DUPLICATE",
+        )
+
+        next_stage, next_items = render_roadmap.find_next_stage(updated)
+        self.assertEqual(next_stage["id"], "step0")
+        self.assertTrue(next_items[0]["needs_decision"])
+        self.assertTrue(next_items[1]["needs_decision"])
+        next_text = render_roadmap.format_next_block(next_stage, next_items)
+        self.assertIn("Needs decision: PR #10 (closed without merge)", next_text)
+        self.assertIn("Needs decision: #11 (closed as NOT_PLANNED)", next_text)
+
+        html_text = render_roadmap.render_html(updated)
+        node_bin = shutil.which("node")
+        if node_bin:
+            script_match = re.search(
+                r'<script id="roadmap-data" type="application/json">.*?</script>\s*<script>(.*?)</script>',
+                html_text,
+                re.DOTALL,
+            )
+            self.assertIsNotNone(script_match)
+            js_file = self.root / "viewer_decision.js"
+            js_file.write_text(script_match.group(1), encoding="utf-8")
+            check_proc = subprocess.run(
+                [node_bin, "--check", str(js_file)],
+                capture_output=True,
+                text=True,
+                check=False,
+            )
+            self.assertEqual(check_proc.returncode, 0, check_proc.stderr)
+
+    def test_bare_integer_refs_and_bad_list_types_fail_validation(self):
+        bad_refs = sample_payload()
+        bad_refs["stages"][0]["items"][0]["refs"] = [12]
+        with self.assertRaises(TypeError):
+            render_roadmap.validate_roadmap(bad_refs)
+        with self.assertRaises(TypeError):
+            render_roadmap.render_html(bad_refs)
+
+        in_file = self.root / "bad_refs.json"
+        out_file = self.root / "bad_refs.html"
+        in_file.write_text(json.dumps(bad_refs), encoding="utf-8")
+        buf = io.StringIO()
+        with redirect_stdout(buf):
+            rc = render_roadmap.main(
+                [
+                    "--input",
+                    str(in_file),
+                    "--out",
+                    str(out_file),
+                    "--offline",
+                    "--json",
+                ]
+            )
+        self.assertEqual(rc, 1)
+        self.assertEqual(json.loads(buf.getvalue())["status"], "FAIL")
+
+        list_cases = [
+            ("repos", lambda p: p.__setitem__("repos", "core-app")),
+            ("milestones", lambda p: p.__setitem__("milestones", "step0")),
+            (
+                "header.badges",
+                lambda p: p["header"].__setitem__("badges", "v1.0"),
+            ),
+            (
+                "covers",
+                lambda p: p["stages"][0].__setitem__("covers", "CI Gate"),
+            ),
+            (
+                "owners",
+                lambda p: p["stages"][0]["items"][0].__setitem__(
+                    "owners", "Maintainer"
+                ),
+            ),
+            (
+                "prereqs",
+                lambda p: p["stages"][0]["items"][0].__setitem__("prereqs", "Secrets"),
+            ),
+            (
+                "acceptance",
+                lambda p: p["stages"][0]["items"][0].__setitem__(
+                    "acceptance", "Merged"
+                ),
+            ),
+        ]
+        for label, mutate in list_cases:
+            with self.subTest(field=label):
+                p = sample_payload()
+                mutate(p)
+                with self.assertRaises(TypeError):
+                    render_roadmap.validate_roadmap(p)
+
+    def test_schema_doc_minimal_example_parses_and_renders(self):
+        schema_doc = (
+            Path(__file__).resolve().parent.parent
+            / "plugins"
+            / "plan-roadmap"
+            / "skills"
+            / "plan-roadmap"
+            / "references"
+            / "roadmap-schema.md"
+        )
+        text = schema_doc.read_text(encoding="utf-8")
+        payload = render_roadmap.extract_roadmap_json(text)
+        self.assertEqual(payload["schema"], "roadmap-v1")
+        html_text = render_roadmap.render_html(payload)
+        self.assertIn("Example Cross-Repo Roadmap", html_text)
+        self.assertIn("PR #10", html_text)
+        self.assertIn("Example Delivery Roadmap", html_text)
 
     def test_next_output_surfaces_provenance_and_untrusted_data_notice(self):
         payload = sample_payload()

@@ -68,10 +68,12 @@ When the user asks **"what's next in the roadmap"** (or asks to check/refresh th
 
 1. **Draft & review sequence:** Apply [references/roadmap-principles.md](references/roadmap-principles.md)
    and run the mandatory independent read-only adversarial review before updating GitHub.
-2. **Create or update the canonical issue:** Keep a short plain-English guide above a single fenced
-   `json` block with `"schema": "roadmap-v1"`, `owner_repo`, `repos`, `header`, `milestones`,
-   `stages` (each with `id`, `code`, `title`, `subtitle`, `tag`, `accent`, `covers`, and `items`),
-   `parked`, and optional `not_agreed`.
+2. **Create or update the canonical issue:** Follow the full schema and example in
+   [references/roadmap-schema.md](references/roadmap-schema.md). Keep a short plain-English guide
+   above a single fenced `json` block with `"schema": "roadmap-v1"`, `owner_repo`, `repos`,
+   `header`, `milestones`, `stages` (each with `id`, `code`, `title`, `subtitle`, `tag`, `accent`,
+   `covers`, and `items`), `parked`, and optional `not_agreed`. Every `refs` entry must be an
+   object (`{"n": 1}` or `{"n": 1, "pr": true}`), never a bare integer.
 3. **Render the standalone HTML viewer:**
 
    ```sh
