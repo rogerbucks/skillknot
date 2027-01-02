@@ -794,6 +794,63 @@ unclosed fence
             mcp_reply["result"]["content"][0]["text"].lower(),
         )
 
+    def test_quoted_comments_unknown_frontmatter_leadin_lists_and_6char_ids(
+        self,
+    ) -> None:
+        # Quoted scalars with inline comments strip both quotes and comments cleanly.
+        commented_policy = Path(self.tmp.name) / "commented.md"
+        commented_policy.write_text(
+            """---
+default_list: "Inbox" # default capture list
+cloud_lists:
+  - "Inbox" # safe
+  - 'Projects' # work
+private_lists:
+  - "Personal Vault" # home
+aliases:
+  "in": "Inbox" # short
+---
+
+Items for the Personal Vault list:
+- therapy appointments
+- clinic follow-ups
+
+# Safe section
+
+- Keep milestones in `Projects`.
+""",
+            encoding="utf-8",
+        )
+        pol = reminders_ctl.load_policy(commented_policy)
+        self.assertEqual(pol.default_list, "Inbox")
+        self.assertEqual(pol.cloud_lists, ("Inbox", "Projects"))
+        self.assertEqual(pol.private_lists, ("Personal Vault",))
+        self.assertEqual(pol.aliases, {"in": "Inbox"})
+        self.assertEqual(pol.classify("Personal Vault"), "private")
+
+        # Lead-in line naming a private list drops its attached bullet list too.
+        visible_notes = pol.visible_notes(local_private=False)
+        self.assertNotIn("therapy appointments", visible_notes)
+        self.assertNotIn("clinic follow-ups", visible_notes)
+        self.assertIn("Keep milestones in `Projects`.", visible_notes)
+
+        # Misspelled or unknown frontmatter keys fail closed instead of silently ignoring private lists.
+        for bad_fm in (
+            "---\ncloud_lists: [Inbox]\nprivate_list:\n  - Personal Vault\n---\n",
+            "---\ncloud_lists: [Inbox]\nPrivate_Lists: [Personal Vault]\n---\n",
+            '---\ncloud_lists:\n  - "Inbox" trailing\n---\n',
+        ):
+            bad_path = Path(self.tmp.name) / "bad-fm.md"
+            bad_path.write_text(bad_fm, encoding="utf-8")
+            with self.assertRaises(reminders_ctl.PolicyError):
+                reminders_ctl.load_policy(bad_path)
+
+        # 4- and 5-char ID prefixes are rejected; 6+ char prefixes are required.
+        svc = self.make_service()
+        for short_prefix in ("4f8a", "4f8a9"):
+            with self.assertRaises(reminders_ctl.ValidationError):
+                svc.delete_items([short_prefix], dry_run=True)
+
 
 if __name__ == "__main__":
     unittest.main()

@@ -395,10 +395,30 @@ def filter_notes_for_cloud(notes_markdown: str, private_lists: tuple[str, ...]) 
             para_lines.append(lines[i])
             i += 1
 
-        if skip_level is None and not any(
+        para_private = any(
             _line_mentions_private_list(pl, private_lists) for pl in para_lines
-        ):
-            kept.extend(para_lines)
+        )
+        if skip_level is None:
+            if not para_private:
+                kept.extend(para_lines)
+            else:
+                j = i
+                if para_lines[-1].rstrip().endswith(":"):
+                    while j < n and not lines[j].strip():
+                        j += 1
+                if j < n and MD_LIST_ITEM_RE.match(lines[j]):
+                    i = j
+                    while i < n:
+                        li_m = MD_LIST_ITEM_RE.match(lines[i])
+                        if not li_m:
+                            break
+                        item_indent = len(li_m.group(1))
+                        i += 1
+                        while (
+                            i < n and lines[i].strip() and not _is_block_start(lines[i])
+                        ):
+                            i += 1
+                        i = _skip_indented_children(lines, i, item_indent)
 
     out_lines: list[str] = []
     for line in kept:
@@ -476,26 +496,93 @@ def assert_clean_input(label: str, value: str | None) -> None:
         )
 
 
+def _strip_inline_comment(raw: str) -> str:
+    """Strip an unquoted inline # comment at a whitespace boundary."""
+    out: list[str] = []
+    quote: str | None = None
+    i = 0
+    while i < len(raw):
+        ch = raw[i]
+        if quote == '"':
+            if ch == "\\" and i + 1 < len(raw):
+                out.append(raw[i : i + 2])
+                i += 2
+                continue
+            out.append(ch)
+            if ch == '"':
+                quote = None
+            i += 1
+            continue
+        if quote == "'":
+            if ch == "'" and i + 1 < len(raw) and raw[i + 1] == "'":
+                out.append("''")
+                i += 2
+                continue
+            out.append(ch)
+            if ch == "'":
+                quote = None
+            i += 1
+            continue
+        if ch in ('"', "'"):
+            quote = ch
+            out.append(ch)
+            i += 1
+            continue
+        if ch == "#" and (i == 0 or raw[i - 1].isspace()):
+            break
+        out.append(ch)
+        i += 1
+    return "".join(out).strip()
+
+
 def _strip_yaml_scalar(raw: str) -> str:
     val = raw.strip()
     if not val:
         return ""
-    if (val.startswith('"') and val.endswith('"')) or (
-        val.startswith("'") and val.endswith("'")
-    ):
-        inner = val[1:-1]
-        if val.startswith('"'):
-            inner = inner.replace('\\"', '"').replace("\\\\", "\\")
-        else:
-            inner = inner.replace("''", "'")
-        return inner.strip()
-    # Strip inline unquoted # comments at whitespace boundary.
-    out: list[str] = []
-    for i, ch in enumerate(val):
-        if ch == "#" and (i == 0 or val[i - 1].isspace()):
-            break
-        out.append(ch)
-    return "".join(out).strip()
+    if val[0] in ('"', "'"):
+        quote = val[0]
+        chars: list[str] = []
+        i = 1
+        closed = False
+        while i < len(val):
+            ch = val[i]
+            if quote == '"':
+                if ch == "\\":
+                    if i + 1 >= len(val):
+                        break
+                    nxt = val[i + 1]
+                    if nxt in ('"', "\\"):
+                        chars.append(nxt)
+                    else:
+                        chars.append("\\" + nxt)
+                    i += 2
+                    continue
+                if ch == '"':
+                    closed = True
+                    i += 1
+                    break
+                chars.append(ch)
+                i += 1
+            else:
+                if ch == "'":
+                    if i + 1 < len(val) and val[i + 1] == "'":
+                        chars.append("'")
+                        i += 2
+                        continue
+                    closed = True
+                    i += 1
+                    break
+                chars.append(ch)
+                i += 1
+        if not closed:
+            raise PolicyError(f"Unclosed quoted YAML scalar: {val}")
+        trailing = val[i:].lstrip()
+        if trailing and not trailing.startswith("#"):
+            raise PolicyError(
+                f"Unexpected trailing text after quoted YAML scalar: {val}"
+            )
+        return "".join(chars).strip()
+    return _strip_inline_comment(val)
 
 
 def _parse_inline_list(raw: str) -> list[str]:
@@ -606,25 +693,28 @@ def load_policy(policy_path: Path | None = None) -> ListPolicy:
             if k == "default_list":
                 default_list = _strip_yaml_scalar(val)
             elif k in ("cloud_lists", "private_lists"):
+                clean_val = _strip_inline_comment(val)
                 target = cloud_lists if k == "cloud_lists" else private_lists
-                if val.startswith("[") and val.endswith("]"):
-                    target.extend(_parse_inline_list(val))
-                elif not val or val.startswith("#"):
+                if clean_val.startswith("[") and clean_val.endswith("]"):
+                    target.extend(_parse_inline_list(clean_val))
+                elif not clean_val:
                     section = k
                 else:
                     raise PolicyError(f"{path}:{lineno}: '{k}' must be a YAML list.")
             elif k == "aliases":
-                if val == "{}":
+                clean_val = _strip_inline_comment(val)
+                if clean_val == "{}":
                     section = None
-                elif not val or val.startswith("#"):
+                elif not clean_val:
                     section = "aliases"
                 else:
                     raise PolicyError(
                         f"{path}:{lineno}: 'aliases' must be a key: List Name mapping."
                     )
             else:
-                # Ignore unknown scalar metadata keys, fail if unknown block starts.
-                section = "ignore" if not val else None
+                raise PolicyError(
+                    f"{path}:{lineno}: unknown frontmatter key '{k}' (expected default_list, cloud_lists, private_lists, or aliases)."
+                )
         else:
             if section in ("cloud_lists", "private_lists"):
                 if not stripped.startswith("-"):
@@ -646,6 +736,10 @@ def load_policy(policy_path: Path | None = None) -> ListPolicy:
                 clean_val = _strip_yaml_scalar(arest)
                 if clean_key and clean_val:
                     aliases[clean_key] = clean_val
+            else:
+                raise PolicyError(
+                    f"{path}:{lineno}: unexpected indented line outside list or aliases block."
+                )
 
     return ListPolicy(
         path=path,
@@ -815,7 +909,7 @@ def resolve_target_uids(
             hit = exact[0]
         else:
             norm_tok = re.sub(r"[^a-z0-9]", "", tok.lower())
-            if len(norm_tok) < 4:
+            if len(norm_tok) < 6:
                 raise ValidationError(
                     f"Reminder ID prefix '{raw_tok}' is too short (use at least 6 characters)."
                 )
