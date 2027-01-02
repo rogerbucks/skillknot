@@ -34,11 +34,20 @@ def reviewer_prompts(raw: str) -> list[str]:
     """Return the prompt of each reviewer about to start. Unknown shapes count as one prompt."""
     try:
         event = json.loads(raw)
+        if not isinstance(event, dict):
+            raise TypeError("event")
         if "tool_input" in event:
-            calls = [event["tool_input"]]
+            inp = event["tool_input"]
+            if not isinstance(inp, dict):
+                raise TypeError("tool_input")
+            calls: Any = [inp]
             keys = ("subagent_type", "prompt")
         else:
             args = event["toolCall"]["args"]
+            if isinstance(args, str):
+                args = json.loads(args)
+            if not isinstance(args, dict):
+                raise TypeError("args")
             if "Subagents" in args:
                 calls = args["Subagents"]
                 if isinstance(calls, str):
@@ -48,10 +57,12 @@ def reviewer_prompts(raw: str) -> list[str]:
             else:
                 raise KeyError("Subagents")
             keys = ("TypeName", "Prompt")
+        if not isinstance(calls, list) or not all(isinstance(c, dict) for c in calls):
+            raise TypeError("calls")
         return [
-            str(call[keys[1]])
+            str(call.get(keys[1]) or "")
             for call in calls
-            if str(call.get(keys[0], "")).rsplit(":", 1)[-1] == REVIEWER
+            if str(call.get(keys[0]) or "").rsplit(":", 1)[-1] == REVIEWER
         ]
     except (ValueError, KeyError, TypeError, AttributeError):
         return [raw] if REVIEWER in raw else []

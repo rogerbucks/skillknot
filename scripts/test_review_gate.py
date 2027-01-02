@@ -21,6 +21,7 @@ PLUGIN = Path(__file__).resolve().parent.parent / "plugins" / "adversarial-revie
 SKILL = PLUGIN / "skills" / "adversarial-review"
 sys.path.insert(0, str(SKILL / "scripts"))
 
+import _common
 import preflight
 import review_gate
 
@@ -45,11 +46,13 @@ class GateTests(unittest.TestCase):
         self.root = Path(self.tmp.name)
         self.receipts = self.root / "receipts"
         self.overlay = self.root / "overlay.md"
-        for name, value in (
-            ("RECEIPT_DIR", self.receipts),
-            ("OVERLAY_FILE", self.overlay),
+        self.terms = self.root / "blocked-terms.md"
+        for obj, name, value in (
+            (preflight, "RECEIPT_DIR", self.receipts),
+            (preflight, "OVERLAY_FILE", self.overlay),
+            (_common, "DEFAULT_TERMS_FILE", self.terms),
         ):
-            patcher = mock.patch.object(preflight, name, value)
+            patcher = mock.patch.object(obj, name, value)
             patcher.start()
             self.addCleanup(patcher.stop)
         self.note = self.root / "note.md"
@@ -128,6 +131,101 @@ class GateTests(unittest.TestCase):
     def test_unknown_event_shape_that_names_the_reviewer_is_stopped(self):
         self.assertIsNotNone(self.decide('{"new": "adversarial-reviewer"}'))
         self.assertIsNotNone(self.decide("broken { adversarial-reviewer"))
+
+    def test_single_subagent_antigravity_and_last_user_input_cases(self):
+        line = self.line()
+        stale_receipt = "Receipt: " + "0" * 32
+        self.assertIsNone(
+            self.decide(
+                json.dumps(
+                    {
+                        "toolCall": {
+                            "name": "invoke_subagent",
+                            "args": {
+                                "TypeName": "adversarial-reviewer",
+                                "Prompt": line,
+                            },
+                        },
+                        "lastUserInput": stale_receipt,
+                    }
+                )
+            )
+        )
+        self.assertIsNone(
+            self.decide(
+                json.dumps(
+                    {
+                        "toolCall": {
+                            "name": "invoke_subagent",
+                            "args": {
+                                "TypeName": "self",
+                                "Prompt": "Discuss adversarial-reviewer workflow",
+                            },
+                        },
+                        "lastUserInput": "Run adversarial-reviewer",
+                    }
+                )
+            )
+        )
+        self.assertIn(
+            "no `Receipt",
+            self.decide(
+                json.dumps(
+                    {
+                        "toolCall": {
+                            "name": "invoke_subagent",
+                            "args": {
+                                "TypeName": "adversarial-reviewer",
+                                "Prompt": "Review it.",
+                            },
+                        },
+                        "lastUserInput": line,
+                    }
+                )
+            ),
+        )
+        self.assertIsNone(
+            self.decide(
+                json.dumps(
+                    {
+                        "toolCall": {
+                            "name": "invoke_subagent",
+                            "args": json.dumps(
+                                {"TypeName": "adversarial-reviewer", "Prompt": line}
+                            ),
+                        }
+                    }
+                )
+            )
+        )
+        self.assertIn(
+            "no `Receipt",
+            self.decide(
+                json.dumps(
+                    {
+                        "toolCall": {
+                            "name": "invoke_subagent",
+                            "args": json.dumps(
+                                {"TypeName": "adversarial-reviewer", "Prompt": "go"}
+                            ),
+                        }
+                    }
+                )
+            ),
+        )
+        for bad_args in (
+            ["adversarial-reviewer"],
+            {"other": "adversarial-reviewer"},
+            "not json adversarial-reviewer",
+        ):
+            self.assertIsNotNone(
+                self.decide(
+                    json.dumps(
+                        {"toolCall": {"name": "invoke_subagent", "args": bad_args}}
+                    )
+                ),
+                bad_args,
+            )
 
     def test_script_answers_in_each_tools_format(self):
         def run(style, raw):

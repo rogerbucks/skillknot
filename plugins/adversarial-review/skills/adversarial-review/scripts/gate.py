@@ -36,6 +36,7 @@ from _common import (
     CURRENCY_RE,
     EMAIL_RE,
     LOCAL_PATH_SHORT_RE,
+    MISSING_DEFAULT_TERMS_MSG,
     SECRET_RE,
     UTC,
     find_blocked_terms,
@@ -346,7 +347,7 @@ def validate_layer1(
         terms = blocked_terms
     else:
         terms, terms_err = load_blocked_terms(terms_file)
-        if terms_err and require_terms:
+        if terms_err and (require_terms or terms_err != MISSING_DEFAULT_TERMS_MSG):
             return {
                 "status": "blocked",
                 "layer": "layer1_deterministic",
