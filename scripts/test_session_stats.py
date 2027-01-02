@@ -589,9 +589,9 @@ class SessionStatsTests(unittest.TestCase):
         self.assertEqual(rc0, 0)
         self.assertEqual(err0, "")
         self.assertIn("<!DOCTYPE html>", out0)
-        self.assertIn(
-            "https://www.gstatic.com/antigravity/web/dev/tailwindcss.min.js", out0
-        )
+        self.assertIn("<style>", out0)
+        self.assertNotIn("<script", out0.lower())
+        self.assertIn("@media(min-width:520px)", out0)
         self.assertIn("var(--foreground)", out0)
         self.assertNotIn(":root", out0)
         self.assertNotIn("var(--vscode-", out0)
@@ -625,14 +625,16 @@ class SessionStatsTests(unittest.TestCase):
         self.assertIn("No issues flagged.", out1)
         self.assertNotIn("=== SCRIPT REPORT ===", out1)
 
-        # 35-turn transcript -> downsampled to <=24 points, preserving peak & endpoints
+        # 60-turn transcript -> --json keeps bounded context_samples (<=24), no context_history
         many_file = self.root / "many_html.jsonl"
         steps = []
-        for idx in range(35):
-            ctx_cache = 160_000 if idx == 17 else 20_000 + idx * 1000
+        for idx in range(60):
+            ctx_cache = 160_000 if idx == 29 else 20_000 + idx * 1000
+            hour = 9 + idx // 60
+            minute = idx % 60
             steps.append(
                 planner_step(
-                    f"2027-01-02T09:{idx:02d}:00Z",
+                    f"2027-01-02T{hour:02d}:{minute:02d}:00Z",
                     input_tokens=5_000,
                     cache_read_tokens=ctx_cache,
                     tool_calls=[
@@ -645,10 +647,14 @@ class SessionStatsTests(unittest.TestCase):
         rc_j, out_j, _ = self._run_cli(["--transcript", str(many_file), "--json"])
         self.assertEqual(rc_j, 0)
         data = json.loads(out_j)
-        self.assertEqual(len(data["context_history"]), 35)
+        self.assertNotIn("context_history", data)
+        self.assertLessEqual(len(data["context_samples"]), 24)
+        self.assertEqual(len(data["context_samples"]), 24)
+        self.assertIn(165_000, data["context_samples"])
 
         rc_m, out_m, _ = self._run_cli(["--transcript", str(many_file), "--html"])
         self.assertEqual(rc_m, 0)
+        self.assertNotIn("<script", out_m.lower())
         self.assertIn("var(--error)", out_m)
         self.assertIn("75K", out_m)
         self.assertIn("150K", out_m)
@@ -669,7 +675,7 @@ class SessionStatsTests(unittest.TestCase):
             "cache_read_tokens": 9000,
             "output_tokens": 250,
             "peak_context_tokens": 10000,
-            "context_history": [10000, 10000],
+            "context_samples": [10000, 10000],
             "cache_hit_pct": 90.0,
             "cache_busts": 0,
             "models": ['<script>alert("xss")</script>'],

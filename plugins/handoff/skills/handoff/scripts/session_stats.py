@@ -329,7 +329,7 @@ def parse_transcript_file(
         "output_tokens": output_tokens,
         "peak_context_tokens": peak_context_tokens,
         "final_context_tokens": final_context_tokens,
-        "context_history": context_history,
+        "context_samples": [val for _, val in _downsample_history(context_history, 24)],
         "cache_hit_pct": cache_hit_pct,
         "models": models,
         "model_switches": model_switches,
@@ -676,7 +676,7 @@ def render_html_widget(report: dict[str, object]) -> str:
     failed = int(report["failed_steps"])
     truncated = int(report["truncated_steps"])
 
-    raw_hist = report.get("context_history")
+    raw_hist = report.get("context_samples")
     history = (
         [
             max(0, int(v))
@@ -700,10 +700,10 @@ def render_html_widget(report: dict[str, object]) -> str:
         series_svg = f'<polyline fill="none" stroke="var(--chart-1)" stroke-width="2" points="0,{y0} 360,{y0}" /><circle cx="360" cy="{y0}" r="3.5" fill="var({peak_var})" />'
     else:
         sampled = _downsample_history(history, 24)
-        total_len = len(history)
+        total_len = len(sampled)
         coords = [
             (round(360.0 * idx / (total_len - 1), 1), map_y(val))
-            for idx, val in sampled
+            for idx, (_, val) in enumerate(sampled)
         ]
         pts = " ".join(f"{x},{y}" for x, y in coords)
         last_x, last_y = coords[-1]
@@ -725,46 +725,58 @@ def render_html_widget(report: dict[str, object]) -> str:
             '<html lang="en">',
             "<head>",
             '  <meta charset="utf-8" />',
-            '  <script src="https://www.gstatic.com/antigravity/web/dev/tailwindcss.min.js"></script>',
+            "  <style>",
+            "    body{margin:0;padding:0;background:transparent;color:var(--foreground);font-size:12px;line-height:1.4;-webkit-font-smoothing:antialiased}",
+            "    .wrap{padding:8px 0;min-width:0;display:grid;gap:10px}",
+            "    .sec{padding-bottom:10px;border-bottom:1px solid var(--card-border)}",
+            "    .cards{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}",
+            "    @media(min-width:520px){.cards{grid-template-columns:repeat(4,minmax(0,1fr))}}",
+            "    .card{min-width:0;display:grid;gap:3px;align-content:start}",
+            "    .muted{color:var(--muted-foreground)}.val{font-family:ui-monospace,SFMono-Regular,Menlo,monospace;font-weight:600;font-variant-numeric:tabular-nums}",
+            "    .dot{display:inline-block;width:8px;height:8px;border-radius:9999px;margin-right:6px}.lbl{display:flex;align-items:center}",
+            "    .bar{height:6px;width:100%;border-radius:4px;background:var(--card);overflow:hidden}.bar>div{height:100%}",
+            "    .trunc{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.hdr{display:flex;justify-content:space-between;align-items:center;margin-bottom:4px}",
+            "    svg{width:100%;height:64px;display:block;overflow:visible}ul{margin:4px 0 0;padding-left:16px;display:grid;gap:3px}",
+            "  </style>",
             "</head>",
-            '<body class="bg-transparent text-[var(--foreground)] antialiased p-0 m-0">',
-            '  <div class="py-2 space-y-2.5 min-w-0 text-xs">',
-            '    <div class="grid grid-cols-2 sm:grid-cols-4 gap-2 pb-2.5 border-b border-[var(--card-border)]">',
-            '      <div class="space-y-1 min-w-0">',
-            f'        <div class="flex items-center gap-1.5 text-[var(--muted-foreground)]"><span class="inline-block w-2 h-2 rounded-full bg-[var({peak_var})]"></span>Peak Context</div>',
-            f'        <div class="font-mono font-medium tabular-nums">{peak_fmt} / 150K</div>',
-            f'        <div class="h-1.5 w-full rounded bg-[var(--card)] overflow-hidden"><div class="h-full bg-[var({peak_var})]" style="width:{peak_pct}%"></div></div>',
-            f'        <div class="text-[var(--muted-foreground)]">{turns} turns · {duration}</div>',
+            "<body>",
+            '  <div class="wrap">',
+            '    <div class="sec cards">',
+            '      <div class="card">',
+            f'        <div class="lbl muted"><span class="dot" style="background:var({peak_var})"></span>Peak Context</div>',
+            f'        <div class="val">{peak_fmt} / 150K</div>',
+            f'        <div class="bar"><div style="width:{peak_pct}%;background:var({peak_var})"></div></div>',
+            f'        <div class="muted">{turns} turns · {duration}</div>',
             "      </div>",
-            '      <div class="space-y-1 min-w-0">',
-            '        <div class="text-[var(--muted-foreground)]">KV Cache Hit</div>',
-            f'        <div class="font-mono font-medium tabular-nums">{esc(hit)}% ({cache_busts} drops)</div>',
-            f'        <div class="h-1.5 w-full rounded bg-[var(--card)] overflow-hidden"><div class="h-full bg-[var({hit_var})]" style="width:{hit_pct}%"></div></div>',
-            f'        <div class="text-[var(--muted-foreground)] truncate" title="{models_esc}">models: {models_esc}</div>',
+            '      <div class="card">',
+            '        <div class="muted">KV Cache Hit</div>',
+            f'        <div class="val">{esc(hit)}% ({cache_busts} drops)</div>',
+            f'        <div class="bar"><div style="width:{hit_pct}%;background:var({hit_var})"></div></div>',
+            f'        <div class="muted trunc" title="{models_esc}">models: {models_esc}</div>',
             "      </div>",
-            '      <div class="space-y-1 min-w-0">',
-            '        <div class="text-[var(--muted-foreground)]">Tokens (In / Out)</div>',
-            f'        <div class="font-mono font-medium tabular-nums">{in_fmt} + {cache_fmt} cache / {out_fmt}</div>',
-            f'        <div class="text-[var(--muted-foreground)]">{tok_sub}</div>',
+            '      <div class="card">',
+            '        <div class="muted">Tokens (In / Out)</div>',
+            f'        <div class="val">{in_fmt} + {cache_fmt} cache / {out_fmt}</div>',
+            f'        <div class="muted">{tok_sub}</div>',
             "      </div>",
-            '      <div class="space-y-1 min-w-0">',
-            '        <div class="text-[var(--muted-foreground)]">Batching &amp; Health</div>',
-            f'        <div class="font-mono font-medium tabular-nums">{avg:.1f} tools/turn ({total_calls}/{tool_turns})</div>',
-            f'        <div class="h-1.5 w-full rounded bg-[var(--card)] overflow-hidden"><div class="h-full bg-[var({avg_var})]" style="width:{avg_pct}%"></div></div>',
-            f'        <div class="text-[var(--muted-foreground)]">{failed} failed · {truncated} truncated</div>',
+            '      <div class="card">',
+            '        <div class="muted">Batching &amp; Health</div>',
+            f'        <div class="val">{avg:.1f} tools/turn ({total_calls}/{tool_turns})</div>',
+            f'        <div class="bar"><div style="width:{avg_pct}%;background:var({avg_var})"></div></div>',
+            f'        <div class="muted">{failed} failed · {truncated} truncated</div>',
             "      </div>",
             "    </div>",
-            '    <div class="pb-2.5 border-b border-[var(--card-border)] space-y-1">',
-            '      <div class="flex items-center justify-between text-xs"><span class="font-medium">Context trajectory</span><span class="text-[var(--muted-foreground)]">75K nudge · 150K ceiling</span></div>',
-            '      <svg viewBox="0 0 360 64" class="w-full h-16 overflow-visible" role="img" aria-label="Context tokens across turns">',
+            '    <div class="sec">',
+            '      <div class="hdr"><span style="font-weight:600">Context trajectory</span><span class="muted">75K nudge · 150K ceiling</span></div>',
+            '      <svg viewBox="0 0 360 64" role="img" aria-label="Context tokens across turns">',
             f'        <line x1="0" y1="{y_150}" x2="360" y2="{y_150}" stroke="var(--error)" stroke-width="1" stroke-dasharray="3 3" opacity="0.65" /><text x="358" y="{max(10.0, round(y_150 - 2.0, 1))}" text-anchor="end" font-size="12" fill="var(--muted-foreground)">150K</text>',
             f'        <line x1="0" y1="{y_75}" x2="360" y2="{y_75}" stroke="var(--warning)" stroke-width="1" stroke-dasharray="3 3" opacity="0.65" /><text x="358" y="{max(10.0, round(y_75 - 2.0, 1))}" text-anchor="end" font-size="12" fill="var(--muted-foreground)">75K</text>',
             f"        {series_svg}",
             "      </svg>",
             "    </div>",
-            '    <div class="space-y-1">',
-            '      <div class="font-medium text-[var(--muted-foreground)]">Optimisations</div>',
-            f'      <ul class="space-y-1 list-disc pl-4">{rec_items}</ul>',
+            "    <div>",
+            '      <div class="muted" style="font-weight:600">Optimisations</div>',
+            f"      <ul>{rec_items}</ul>",
             "    </div>",
             "  </div>",
             "</body>",
