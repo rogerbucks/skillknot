@@ -1,6 +1,6 @@
 {
   "name": "skillknot",
-  "description": "Lean cross-AI library of reusable skills (innovate, adversarial-review, apple-reminders, handoff, ownership-map, taxonomy-review, polish-document, document-synthesis).",
+  "description": "Lean cross-AI library of reusable skills (innovate, adversarial-review, apple-reminders, handoff, ownership-map, taxonomy-review, polish-document, document-synthesis, plan-roadmap).",
   "owner": {
     "name": "rogerbucks",
     "url": "https://github.com/rogerbucks"
@@ -45,6 +45,11 @@
       "name": "taxonomy-review",
       "source": "./plugins/taxonomy-review",
       "description": "Measure folder or tag structures and propose merges or splits without moving files unasked."
+    },
+    {
+      "name": "plan-roadmap",
+      "source": "./plugins/plan-roadmap",
+      "description": "Canonical GitHub-issue roadmap sequencing with a deterministic live-status HTML renderer and next-step detection."
     }
   ]
 }

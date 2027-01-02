@@ -1,0 +1,9 @@
+{
+  "name": "plan-roadmap",
+  "description": "Cross-repo roadmap sequencing backed by a canonical GitHub issue and a zero-token deterministic HTML renderer with live issue/PR status and next-step detection.",
+  "version": "1.0.0",
+  "author": {
+    "name": "rogerbucks"
+  },
+  "license": "MPL-2.0"
+}

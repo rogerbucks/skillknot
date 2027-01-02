@@ -1,6 +1,6 @@
 # SkillKnot (v2)
 
-SkillKnot is a lean, vendor-neutral collection of **8 reusable skills** in the
+SkillKnot is a lean, vendor-neutral collection of **9 reusable skills** in the
 [Agent Skills format](https://agentskills.io/specification). Earlier v1 skills and apps are preserved
 on the `v1-claude-archive` Git tag.
 
@@ -29,6 +29,9 @@ on the `v1-claude-archive` Git tag.
   review, formatting, diagrams, and hand-off.
 - `document-synthesis` — Privacy-gated, resumable multi-document synthesis with deterministic
   preflight, citation checks, low-trust source landing, and an Antigravity `run_workflow` adapter.
+- `plan-roadmap` — Canonical GitHub-issue roadmap sequencing (`roadmap-v1` JSON) with a
+  zero-dependency HTML renderer (`render_roadmap.py`) that refreshes live issue/PR states and
+  identifies the next outstanding stage (`--next`).
 
 ## Personal overlays (never committed)
 
