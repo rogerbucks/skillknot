@@ -20,9 +20,13 @@ instead of multi-turn status commands:
 python3 "${CLAUDE_SKILL_DIR}/scripts/handoff_check.py" --repo <repo> [--worktree <worktree>] [--conversation-id <id>] --quiet
 ```
 
-Use `--json` for structured output. Determinism replaces manual inspection, **never** action
-completion: sweep the conversation against the receipt and complete and save every decided in-scope
-action, task, doc update, or commit/push that has not yet been closed out.
+Use `--json` for structured output. `handoff_check.py` covers working-tree dirty state, stashes,
+unpushed commits (via upstream tracking or `HEAD --not --remotes`, reporting `ahead=unknown` when
+no remote-tracking refs exist), untracked test/temp files, scratch files, and optional session
+stats; Step 9 still checks PR and GitHub Project state. Determinism replaces manual local
+inspection, **never** action completion: sweep the conversation against the receipt and complete
+and save every decided in-scope action, task, doc update, or commit/push that has not yet been
+closed out.
 
 ```text
 0 Scope -> 1 Sweep -> 2 Filter -> 3 Mark -> 4 Release -> 5 Clean up -> 6 Sync docs -> 7 Verify -> 8 Report -> 9 Confirm & close out

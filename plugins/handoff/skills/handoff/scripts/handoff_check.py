@@ -1,9 +1,12 @@
 #!/usr/bin/env python3
 """Deterministic, strictly read-only handoff preflight receipt.
 
-Checks git repository/worktree dirty state, stashes, unpushed ahead/behind
-counts, untracked throwaway candidates (with tracked-file reference checks),
-scratch files, and optional in-process session_stats metrics.
+Checks git repository/worktree dirty state (using ``--no-optional-locks`` and
+NUL-delimited ``-z`` paths), stashes, unpushed ahead/behind counts (via
+upstream tracking or ``for-each-ref`` / ``rev-list --not --remotes``),
+untracked test/temp files (with tracked-file reference checks), scratch files,
+and optional in-process session_stats metrics, with error messages sanitized to
+omit home and full repository paths.
 
 Standard library only. Zero network calls. Strictly read-only (writes no files).
 """
@@ -41,13 +44,38 @@ def _run_git(
     repo_dir: Path, args: tuple[str, ...], timeout: int = 5
 ) -> subprocess.CompletedProcess[str]:
     return subprocess.run(
-        ["git", "-C", str(repo_dir), *args],
+        ["git", "--no-optional-locks", "-C", str(repo_dir), *args],
         shell=False,
         capture_output=True,
         text=True,
+        encoding="utf-8",
+        errors="replace",
         timeout=timeout,
         check=False,
     )
+
+
+def _safe_error_message(exc: BaseException) -> str:
+    if isinstance(exc, subprocess.TimeoutExpired):
+        cmd = exc.cmd
+        if (
+            isinstance(cmd, (list, tuple))
+            and len(cmd) >= 5
+            and cmd[0] == "git"
+            and cmd[1] == "--no-optional-locks"
+            and cmd[2] == "-C"
+        ):
+            return f"git {cmd[4]} timed out after {exc.timeout}s"
+        return f"command timed out after {exc.timeout}s"
+    if isinstance(exc, OSError):
+        label = exc.strerror or type(exc).__name__
+        if exc.filename:
+            return f"{label}: {Path(str(exc.filename)).name}"
+        return label
+    msg = str(exc)
+    if "/" in msg or "\\" in msg:
+        return f"{type(exc).__name__}: operation failed"
+    return msg or type(exc).__name__
 
 
 def _validate_dir(
@@ -71,20 +99,29 @@ def _is_throwaway_name(rel_path: str) -> bool:
 
 def _parse_porcelain_v2(
     stdout: str,
-) -> tuple[str | None, int, int, set[str], list[str]]:
+) -> tuple[str | None, str | None, bool, int, int, set[str], list[str]]:
     branch: str | None = None
+    branch_oid: str | None = None
+    has_ab = False
     ahead = 0
     behind = 0
     modified: set[str] = set()
     untracked: list[str] = []
 
-    for line in stdout.splitlines():
-        if not line:
+    tokens = stdout.split("\0")
+    idx = 0
+    while idx < len(tokens):
+        token = tokens[idx]
+        idx += 1
+        if not token:
             continue
-        if line.startswith("# branch.head "):
-            branch = line[len("# branch.head ") :].strip() or None
-        elif line.startswith("# branch.ab "):
-            parts = line[len("# branch.ab ") :].split()
+        if token.startswith("# branch.oid "):
+            branch_oid = token[len("# branch.oid ") :].strip() or None
+        elif token.startswith("# branch.head "):
+            branch = token[len("# branch.head ") :].strip() or None
+        elif token.startswith("# branch.ab "):
+            has_ab = True
+            parts = token[len("# branch.ab ") :].split()
             for part in parts:
                 if part.startswith("+"):
                     try:
@@ -96,23 +133,23 @@ def _parse_porcelain_v2(
                         behind = max(0, int(part[1:]))
                     except ValueError:
                         behind = 0
-        elif line.startswith("1 "):
-            fields = line.split(" ", 8)
+        elif token.startswith("1 "):
+            fields = token.split(" ", 8)
             if len(fields) == 9:
                 modified.add(fields[8])
-        elif line.startswith("2 "):
-            fields = line.split(" ", 9)
+        elif token.startswith("2 "):
+            fields = token.split(" ", 9)
             if len(fields) == 10:
-                new_path = fields[9].split("\t", 1)[0]
-                modified.add(new_path)
-        elif line.startswith("u "):
-            fields = line.split(" ", 10)
+                modified.add(fields[9])
+            idx += 1
+        elif token.startswith("u "):
+            fields = token.split(" ", 10)
             if len(fields) == 11:
                 modified.add(fields[10])
-        elif line.startswith("? "):
-            untracked.append(line[2:])
+        elif token.startswith("? "):
+            untracked.append(token[2:])
 
-    return branch, ahead, behind, modified, untracked
+    return branch, branch_oid, has_ab, ahead, behind, modified, untracked
 
 
 def _find_throwaway_candidates(
@@ -169,21 +206,52 @@ def inspect_git_dir(
             [],
         )
 
-    status_proc = _run_git(repo_dir, ("status", "--porcelain=v2", "--branch"))
+    status_proc = _run_git(repo_dir, ("status", "--porcelain=v2", "--branch", "-z"))
     if status_proc.returncode != 0:
         raise RuntimeError(f"git status failed for {repo_name}.")
-    branch, ahead, behind, modified_set, untracked_all = _parse_porcelain_v2(
-        status_proc.stdout
-    )
+    (
+        branch,
+        branch_oid,
+        has_ab,
+        parsed_ahead,
+        parsed_behind,
+        modified_set,
+        untracked_all,
+    ) = _parse_porcelain_v2(status_proc.stdout)
 
-    diff_proc = _run_git(repo_dir, ("diff", "--name-only", "HEAD"))
+    ahead: int | str
+    behind: int | str
+    if has_ab:
+        ahead = parsed_ahead
+        behind = parsed_behind
+    elif branch_oid == "(initial)":
+        ahead = 0
+        behind = 0
+    else:
+        refs_proc = _run_git(repo_dir, ("for-each-ref", "--count=1", "refs/remotes"))
+        if refs_proc.returncode == 0 and refs_proc.stdout.strip():
+            rev_proc = _run_git(
+                repo_dir, ("rev-list", "--count", "HEAD", "--not", "--remotes")
+            )
+            if rev_proc.returncode == 0:
+                try:
+                    ahead = max(0, int(rev_proc.stdout.strip()))
+                except ValueError:
+                    ahead = "unknown"
+            else:
+                ahead = "unknown"
+            behind = "unknown"
+        else:
+            ahead = "unknown"
+            behind = "unknown"
+
+    diff_proc = _run_git(repo_dir, ("diff", "-z", "--name-only", "HEAD"))
     if diff_proc.returncode != 0:
-        diff_proc = _run_git(repo_dir, ("diff", "--cached", "--name-only"))
+        diff_proc = _run_git(repo_dir, ("diff", "-z", "--cached", "--name-only"))
     if diff_proc.returncode == 0:
-        for line in diff_proc.stdout.splitlines():
-            clean = line.strip()
-            if clean:
-                modified_set.add(clean)
+        for entry in diff_proc.stdout.split("\0"):
+            if entry:
+                modified_set.add(entry)
 
     stash_proc = _run_git(repo_dir, ("stash", "list"))
     stash_count = (
@@ -248,6 +316,20 @@ def _build_main_summary(stats: dict[str, object]) -> dict[str, object]:
     return {k: v for k, v in stats.items() if k not in excluded}
 
 
+def _item_needs_save(item: dict[str, object]) -> bool:
+    if not item.get("exists", True):
+        return False
+    dirty_count = item.get("dirty_count", 0)
+    stash_count = item.get("stash_count", 0)
+    ahead = item.get("ahead", 0)
+    return (
+        (isinstance(dirty_count, int) and dirty_count > 0)
+        or (isinstance(stash_count, int) and stash_count > 0)
+        or ahead == "unknown"
+        or (isinstance(ahead, int) and ahead > 0)
+    )
+
+
 def collect_handoff_receipt(
     *,
     repos: list[str],
@@ -301,17 +383,10 @@ def collect_handoff_receipt(
             stats_result = dict(raw_stats)
             stats_result["main"] = _build_main_summary(raw_stats)
         except (FileNotFoundError, PermissionError, OSError) as exc:
-            stats_error = str(exc)
+            stats_error = _safe_error_message(exc)
 
-    needs_save = any(
-        int(r["dirty_count"]) > 0 or int(r["ahead"]) > 0 for r in repo_summaries
-    ) or (
-        worktree_summary is not None
-        and bool(worktree_summary["exists"])
-        and (
-            int(worktree_summary["dirty_count"]) > 0
-            or int(worktree_summary["ahead"]) > 0
-        )
+    needs_save = any(_item_needs_save(r) for r in repo_summaries) or (
+        worktree_summary is not None and _item_needs_save(worktree_summary)
     )
 
     return {
@@ -351,7 +426,9 @@ def format_compact_text(receipt: dict[str, object]) -> str:
     candidates = receipt["throwaway_candidates"]
     assert isinstance(candidates, list)
     if candidates:
-        lines.append(f"Throwaway candidates ({len(candidates)}):")
+        lines.append(
+            f"Untracked test/temp files ({len(candidates)} — check whether this session created each as a temporary file):"
+        )
         for cand in candidates[:10]:
             assert isinstance(cand, dict)
             ref_label = (
@@ -452,29 +529,30 @@ def main(argv: list[str] | None = None) -> int:
                 )
             if candidates:
                 next_steps.append(
-                    f"Review {len(candidates)} untracked throwaway candidate(s) in Step 5."
+                    f"Check whether this session created the {len(candidates)} untracked test/temp file(s) as temporary files in Step 5."
                 )
             summary = (
                 f"repos={len(repos)}, needs_save={receipt['needs_save']}, "
-                f"throwaways={len(candidates)}"
+                f"untracked_test_temp={len(candidates)}"
             )
             session_stats.print_script_report("OK", 0, summary, next_steps)
         return 0
     except Exception as exc:  # noqa: BLE001
+        safe_err = _safe_error_message(exc)
         if args.json:
             print(
-                json.dumps({"status": "FAIL", "error": str(exc)}),
+                json.dumps({"status": "FAIL", "error": safe_err}),
                 file=sys.stderr,
             )
         elif not args.quiet:
             session_stats.print_script_report(
                 "FAIL",
                 1,
-                f"handoff_check failed: {exc}",
+                f"handoff_check failed: {safe_err}",
                 ["Check the repo, worktree, or conversation arguments and retry."],
             )
         else:
-            print(f"error: {exc}", file=sys.stderr)
+            print(f"error: {safe_err}", file=sys.stderr)
         return 1
 
 

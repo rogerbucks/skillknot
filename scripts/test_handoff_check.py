@@ -13,6 +13,7 @@ import tempfile
 import unittest
 from contextlib import redirect_stderr, redirect_stdout
 from pathlib import Path
+from unittest import mock
 
 HELPER_DIR = (
     Path(__file__).resolve().parent.parent
@@ -36,7 +37,7 @@ def _git(repo: Path, *args: str) -> subprocess.CompletedProcess[str]:
     )
 
 
-def _init_repo(path: Path) -> None:
+def _init_repo(path: Path, *, with_remote: bool = True) -> Path | None:
     path.mkdir(parents=True, exist_ok=True)
     _git(path, "init", "-b", "main")
     _git(path, "config", "user.name", "Test User")
@@ -44,6 +45,19 @@ def _init_repo(path: Path) -> None:
     (path / "README.md").write_text("# Demo\n", encoding="utf-8")
     _git(path, "add", "README.md")
     _git(path, "commit", "-m", "init")
+    if not with_remote:
+        return None
+    origin = path.parent / f"{path.name}-origin.git"
+    subprocess.run(
+        ["git", "init", "--bare", "-b", "main", str(origin)],
+        shell=False,
+        capture_output=True,
+        text=True,
+        check=True,
+    )
+    _git(path, "remote", "add", "origin", str(origin))
+    _git(path, "push", "-u", "origin", "main")
+    return origin
 
 
 def _write_jsonl(path: Path, records: list[dict[str, object]]) -> None:
@@ -266,7 +280,7 @@ class HandoffCheckTests(unittest.TestCase):
         self.assertIn("Main thread reached 155K peak context", diag_text)
         self.assertIn("3 non-scratch write_file rewrites", diag_text)
 
-        # Missing transcript fails gracefully without breaking git check
+        # Missing transcript fails gracefully without breaking git check or leaking paths
         missing_conv = "22222222-2222-2222-2222-222222222222"
         rc_m, out_m, _ = self._run_cli(
             [
@@ -280,10 +294,163 @@ class HandoffCheckTests(unittest.TestCase):
             ]
         )
         self.assertEqual(rc_m, 0)
+        self.assertNotIn("/Users/", out_m)
+        self.assertNotIn("/home/", out_m)
+        self.assertNotIn(str(self.root), out_m)
         data_m = json.loads(out_m)
         self.assertIsNone(data_m["session_stats"])
         self.assertIsNotNone(data_m["stats_error"])
+        self.assertNotIn("/Users/", data_m["stats_error"])
+        self.assertNotIn("/home/", data_m["stats_error"])
+        self.assertNotIn(str(self.root), data_m["stats_error"])
         self.assertEqual(len(data_m["repos"]), 1)
+
+    def test_unpushed_branches_detached_pruned_no_remote_and_stash(self):
+        # 1. Clean branch from origin/main without upstream -> ahead=0, needs_save=False
+        repo = self.root / "branch-repo"
+        origin = _init_repo(repo, with_remote=True)
+        assert origin is not None
+        _git(repo, "checkout", "--no-track", "-b", "clean-no-up", "origin/main")
+        rc, out, _ = self._run_cli(["--repo", str(repo), "--json"])
+        self.assertEqual(rc, 0)
+        data = json.loads(out)
+        self.assertEqual(data["repos"][0]["ahead"], 0)
+        self.assertEqual(data["repos"][0]["behind"], "unknown")
+        self.assertFalse(data["needs_save"])
+
+        # 2. New unpushed branch (no upstream, remote exists, 1 commit ahead)
+        (repo / "feature.txt").write_text("work\n", encoding="utf-8")
+        _git(repo, "add", "feature.txt")
+        _git(repo, "commit", "-m", "unpushed feature")
+        rc, out, _ = self._run_cli(["--repo", str(repo), "--json"])
+        self.assertEqual(rc, 0)
+        data = json.loads(out)
+        self.assertEqual(data["repos"][0]["ahead"], 1)
+        self.assertEqual(data["repos"][0]["behind"], "unknown")
+        self.assertTrue(data["needs_save"])
+
+        # 3. Detached HEAD with unpushed commit -> ahead=1, needs_save=True
+        head_sha = _git(repo, "rev-parse", "HEAD").stdout.strip()
+        _git(repo, "checkout", "--detach", head_sha)
+        rc, out, _ = self._run_cli(["--repo", str(repo), "--json"])
+        self.assertEqual(rc, 0)
+        data = json.loads(out)
+        self.assertEqual(data["repos"][0]["ahead"], 1)
+        self.assertTrue(data["needs_save"])
+
+        # 4. Deleted/pruned upstream with unpushed commit -> ahead=1, needs_save=True
+        _git(repo, "checkout", "-b", "pruned-branch", "origin/main")
+        _git(repo, "push", "-u", "origin", "pruned-branch")
+        (repo / "local.txt").write_text("extra\n", encoding="utf-8")
+        _git(repo, "add", "local.txt")
+        _git(repo, "commit", "-m", "ahead of deleted upstream")
+        _git(repo, "push", "origin", "--delete", "pruned-branch")
+        _git(repo, "fetch", "--prune", "origin")
+        rc, out, _ = self._run_cli(["--repo", str(repo), "--json"])
+        self.assertEqual(rc, 0)
+        data = json.loads(out)
+        self.assertEqual(data["repos"][0]["ahead"], 1)
+        self.assertEqual(data["repos"][0]["behind"], "unknown")
+        self.assertTrue(data["needs_save"])
+
+        # 5. Repo with no remote refs -> ahead="unknown", needs_save=True
+        no_remote_repo = self.root / "no-remote-repo"
+        _init_repo(no_remote_repo, with_remote=False)
+        rc, out, _ = self._run_cli(["--repo", str(no_remote_repo), "--json"])
+        self.assertEqual(rc, 0)
+        data = json.loads(out)
+        self.assertEqual(data["repos"][0]["ahead"], "unknown")
+        self.assertEqual(data["repos"][0]["behind"], "unknown")
+        self.assertTrue(data["needs_save"])
+
+        # 6. Clean pushed repo with a git stash -> stash_count=1, needs_save=True
+        stash_repo = self.root / "stash-repo"
+        _init_repo(stash_repo, with_remote=True)
+        (stash_repo / "README.md").write_text("# Stashed\n", encoding="utf-8")
+        _git(stash_repo, "stash", "push", "-m", "wip")
+        rc, out, _ = self._run_cli(["--repo", str(stash_repo), "--json"])
+        self.assertEqual(rc, 0)
+        data = json.loads(out)
+        self.assertEqual(data["repos"][0]["dirty_count"], 0)
+        self.assertEqual(data["repos"][0]["ahead"], 0)
+        self.assertEqual(data["repos"][0]["stash_count"], 1)
+        self.assertTrue(data["needs_save"])
+
+    def test_sanitized_errors_for_oserror_and_timeout(self):
+        repo = self.root / "err-repo"
+        _init_repo(repo, with_remote=True)
+        brain = self.root / "brain"
+        missing_transcript = brain / "secret-dir" / "transcript.jsonl"
+
+        with mock.patch.object(
+            handoff_check.session_stats,
+            "build_report",
+            side_effect=OSError(
+                2, "No such file or directory", str(missing_transcript)
+            ),
+        ):
+            rc, out, err = self._run_cli(
+                [
+                    "--repo",
+                    str(repo),
+                    "--transcript",
+                    str(missing_transcript),
+                    "--json",
+                ]
+            )
+        self.assertEqual(rc, 0)
+        self.assertEqual(err, "")
+        data = json.loads(out)
+        self.assertIn("transcript.jsonl", data["stats_error"])
+        self.assertNotIn("/Users/", data["stats_error"])
+        self.assertNotIn("/home/", data["stats_error"])
+        self.assertNotIn(str(self.root), data["stats_error"])
+        self.assertNotIn(str(self.root), out)
+
+        timeout_exc = subprocess.TimeoutExpired(
+            cmd=["git", "--no-optional-locks", "-C", str(repo), "status", "-z"],
+            timeout=5,
+        )
+        with mock.patch.object(handoff_check, "_run_git", side_effect=timeout_exc):
+            rc_t, out_t, err_t = self._run_cli(["--repo", str(repo), "--json"])
+        self.assertEqual(rc_t, 1)
+        self.assertEqual(out_t, "")
+        self.assertIn("git status timed out after 5s", err_t)
+        self.assertNotIn("/Users/", err_t)
+        self.assertNotIn("/home/", err_t)
+        self.assertNotIn(str(repo), err_t)
+        self.assertNotIn(str(self.root), err_t)
+
+    def test_non_ascii_and_renamed_paths_with_z_parsing(self):
+        repo = self.root / "unicode-repo"
+        _init_repo(repo, with_remote=True)
+        (repo / "café.txt").write_text("v1\n", encoding="utf-8")
+        _git(repo, "add", "café.txt")
+        _git(repo, "commit", "-m", "add non-ascii file")
+        _git(repo, "push")
+
+        # Modify tracked non-ASCII file, rename README.md, and add untracked non-ASCII temp file
+        (repo / "café.txt").write_text("v2\n", encoding="utf-8")
+        _git(repo, "mv", "README.md", "renamed file.md")
+        (repo / "naïve.tmp").write_text("temp\n", encoding="utf-8")
+
+        rc, out, err = self._run_cli(["--repo", str(repo), "--json"])
+        self.assertEqual(rc, 0)
+        self.assertEqual(err, "")
+        data = json.loads(out)
+        r0 = data["repos"][0]
+        self.assertEqual(r0["modified_files"], ["café.txt", "renamed file.md"])
+        self.assertEqual(r0["untracked_files"], ["naïve.tmp"])
+        self.assertEqual(r0["dirty_count"], 3)
+        self.assertEqual(
+            [c["path"] for c in data["throwaway_candidates"]],
+            ["naïve.tmp"],
+        )
+
+        rc_txt, out_txt, _ = self._run_cli(["--repo", str(repo)])
+        self.assertEqual(rc_txt, 0)
+        self.assertIn("Untracked test/temp files (1", out_txt)
+        self.assertIn("naïve.tmp", out_txt)
 
 
 if __name__ == "__main__":
