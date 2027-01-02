@@ -72,9 +72,18 @@ failures you own; record failures owned by another session without hiding them.
 
 ## 8. Report honestly
 
-Lead with: **scope** (1 line); **next tasks** (1 bullet/task, full unshortened ID first, plus what
-it unblocks); **files written/updated** (links); **omissions, open choices, and waits** (with
-dates); and **one recommended next step** (note any skipped or blocked step).
+**Concise when done — focus on what's needed:**
+- Scale the report to what is **still open**. When work is already landed and verified, summarise
+  completed work and links in **1–2 lines** and **omit empty sections** (never print `"None"`
+  bullets for next tasks, omissions, waits, or optimisations).
+- Put attention strictly on **what needs the user**: open decisions/questions, unsaved work,
+  blockers, or concrete **Proposed optimisation fixes** (which Step 9 offers to apply or file in
+  1 line).
+
+When open items exist, include only the non-empty pieces: **scope** (1 line); **next tasks**
+(1 bullet/task, full unshortened ID first, plus what it unblocks); **files written/updated**
+(links); **omissions, open choices, and waits** (with dates); and **one recommended next step**
+(note any skipped or blocked step).
 
 In Antigravity sessions (when the session transcript log is available), run
 `python3 "${CLAUDE_SKILL_DIR}/scripts/session_stats.py" --conversation-id <conversation-id> --html`
@@ -85,11 +94,24 @@ inline under **Session stats & optimisations** via
 `<agent-embed src="file:///<artifact-dir>/handoff-stats.html"></agent-embed>` (falling back to
 `--quiet` text mode only in headless CLI sessions without `<agent-embed>`).
 
+When `session_stats.py` flags optimisations (or repeatable workflow friction surfaced during the
+session), translate them into concrete **Proposed optimisation fixes** — naming the specific skill,
+runbook, helper script, command pattern, or thread action (`/compact` / fresh thread) that would
+stop the issue recurring.
+
 ## 9. Close-out check & confirmation
 
 Inspect uncommitted/untracked in-scope edits, stashes, unpushed commits, branch/PR state, linked
 GitHub Project items, and active sub-threads/drafts (confirm no secrets, scratch, or out-of-scope
 edits).
+
+When **Proposed optimisation fixes** exist, **offer to make (or log) those fixes** in 1 line
+instead of leaving them as passive commentary: ask whether to apply the durable skill, runbook, or
+script tweaks now (or file them as tracked follow-up tasks/issues). Never silently modify protected
+user or global configs, hooks, or `AGENTS.md` without explicit confirmation (even when
+`~/.config/skillknot/handoff.md` opts into unattended **Save** for in-scope repo work): list
+unapplied optimisation fixes under `Handoff done — outstanding actions:` and end with a clear offer
+to apply or file them.
 
 **Never commit, push, open/update a PR, or modify a GitHub Project without explicit confirmation**
 (unless `~/.config/skillknot/handoff.md` opts into unattended save/push). List what would change and
