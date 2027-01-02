@@ -53,7 +53,10 @@ Each item object in `stages[].items` contains:
 - `id` (string): Unique item identifier within the stage.
 - `repo` (string): Short repo name (resolved under `owner_repo`) or `"owner/repo"`.
 - `kind` (string): `"work"` or `"gate"`.
-- `status` (string): `"planned"`, `"active"`, `"done"`, `"gate"`, or `"optional"`.
+- `status` (string): `"planned"`, `"active"`, `"done"`, `"gate"`, or `"optional"`. Stages whose
+  only remaining non-`"done"` items are optional (`status == "optional"` or `optional: true`) are
+  skipped when `--next` picks `next_stage`, while their optional items are still surfaced
+  separately in `skipped_optional_items`.
 - `owners` (list of strings): Role or handle labels for owner filter chips.
 - `title` (string), `summary` (string): Card heading and short description.
 - `prereqs` (list of strings): Prerequisites displayed in the detail modal and `--next`.
